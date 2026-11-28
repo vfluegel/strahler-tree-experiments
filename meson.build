@@ -1404,6 +1404,9 @@ endforeach
 test_pm_lift_exe = executable('test_pm_lift', 'tests/test_pm_lift.c',
   dependencies : [pm_lift_dep, pg_preprocess_dep, zielonka_dep])
 test('test_pm_lift', test_pm_lift_exe, workdir : meson.project_source_root(), timeout : 120)
+test_pm_cap = executable('test_pm_cap', 'tests/test_pm_cap.c',
+  dependencies : pm_lift_dep, c_args : ['-UNDEBUG', '-D_POSIX_C_SOURCE=200809L'])
+test('test_pm_cap', test_pm_cap)
 test('test_bounded_strpm', python, args : [files('tests/test_bounded_strpm.py'), pg2pmdot],
   depends : [pg2pmdot, genstree], timeout : 120)
 

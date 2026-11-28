@@ -193,7 +193,7 @@ static bool lift_vertex(LiftWork *work, size_t const vertex,
   return true;
 }
 
-/* Only the opt-in driver reserves cap state. */
+/* Only the opt-in driver reserves cap state and journals successful lifts. */
 [[gnu::noinline]] static void cap_worklist(LiftWork *work, size_t *queue,
                                            size_t const *predecessors,
                                            PGSet *dirty, CapMode mode) {
@@ -211,6 +211,7 @@ static bool lift_vertex(LiftWork *work, size_t const vertex,
           !lift_vertex(work, vertex, SIZE_MAX)) {
         continue;
       }
+      cap_record_change(&caps, vertex);
     } else {
       vertex = queue[--queued];
       pg_set_remove(dirty, vertex);
@@ -221,6 +222,7 @@ static bool lift_vertex(LiftWork *work, size_t const vertex,
       if (!pg_set_contains(active, from) || !lift_vertex(work, from, vertex)) {
         continue;
       }
+      cap_record_change(&caps, from);
       if (!pg_set_contains(dirty, from)) {
         /* dirty keeps at most one queue entry per vertex. */
         assert(queued < count);
@@ -230,7 +232,7 @@ static bool lift_vertex(LiftWork *work, size_t const vertex,
     }
     cap_maybe_probe(&caps, vertex, queue, &queued, dirty);
   }
-  cap_report(work->result, &caps);
+  cap_report(work->result, &caps, work->packed != nullptr);
   cap_destroy(&caps);
 }
 
@@ -282,7 +284,7 @@ bool pm_lift(PGGame const *game, PGSet const *active,
   }
   static CapWork const no_probes = {0};
   if (result->active_count == 0) {
-    cap_report(result, &no_probes);
+    cap_report(result, &no_probes, false);
     return true;
   }
   /* Two extra slots share the allocation with the working copies. */
@@ -392,7 +394,7 @@ bool pm_lift(PGGame const *game, PGSet const *active,
         }
       }
     }
-    cap_report(result, &no_probes);
+    cap_report(result, &no_probes, work.packed != nullptr);
   } else {
     cap_worklist(&work, queue, predecessors, &dirty, mode);
   }
