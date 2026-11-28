@@ -20,7 +20,7 @@ for Jupyter and the optional Python dependencies.
 | [09-adaptive-cabp-swp](09-adaptive-cabp-swp.ipynb) | CABP data sizes 2/4, branching/strong bisimulation, search orders and fixed SIMD STRPM/AD maps |
 | [10-adaptive-ladder](10-adaptive-ladder.ipynb) | Nine ordinary ladder sizes, search orders, endpoint fixed maps and a small live STRPM check |
 | [11-adaptive-recursiveladder](11-adaptive-recursiveladder.ipynb) | Recursive ladders n=2…300, growing priority depth, search orders and fixed AD/STRPM maps |
-| [12-cap-overflow-cabp-nester](12-cap-overflow-cabp-nester.ipynb) | Fixed-host STRPM cap probes, cache comparisons and optional local recordings |
+| [12-cap-overflow-cabp-nester](12-cap-overflow-cabp-nester.ipynb) | Fixed-host STRPM cap probes, cache comparisons and optional local recordings. [Settings and telemetry](../docs/pm-cap-overflow.md) |
 
 Metrics tables use `dominion` for the number of vertices covered by a player's
 attractor decomposition (its tree), as in OTJ22 and Jurdziński–Morvan.

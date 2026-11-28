@@ -22,7 +22,7 @@ class NotebooksZip(unittest.TestCase):
             (notebooks / 'cabp').mkdir()
             (notebooks / 'ladder').mkdir()
             (notebooks / 'recursiveladder').mkdir()
-            files = {'README.md': '# Notebooks\n', 'requirements.txt': 'jupyterlab\n',
+            files = {'README.md': '[Settings and telemetry](../docs/pm-cap-overflow.md)', 'requirements.txt': 'jupyterlab\n',
                      'example.ipynb': '{}', '07-symmetric-lifting-kary-nester.ipynb': '{}',
                      '08-lexicographic-adaptive-nester.ipynb': '{}',
                      '09-adaptive-cabp-swp.ipynb': json.dumps({'cells': [
@@ -68,6 +68,7 @@ class NotebooksZip(unittest.TestCase):
                     'HOST-ORDER.md': '# Host sizes\n\n[Counts](experimental/host-order/sizes.csv)\n',
                     'docs/incremental-t.md': '# Technical notes\n',
                     'docs/host-monotonicity.md': '# Embedding bound\n',
+                    'docs/pm-cap-overflow.md': '[Notebook](../jupyter-examples/12-cap-overflow-cabp-nester.ipynb)',
                     'scripts/incremental_t.py': '# Embedding witness\n',
                     'scripts/find_disagreements.py': '# Research helper\n',
                     'examples/README.md': '# Counterexamples\n',
@@ -102,9 +103,16 @@ class NotebooksZip(unittest.TestCase):
                                           '[Results](keiren/results.csv).'])
                         self.assertEqual(packaged['cells'][1]['source'],
                                          ['text = "[example](../HOST-ORDER.md)"'])
+                    elif name == 'README.md':
+                        readme = bundle.read(prefix + name).decode()
+                        self.assertEqual(readme, '[Settings and telemetry](docs/pm-cap-overflow.md)')
+                        target = readme.split('](')[1].rstrip(')')
+                        self.assertIn(prefix + target, bundle.namelist())
                     elif name != 'requirements.txt':
                         self.assertEqual(bundle.read(prefix + name).decode(), content)
                 for name, content in data.items():
+                    if name == 'docs/pm-cap-overflow.md':
+                        content = '[Notebook](../12-cap-overflow-cabp-nester.ipynb)'
                     self.assertEqual(bundle.read(prefix + name).decode(), content)
                 self.assertEqual(bundle.read(prefix + 'requirements.txt').decode(),
                                  '--find-links ./wheels\n--only-binary strahler\n'

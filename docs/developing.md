@@ -562,7 +562,10 @@ Small sample games are in `tests/games/`:
 
 Lift Strahler or succinct progress measures and draw the ordered prefix tree
 of each player's distinct non-top final measures. Leaves show the vertices
-holding that measure. The tool reads a PGSolver file, `-`, or standard input.
+holding that measure. Experimental STRPM probes can be enabled per process.
+[Cap-overflow settings and counters](pm-cap-overflow.md)
+
+The tool reads a PGSolver file, `-`, or standard input.
 `--format=dot|leaves` defaults to `dot`.
 
 ```sh
