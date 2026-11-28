@@ -346,6 +346,12 @@ test('test_ad_lift', test_ad_lift_exe, timeout : 120,
   workdir : meson.project_source_root())
 
 python = find_program('python3')
+custom_target('pm-cap-manifest',
+  input : pg2pmdot,
+  output : 'pm-cap-build.json',
+  command : [python, files('ci/pm-cap-manifest.py'), '@OUTPUT@', '@INPUT@', meson.project_source_root()],
+  build_by_default : false,
+)
 meson.add_dist_script(python, files('ci/version.py'), '--dist', meson.project_version())
 test('test_version', python,
   args : files('tests/test_version.py'), suite : 'python')

@@ -32,6 +32,8 @@ class NotebooksZip(unittest.TestCase):
                          {'cell_type': 'code', 'source': ['text = "[example](../HOST-ORDER.md)"']}]}),
                      '10-adaptive-ladder.ipynb': '{}',
                      '11-adaptive-recursiveladder.ipynb': '{}',
+                     '12-cap-overflow-cabp-nester.ipynb': '{}',
+                     'cap_overflow_bench.py': '# matched runner\n',
                      'family_benchmarks.py': '# bounded streaming collector\n',
                      'cabp/manifest.json': '{}', 'cabp/results-60s.json': '{}',
                      'ladder/laddergame-100.gm.bz2': 'ladder fixture',

@@ -1,6 +1,12 @@
 """Check bounded family reporting, fixture identity, and honest map coverage."""
 
 import bz2
+from copy import deepcopy
+import gzip
+import runpy
+import shutil
+import signal
+import subprocess
 import json
 import os
 from pathlib import Path
@@ -266,3 +272,384 @@ def test_alternate_budget_cannot_delete_a_published_reference(case_request, tmp_
     saved.unlink()
     with pytest.raises(FileNotFoundError):
         family.run('cabp', case_request['build_dir'], seconds=60)
+
+
+@pytest.fixture
+def cap_rows(case_request, tmp_path):
+    ref = tmp_path / 'winners.gz'
+    family.measure(dict(case_request, backend='reference', save_reference=str(ref)), 10)
+
+    rows = []
+    for mode, cache in [('off', 'off'), ('all', 'off'), ('all', 'adaptive')]:
+        result = family.measure(dict(case_request, backend='PM', pair=[2, 2], cap_overflow=mode,
+                                     cap_cache=cache, probe_interval=1, reference=str(ref)), 10)
+        assert result['outcome'] == 'solved'
+        assert result['worker_limits_bytes'] == family.worker_limits(2)
+        passes = result['pm_round_work']
+        assert [p['player'] for p in passes] == [0, 1]
+        for key, count in result['pm_work'].items():
+            assert count == sum(p[key] for p in passes)
+        rows.append(dict(result, mode=mode, cache=cache, family='test', game='tiny',
+                         backend='PM', order='fixed', repeat=0, machine='host',
+                         binary_sha256='binary'))
+    return rows
+
+
+def test_cap_collector_and_cache_pairs(cap_rows):
+    from cap_overflow_bench import paired_rows
+
+    rows = cap_rows
+    assert paired_rows({'rows': rows})[-1]['alloc_failures'] == 0
+
+    for field, value, message in [('final_pair', [3, 2], 'Host sequence'),
+                                  ('rounds_sha256', 'different labels', 'labels'),
+                                  ('outcome', 'unsolved', 'Completion'),
+                                  ('unresolved', 2, 'certified partition'),
+                                  ('machine', 'other host', 'execution hosts'),
+                                  ('binary_sha256', 'other binary', 'binaries')]:
+        damaged = deepcopy(rows)
+        damaged[1][field] = value
+        with pytest.raises(ValueError, match=message):
+            paired_rows({'rows': damaged})
+
+    damaged = deepcopy(rows)
+    damaged[1]['pm_round_work'][0]['active'] += 1
+    with pytest.raises(ValueError, match='Host sequence'):
+        paired_rows({'rows': damaged})
+
+
+def test_cache_ratio_after_cap_off_failure(cap_rows):
+    from cap_overflow_bench import paired_rows
+
+    off, plain, cached = cap_rows
+    plain['seconds'], cached['seconds'] = 4.0, 2.0
+    for status in ('timeout', 'memory', 'output limit', 'error'):
+        off['outcome'] = status
+        pair = paired_rows({'rows': cap_rows})[-1]
+        assert pair['baseline_status'] == status and pair['speedup'] is None
+        assert pair['cache_speedup'] == 2
+    for run in (plain, cached):
+        for field in ('native_verification', 'independent_winner_check'):
+            run[field] = False
+            assert paired_rows({'rows': cap_rows})[-1]['cache_speedup'] is None
+            run[field] = True
+        for field in ('budget_refused', 'alloc_failures'):
+            run['pm_work'][field] = 1
+            assert paired_rows({'rows': cap_rows})[-1]['cache_speedup'] is None
+            run['pm_work'][field] = 0
+
+
+def test_cap_schedule_waiver_is_per_pass(cap_rows):
+    from cap_overflow_bench import paired_rows
+
+    cached = cap_rows[-1]
+    first, second = cached['pm_round_work']
+    first['attempts'] += 1
+    cached['pm_work']['alloc_failures'] = second['alloc_failures'] = second['base_scratch_failed'] = 1
+    with pytest.raises(ValueError, match='per-pass'):
+        paired_rows({'rows': cap_rows})
+    # Optional failures on the differing pass must preserve its work too.
+    second['alloc_failures'] = second['base_scratch_failed'] = 0
+    first['alloc_failures'] = 1
+    with pytest.raises(ValueError, match='per-pass'):
+        paired_rows({'rows': cap_rows})
+    first['base_scratch_failed'] = cached['pm_work']['base_scratch_failed'] = 1
+    pair = paired_rows({'rows': cap_rows})[-1]
+    assert pair['cache_schedule_matches'] is False and pair['base_scratch_failed'] == 1
+    assert pair['cache_speedup'] is None and pair['speedup'] is None
+
+
+def test_cap_backend_sequence(cap_rows):
+    from cap_overflow_bench import paired_rows
+
+    for row in cap_rows:
+        seq = [p['backend'] for p in row['pm_round_work']]
+        assert row['dispatch'] == {key: seq.count(key) for key in ('simd', 'scalar')}
+    # Opposite dispatch order with identical totals, even when cap-off timed out.
+    cap_rows[0]['outcome'] = 'timeout'
+    for run, backends in zip(cap_rows[1:], [('simd', 'scalar'), ('scalar', 'simd')]):
+        run['dispatch'] = dict(simd=1, scalar=1)
+        for record, backend in zip(run['pm_round_work'], backends, strict=True):
+            record['backend'] = backend
+    with pytest.raises(ValueError, match='backend sequence'):
+        paired_rows({'rows': cap_rows})
+
+
+def test_cap_collector_requires_telemetry():
+    with pytest.raises(ValueError, match='dispatched'):
+        family.cap_work('', 1)
+    with pytest.raises(ValueError, match='invalid'):
+        family.cap_work('PM cap player=0 k=2', 1)
+    with pytest.raises(ValueError, match='player passes'):
+        family.cap_work('even: k=2 t=2 depth=2 vertices=0 lifts=0', 0)
+
+
+def test_cap_partial_pairs_require_identical_ids(tmp_path):
+    from cap_overflow_bench import paired_rows
+
+    path = tmp_path / 'report.json'
+    rows = []
+    for mode, cache, won, left in [('off', 'off', [0, 1], [2, 3]), ('prefix', 'off', [0, 1], [2, 3]),
+                                   ('prefix', 'adaptive', [0, 2], [1, 3])]:
+        trees = [dict(parameters=dict(k=2, t=1), tree=dict(vertices=side), shaved=[], attracted=[])
+                 for side in (won, [])]
+        path.write_text(json.dumps(dict(rounds=[dict(trees=trees, unresolved=left, complete=False)])))
+        result = family.reduce_report(path, 'PM', dict(vertices=4), cap_record=True)
+        rows.append(dict(result, mode=mode, cache=cache, family='test', game='partial', backend='PM',
+                         order='fixed', repeat=0, seconds=1, machine='host', binary_sha256='binary',
+                         worker_limits_bytes=family.worker_limits(2), pm_round_work=[], dispatch={}))
+    assert all(r['won'] == [2, 0] and r['unresolved'] == 2 for r in rows)
+    assert rows[0]['partition_sha256'][2] != rows[2]['partition_sha256'][2]
+    with pytest.raises(ValueError, match='certified partition'):
+        paired_rows({'rows': rows})
+
+
+def test_cap_interval_bound(case_request, tmp_path):
+    from ctypes import c_size_t
+    from cap_overflow_bench import check_intervals
+
+    maximum = c_size_t(-1).value // 8
+    output = tmp_path / 'out.json'
+    run = subprocess.run([sys.executable, str(family.HERE / 'cap_overflow_bench.py'),
+                          '--probe-interval', str(maximum + 1), '--output', str(output)],
+                         capture_output=True, text=True)
+    assert run.returncode and 'SIZE_MAX/8' in run.stderr and not output.exists()
+    req = dict(case_request, backend='PM', pair=[2, 2], cap_overflow='root', probe_interval=maximum)
+    records = family.measure(req, 10)['pm_round_work']
+    check_intervals(records, 'root', maximum)
+    assert all(p['base_interval'] == maximum and p['probes'] == 0 for p in records)
+    with pytest.raises(ValueError, match='Native base interval'):
+        check_intervals(records, 'root', 1)
+
+
+def test_fixture_digest_under_optimized_python(tmp_path):
+    directory = tmp_path / 'cabp'
+    directory.mkdir()
+    (directory / 'game.pg').write_text('0 0 0 0,0;')
+    (directory / 'manifest.json').write_text(json.dumps(dict(games=[dict(file='game.pg', sha256='wrong')])))
+    run = subprocess.run([sys.executable, '-O', '-c',
+                          "import family_benchmarks as f; from pathlib import Path; import sys; "
+                          "f.HERE = Path(sys.argv[1]); f.manifest('cabp')", str(tmp_path)],
+                         cwd=family.HERE, capture_output=True, text=True)
+    assert run.returncode and 'ValueError: Fixture SHA-256 mismatch' in run.stderr
+
+
+@pytest.fixture
+def release_manifest():
+    return dict(revision='a' * 40, buildtype='release', b_ndebug='true', compiler={'version': '21'},
+                source_sha256={k: 'b' * 64 for k in ('src/pm_cap.h', 'src/pm_lift.c')},
+                compile_commands=[{'command': 'cc -O3 -c pm_lift.c'}], link_command='cc -o pg2pmdot',
+                optimized=True, instrumentation=[], snapshot_verifier=False, unclassified_args={})
+
+
+def test_cap_build_identity(tmp_path, release_manifest):
+    from cap_overflow_bench import build_identity
+
+    binary = tmp_path / 'pg2pmdot'
+    binary.write_bytes(b'first executable')
+    manifest = dict(release_manifest, binary_sha256=family.sha256(binary))
+    path = tmp_path / 'pm-cap-build.json'
+    path.write_text(json.dumps(manifest))
+    assert build_identity(tmp_path, False) == manifest
+    path.write_text(json.dumps({k: v for k, v in manifest.items() if k != 'unclassified_args'}))
+    with pytest.raises(ValueError, match='rebuild pm-cap-manifest'):
+        build_identity(tmp_path, False)
+    for change in [dict(buildtype='debug'), dict(snapshot_verifier=True), dict(unclassified_args={'cli': ['@rsp']})]:
+        path.write_text(json.dumps(dict(manifest, **change)))
+        with pytest.raises(ValueError, match='allow-debug'):
+            build_identity(tmp_path, False)
+        assert build_identity(tmp_path, True) == dict(manifest, **change)
+    binary.write_bytes(b'replacement executable')
+    with pytest.raises(ValueError, match='digest'):
+        build_identity(tmp_path, True)
+
+
+def test_cap_resume_restarts_foreign_incomplete_repeats():
+    from cap_overflow_bench import resume_rows
+
+    arms = [('off', 'off'), ('prefix', 'off')]
+    rows = [dict(game='toy', family='test', order='fixed', backend='PM', repeat=0, machine='A',
+                 mode=m, cache=c) for m, c in arms]
+    interrupted = [*rows, dict(rows[0], repeat=1)]
+    assert resume_rows(interrupted, arms, 'B') == rows
+    assert resume_rows(interrupted, arms, 'A') == interrupted
+    with pytest.raises(ValueError, match='mixes execution hosts'):
+        resume_rows([rows[0], dict(rows[1], machine='B')], arms, 'A')
+
+
+def test_worker_memory_limit_is_linux_only(monkeypatch):
+    for system in ('darwin', 'linux'):
+        monkeypatch.setattr(sys, 'platform', system)
+        limits = family.worker_limits(3)
+        assert limits['RLIMIT_FSIZE'] == 2 * 1024**3 and limits['RLIMIT_CORE'] == 0
+        assert limits.get('RLIMIT_AS') == (3 * 1024**3 if system == 'linux' else None)
+
+
+def test_cap_stages_binary_before_baseline(case_request, tmp_path, monkeypatch, release_manifest):
+    import cap_overflow_bench as runner
+
+    build = tmp_path / 'build'
+    build.mkdir()
+    binary = build / 'pg2pmdot'
+    shutil.copy2(Path(case_request['build_dir']) / binary.name, binary)
+    digest = family.sha256(binary)
+    (build / 'pm-cap-build.json').write_text(json.dumps(dict(release_manifest, binary_sha256=digest)))
+    measured = family.measure
+    executed = []
+
+    def swap(request, seconds):
+        cli = Path(request['build_dir']) / binary.name
+        executed.append((cli, family.sha256(cli)))
+        result = measured(request, seconds)
+        if len(executed) == 1:
+            replacement = build / 'replacement'
+            replacement.write_text('#!/bin/sh\nexit 9\n')
+            replacement.chmod(0o755)
+            replacement.replace(binary)
+        return result
+
+    monkeypatch.setattr(family, 'measure', swap)
+    args = SimpleNamespace(build_dir=build, output=tmp_path / 'results.json', families=['nester'],
+                           games=['Nester-1'], seconds=10, memory_gib=2, probe_interval=1,
+                           modes=['off', 'root'], caches=['off'], allow_debug=True, pm_backend='simd',
+                           backends=['PM'], orders=['table'], pair=[3, 4], repeats=1)
+    doc = runner.run(args)
+    assert [r['outcome'] for r in doc['rows']] == ['solved', 'solved']
+    assert doc['metadata']['allow_debug'] is True
+    assert executed[0] == executed[1] and executed[0][1] == digest
+    assert executed[0][0] != binary and not executed[0][0].exists()
+    with pytest.raises(ValueError, match='digest'):
+        runner.run(args)
+
+
+@pytest.mark.parametrize('swap', ['fixture', 'reference'])
+def test_cap_worker_rejects_replaced_inputs(case_request, tmp_path, swap):
+    ref = tmp_path / 'winners.gz'
+    family.measure(dict(case_request, backend='reference', save_reference=str(ref)), 10)
+    req = dict(case_request, backend='PM', pair=[2, 2], cap_overflow='off', reference=str(ref),
+               reference_sha256=family.sha256(ref), fixture_sha256=case_request['game']['sha256'])
+    if swap == 'reference':
+        ref.write_bytes(gzip.compress(gzip.decompress(ref.read_bytes()), mtime=1))
+    else:
+        path = Path(req['path'])
+        path.write_bytes(bz2.compress(bz2.decompress(path.read_bytes()) + b'\n'))
+    row = family.measure(req, 10)
+    assert row['outcome'] == 'error' and 'SHA-256 mismatch' in row['detail']
+    assert 'pm_work' not in row
+
+
+@pytest.mark.parametrize(('command', 'outcome', 'code'), [
+    ("echo 'file too large' >&2; kill -SEGV $$", 'error', -signal.SIGSEGV),
+    ('kill -XFSZ $$', 'output limit', -signal.SIGXFSZ),
+    ("echo 'file too large' >&2; exit 1", 'output limit', 1),
+])
+def test_cap_worker_signal_before_diagnostic(case_request, tmp_path, command, outcome, code):
+    binary = tmp_path / 'pg2pmdot'
+    binary.write_text('#!/bin/sh\n' + command + '\n')
+    binary.chmod(0o755)
+    row = family.measure(dict(case_request, build_dir=str(tmp_path), backend='PM', cap_overflow='off'), 10)
+    assert (row['outcome'], row['returncode']) == (outcome, code)
+
+
+def test_cap_manifest_apple_linker_defaults():
+    ordinary_flag = runpy.run_path(str(ROOT / 'ci/pm-cap-manifest.py'))['ordinary_flag']
+    for flag in ('-Wl,-dead_strip_dylibs', '-Wl,-headerpad_max_install_names'):
+        assert ordinary_flag(flag)
+        assert not ordinary_flag(flag + ',@extra.rsp')
+
+
+@pytest.mark.parametrize(('cache', 'override'), [('ccache', ''), ('/opt/bin/sccache', ''), ('ccache', '-O0')])
+def test_cap_manifest_compiler_cache(tmp_path, monkeypatch, cache, override):
+    from cap_overflow_bench import build_identity
+
+    binary = tmp_path / 'pg2pmdot'
+    binary.touch()
+    (tmp_path / 'pm_lift.c').touch()
+    info = tmp_path / 'meson-info'
+    info.mkdir()
+    options = dict(buildtype='release', b_ndebug='true', b_lto=False, b_sanitize='none', b_coverage=False, b_pgo='off')
+    (info / 'intro-buildoptions.json').write_text(json.dumps([dict(name=k, value=v) for k, v in options.items()]))
+    compiler = dict(exelist=[cache, 'cc', '-DNDEBUG'], linker_exelist=['clang'], version='test')
+    (info / 'intro-compilers.json').write_text(json.dumps({'host': {'c': compiler}}))
+    obj = 'libpm_lift.a.p/src_pm_lift.c.o'
+    compile_cmd = (f'{cache} cc -DNDEBUG -I. -D_FILE_OFFSET_BITS=64 -Wall -Wextra -Wpedantic -O3 {override} '
+                   f'-fvisibility=hidden -fPIC -MD -MQ {obj} -MF {obj}.d -o {obj} -c pm_lift.c')
+    link_cmd = f'clang -o pg2pmdot {obj} -Wl,--as-needed -Wl,--no-undefined -Wl,-O1'
+    database = [dict(directory=str(tmp_path), output=obj, command=compile_cmd, file='pm_lift.c'),
+                dict(directory=str(tmp_path), output=binary.name, command=link_cmd)]
+    check_output = subprocess.check_output
+
+    def replay(command, **kwargs):
+        if command[-2:] == ['-t', 'compdb']:
+            return json.dumps(database)
+        if command[-3:] == ['inputs', '-E', binary.name]:
+            return obj
+        return check_output(command, **kwargs)
+
+    monkeypatch.setattr(subprocess, 'check_output', replay)
+    main = runpy.run_path(str(ROOT / 'ci/pm-cap-manifest.py'))['main']
+    main(tmp_path / 'pm-cap-build.json', binary, ROOT)
+    manifest = build_identity(tmp_path, allow_debug=bool(override))
+    assert manifest['compiler_cache'] == cache
+    assert manifest['unclassified_args'] == {} and manifest['snapshot_verifier'] is False
+    assert manifest['optimization'][obj] == (override or '-O3')
+    if override:
+        with pytest.raises(ValueError, match='allow-debug'):
+            build_identity(tmp_path, False)
+
+
+@pytest.mark.parametrize('diagnostic', ['O0', 'ubsan', 'CFLAGS', 'LDFLAGS', 'unknown', 'release'])
+def test_cap_effective_release_flags(tmp_path, diagnostic):
+    from cap_overflow_bench import build_identity
+
+    build = tmp_path / 'build'
+    meson = shutil.which('meson')
+    setup = [meson, 'setup', str(build), str(ROOT), '--buildtype=release', '-Db_ndebug=true',
+             '-Dlenstree=disabled']
+    env = dict(os.environ, CFLAGS='', LDFLAGS='' if diagnostic == 'release' else '-fno-lto')
+    if diagnostic == 'O0':
+        env['CFLAGS'] = '-O0'
+        env.update(CC=shutil.which('cc'), NINJA=shutil.which(os.environ.get('NINJA', 'ninja')))
+    elif diagnostic == 'ubsan':
+        setup.append('-Db_sanitize=undefined')
+    elif diagnostic == 'unknown':
+        env['CFLAGS'] = '-fno-inline'
+    elif diagnostic in ('CFLAGS', 'LDFLAGS'):
+        rsp = tmp_path / 'build-args.rsp'
+        rsp.write_bytes(b'-O0\r\n')
+        token = '@' + str(rsp)
+        env[diagnostic] += ' ' + token
+    subprocess.run(setup, env=env, check=True)
+    compile_cmd = [meson, 'compile', '-C', str(build), '-j1']
+    if diagnostic == 'O0':
+        subprocess.run([*compile_cmd, 'pg2pmdot'], env=env, check=True)
+        # Keep the version generator's tools on PATH and require Meson and the sidecar to use NINJA.
+        for tool in ('git', 'dirname'):
+            (tmp_path / tool).symlink_to(shutil.which(tool))
+        env['PATH'] = str(tmp_path)
+    subprocess.run([*compile_cmd, 'pm-cap-manifest'], env=env, check=True)
+    if diagnostic == 'release':
+        assert build_identity(build, False)['unclassified_args'] == {}
+        return
+    with pytest.raises(ValueError, match='allow-debug'):
+        build_identity(build, False)
+    manifest = build_identity(build, True)
+    assert manifest['b_ndebug'] == 'true'
+    assert manifest['snapshot_verifier'] is (None if diagnostic in ('CFLAGS', 'unknown') else False)
+    assert '-fno-lto' in manifest['link_command']
+    assert manifest['lto_flags']['pg2pmdot'] == '-fno-lto'
+    kernel, = [c for c in manifest['compile_commands'] if Path(c['file']).name == 'pm_lift.c']
+    if diagnostic == 'O0':
+        assert kernel['command'].index('-O3') < kernel['command'].index('-O0')
+        assert manifest['optimization'][kernel['output']] == '-O0' and not manifest['optimized']
+    elif diagnostic == 'ubsan':
+        assert 'undefined' in manifest['b_sanitize'] and manifest['optimized']
+        assert '-fsanitize=undefined' in manifest['instrumentation']
+        assert '-fsanitize=undefined' in manifest['link_command']
+    elif diagnostic == 'unknown':
+        assert '-fno-inline' in manifest['unclassified_args'][kernel['output']]
+    else:
+        output = kernel['output'] if diagnostic == 'CFLAGS' else 'pg2pmdot'
+        assert token in manifest['unclassified_args'][output]
+        assert manifest['optimization'][output] is None and not manifest['optimized']
+        assert manifest['response_files'][token] == dict(content='-O0\r\n', sha256=family.sha256(rsp))

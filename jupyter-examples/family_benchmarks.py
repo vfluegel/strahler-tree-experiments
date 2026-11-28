@@ -7,11 +7,13 @@ from datetime import datetime, timezone
 import gzip
 import hashlib
 from html import escape
+from io import BytesIO
 import json
 import os
 from pathlib import Path
 import platform
 import resource
+import re
 import shutil
 import signal
 import subprocess
@@ -47,10 +49,14 @@ def manifest(family):
                                   fixed_map=g['n'] in (4, 5), fixed_t_max=min(6, g['t_max']),
                                   fixed_k_max=6) for g in document['games']]
     for game in document['games']:
-        assert sha256(HERE / family / game['file']) == game['sha256']
+        path = HERE / family / game['file']
+        digest = sha256(path)
+        if digest != game['sha256']:
+            raise ValueError(f'Fixture SHA-256 mismatch: {path}')
+        game['sha256'] = digest
         expected = bounds(game['vertices'], game['normalized_maximum'])
-        assert all(game[key] == value for key, value in expected.items())
-        assert game['dense_ids'], 'Winner bitsets require IDs 0..N-1'
+        if not game['dense_ids'] or any(game[key] != value for key, value in expected.items()):
+            raise ValueError(f'Invalid fixture bounds or ID layout: {path}')
     return document
 
 
@@ -109,8 +115,16 @@ def publish_winners(temporary, directory):
     return destination, digest
 
 
-def load_winners(path, game):
-    header, raw = gzip.decompress(Path(path).read_bytes()).split(b'\n', 1)
+def verified_bytes(path, digest):
+    data = Path(path).read_bytes()
+    if hashlib.sha256(data).hexdigest() != digest:
+        raise ValueError(f'SHA-256 mismatch: {path}')
+    return data
+
+
+def load_winners(path, game, digest=None):
+    data = Path(path).read_bytes() if digest is None else verified_bytes(path, digest)
+    header, raw = gzip.decompress(data).split(b'\n', 1)
     header = json.loads(header)
     size = (game['vertices'] + 7) // 8
     if (header['vertices'] != game['vertices'] or
@@ -139,7 +153,7 @@ def occupied_vertices(node):
             yield from occupied_vertices(child.get('node', child))
 
 
-def reduce_report(path, backend, game, reference=None, save_reference=None):
+def reduce_report(path, backend, game, reference=None, save_reference=None, *, cap_record=False, reference_sha256=None):
     """Parse selected JSON subtrees; never materialize the original game object."""
     import ijson
 
@@ -152,8 +166,11 @@ def reduce_report(path, backend, game, reference=None, save_reference=None):
     won, unresolved = [bytearray(size), bytearray(size)], bytearray(size)
     rounds, parameters, complete = 0, None, False
     shape, metrics = None, None
+    rounds_digest = hashlib.sha256() if cap_record else None
     if backend.startswith('PM'):
         for round_ in items('rounds.item'):
+            if rounds_digest is not None:
+                rounds_digest.update(json.dumps(round_, separators=(',', ':'), sort_keys=True).encode())
             rounds += 1
             complete = round_['complete']
             unresolved[:] = bytes(size)
@@ -209,7 +226,7 @@ def reduce_report(path, backend, game, reference=None, save_reference=None):
                     except ValueError:
                         shape_valid = False
         shape = shapes if save_reference is not None and shape_valid else None
-    expected = load_winners(reference, game) if reference is not None else None
+    expected = load_winners(reference, game, reference_sha256) if reference is not None else None
     check_partition(won, unresolved, count, expected)
     left = sum(byte.bit_count() for byte in unresolved)
     if complete != (left == 0):
@@ -221,7 +238,11 @@ def reduce_report(path, backend, game, reference=None, save_reference=None):
     k_name = 'k' if backend.startswith('PM') else 'K'
     pair = ([max(p[k_name] for p in parameters), parameters[0]['t']]
             if all(k_name in p for p in parameters) else None)
-    return dict(outcome='solved' if complete else 'unsolved', rounds=rounds,
+    identity = {}
+    if rounds_digest is not None:
+        identity['partition_sha256'] = [hashlib.sha256(bits).hexdigest() for bits in (*won, unresolved)]
+        identity['rounds_sha256'] = rounds_digest.hexdigest()
+    return dict(**identity, outcome='solved' if complete else 'unsolved', rounds=rounds,
                 final_pair=pair, parameters=parameters, unresolved=left,
                 won=[sum(byte.bit_count() for byte in side) for side in won],
                 winner_sha256=[winner_digest(bit_vertices(side)) for side in won] if complete else None,
@@ -229,14 +250,62 @@ def reduce_report(path, backend, game, reference=None, save_reference=None):
                 reference_shape=shape, metrics=metrics)
 
 
+CAP_COUNTERS = ('probes', 'productive', 'jumps', 'root_probes', 'root_jumps',
+                'probe_edges', 'lifts', 'attempts', 'cache_hits', 'cache_rebuilds', 'skipped',
+                'bucket_scans', 'refresh_vertices', 'maintenance_edges', 'index_updates',
+                'signature_tests', 'trap_scans', 'admissions', 'bypasses', 'trap_updates',
+                'trap_rebuilds', 'finite_jumps', 'top_jumps', 'alloc_failures', 'budget_refused',
+                'base_scratch_failed')
+
+
+def cap_work(detail, dispatches):
+    fields = {'player', 'k', 't', 'depth', 'active', 'base_interval', *CAP_COUNTERS}
+    records = []
+    for line in detail.splitlines():
+        if line.startswith('PM cap '):
+            tokens = line.split()[2:]
+            values = dict(word.split('=') for word in tokens)
+            backend = values.pop('backend', None)
+            record = {k: int(v) for k, v in values.items()}
+            if (record.keys() != fields or len(tokens) != len(fields) + 1 or min(record.values()) < 0 or
+                    backend not in (('scalar', 'simd') if record['active'] else ('none',)) or
+                    record['base_scratch_failed'] > min(1, record['alloc_failures'])):
+                raise ValueError('Incomplete or invalid cap telemetry')
+            records.append(dict(record, backend=backend))
+    if sum(r['active'] > 0 for r in records) != dispatches:
+        raise ValueError('Missing cap telemetry for a dispatched STRPM pass')
+    if not records or len(records) % 2 or any(r['player'] != i % 2 for i, r in enumerate(records)):
+        raise ValueError('Missing or unordered player passes in cap telemetry')
+    return records, {k: sum(r[k] for r in records) for k in CAP_COUNTERS}
+
+
+def worker_limits(memory_gib):
+    limits = {'RLIMIT_CORE': 0, 'RLIMIT_FSIZE': 2 * 1024**3}
+    if sys.platform.startswith('linux'):
+        limits['RLIMIT_AS'] = memory_gib * 1024**3
+    return limits
+
+
+def failure_outcome(code, detail, memory_messages):
+    if code < 0:
+        return 'output limit' if code == -signal.SIGXFSZ else 'error'
+    detail = detail.lower()
+    if 'file too large' in detail:
+        return 'output limit'
+    return 'memory' if any(message in detail for message in memory_messages) else 'error'
+
+
 def worker(request):
     """The worker and its native child share the declared memory/time boundary."""
-    resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
-    if sys.platform.startswith('linux'):
-        cap = request['memory_gib'] * 1024**3
-        resource.setrlimit(resource.RLIMIT_AS, (cap, cap))
-    # Bound temporary JSON reports as well as address space.
-    resource.setrlimit(resource.RLIMIT_FSIZE, (2 * 1024**3, 2 * 1024**3))
+    limits = worker_limits(request['memory_gib'])
+    for limit, value in limits.items():
+        resource.setrlimit(getattr(resource, limit), (value, value))
+    if 'limits_path' in request:
+        effective = {name: resource.getrlimit(getattr(resource, name))[0] for name in limits}
+        path = Path(request['limits_path'])
+        pending = path.with_suffix('.tmp')
+        pending.write_text(json.dumps(effective))
+        pending.replace(path)
     game, backend = request['game'], request['backend']
     pm = backend.startswith('PM')
     binary = Path(request['build_dir']) / ('pg2pmdot' if pm else 'pg2adot')
@@ -254,16 +323,34 @@ def worker(request):
         command += ['--iter-shave']
         if pm and request.get('pair'):
             command += ['--repeat-fixed']
-    env = dict(os.environ, STRAHLER_PM_BACKEND='simd', STRAHLER_BACKEND_REPORT='1')
+    env = dict(os.environ, STRAHLER_PM_BACKEND=request.get('pm_backend', 'simd'),
+               STRAHLER_BACKEND_REPORT='1')
+    # Opt-in research run; never accidentally inherit cap settings into
+    # the existing recorded benchmark policies.
+    for key in ('STRAHLER_PM_CAP_OVERFLOW', 'STRAHLER_PM_CAP_INTERVAL', 'STRAHLER_PM_CAP_METRICS',
+                'STRAHLER_PM_CAP_CACHE'):
+        env.pop(key, None)
+    if pm and 'cap_overflow' in request:
+        env['STRAHLER_PM_CAP_OVERFLOW'] = request['cap_overflow']
+        env['STRAHLER_PM_CAP_METRICS'] = '1'
+        env['STRAHLER_PM_CAP_CACHE'] = request.get('cap_cache', 'off')
+        if request.get('probe_interval') is not None:
+            env['STRAHLER_PM_CAP_INTERVAL'] = str(request['probe_interval'])
     cache = Path(request['cache'])
     cache.mkdir(parents=True, exist_ok=True)
     stage_path = Path(request['stage_path'])
     stage_path.write_text('input')
     with tempfile.TemporaryDirectory(prefix='family-', dir=cache) as temporary:
         plain, report = Path(temporary) / 'game.pg', Path(temporary) / 'report.json'
-        opener = bz2.open if request['path'].endswith('.bz2') else open
-        with opener(request['path'], 'rb') as source, plain.open('wb') as destination:
-            shutil.copyfileobj(source, destination)
+        path = request['path']
+        source = (BytesIO(verified_bytes(path, request['fixture_sha256']))
+                  if 'fixture_sha256' in request else open(path, 'rb'))
+        with source, plain.open('wb') as destination:
+            if path.endswith('.bz2'):
+                with bz2.BZ2File(source) as decoded:
+                    shutil.copyfileobj(decoded, destination)
+            else:
+                shutil.copyfileobj(source, destination)
         stage_path.write_text('native solve and JSON output')
         started = perf_counter()
         with report.open('wb') as output:
@@ -272,17 +359,14 @@ def worker(request):
         native_seconds = perf_counter() - started
         detail = result.stderr.decode(errors='replace')
         if result.returncode:
-            output_limit = (result.returncode == -signal.SIGXFSZ or
-                            'file too large' in detail.lower())
-            memory = 'allocat' in detail.lower() or 'out of memory' in detail.lower()
-            if result.returncode < 0:
-                memory = False  # A crash is a defect, never a memory-frontier claim.
-            print(json.dumps(dict(outcome='output limit' if output_limit else 'memory' if memory else 'error',
+            outcome = failure_outcome(result.returncode, detail, ('allocat', 'out of memory'))
+            print(json.dumps(dict(outcome=outcome,
                                   returncode=result.returncode, detail=detail[-400:])))
             return
         stage_path.write_text('JSON reduction and winner validation')
         summary = reduce_report(report, backend, game, request.get('reference'),
-                                request.get('save_reference'))
+                                request.get('save_reference'), cap_record='cap_overflow' in request,
+                                reference_sha256=request.get('reference_sha256'))
         summary.update(native_cli_seconds=round(native_seconds, 3),
                        report_bytes=report.stat().st_size,
                        peak_rss_mib=round(max(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss,
@@ -290,6 +374,9 @@ def worker(request):
                                           (1024 if sys.platform != 'darwin' else 1024**2), 2),
                        dispatch={name: detail.count(f'PM strahler backend {name}')
                                  for name in ('simd', 'scalar')} if pm else None)
+        if pm and 'cap_overflow' in request:
+            records, total = cap_work(detail, sum(summary['dispatch'].values()))
+            summary.update(pm_round_work=records, pm_work=total)
         print(json.dumps(summary))
 
 
@@ -299,6 +386,9 @@ def measure(request, seconds):
     with tempfile.TemporaryDirectory(prefix='stage-', dir=request['cache']) as temporary:
         stage_path = Path(temporary) / 'stage'
         request = dict(request, cache=temporary, stage_path=str(stage_path))
+        if 'cap_overflow' in request:
+            limits_path = Path(temporary) / 'limits.json'
+            request['limits_path'] = str(limits_path)
         process = subprocess.Popen([sys.executable, str(Path(__file__).resolve()), 'worker'],
                                    stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                    text=True, start_new_session=True)
@@ -307,15 +397,16 @@ def measure(request, seconds):
             if process.returncode == 0:
                 result = json.loads(output)
             else:
-                output_limit = process.returncode == -signal.SIGXFSZ or 'File too large' in error
-                result = dict(outcome='output limit' if output_limit else 'memory' if 'MemoryError' in error else 'error',
+                result = dict(outcome=failure_outcome(process.returncode, error, ('memoryerror',)),
                               returncode=process.returncode, detail=error[-400:])
         except subprocess.TimeoutExpired:
             os.killpg(process.pid, signal.SIGKILL)
             process.communicate()
             result = dict(outcome='timeout')
+        if 'limits_path' in request:
+            result['worker_limits_bytes'] = json.loads(limits_path.read_text()) if limits_path.exists() else None
         result['stage'] = stage_path.read_text() if stage_path.exists() else 'worker startup'
-    if result['outcome'] == 'error':
+    if result['outcome'] == 'error' and 'cap_overflow' not in request:
         raise RuntimeError(result.get('detail', 'Unexpected native failure'))
     return dict(seconds=round(perf_counter() - started, 3), timeout_seconds=seconds,
                 memory_gib=request['memory_gib'], **result)
@@ -529,7 +620,8 @@ def recorded(family, path=None):
     document = json.loads((Path(path) if path else directory / 'results-60s.json').read_text())
     assert document['complete'] and document['pm_algorithm'] == 'strahler'
     assert document.get('reference_algorithm', 'zielonka') == info.get('reference_algorithm', 'zielonka')
-    assert document['fixture_sha256'] == {g['id']: g['sha256'] for g in info['games']}
+    if document['fixture_sha256'] != {g['id']: g['sha256'] for g in info['games']}:
+        raise ValueError('Recorded fixture digest mismatch')
     orders = document.get('orders', ORDERS)
     fixed_backends = document.get('fixed_backends', FIXED_BACKENDS)
     assert set(orders) <= set(SUPPORTED_ORDERS) and len(set(orders)) == len(orders)
@@ -562,15 +654,18 @@ def recorded(family, path=None):
         assert len(references) == 1
         reference = references[0]
         if reference['outcome'] == 'solved':
-            assert sha256(directory / reference['bitset_file']) == reference['bitset_sha256']
+            if sha256(directory / reference['bitset_file']) != reference['bitset_sha256']:
+                raise ValueError('Recorded reference digest mismatch')
             won = load_winners(directory / reference['bitset_file'], game)
             check_partition(won, bytes((game['vertices'] + 7) // 8), game['vertices'])
             assert [sum(byte.bit_count() for byte in side) for side in won] == reference['won']
-            assert [winner_digest(bit_vertices(side)) for side in won] == reference['winner_sha256']
+            if [winner_digest(bit_vertices(side)) for side in won] != reference['winner_sha256']:
+                raise ValueError('Recorded winner digest mismatch')
         all_rows = [*document['rows'], *document['fixed_rows'], *document.get('followup_rows', []), reference]
         complete = [r for r in all_rows
                     if r.get('game') == game['id'] and r['outcome'] == 'solved']
-        assert len({tuple(r['winner_sha256']) for r in complete}) <= 1
+        if len({tuple(r['winner_sha256']) for r in complete}) > 1:
+            raise ValueError('Solved rows disagree on winner digests')
         for row in [r for r in all_rows
                     if r['game'] == game['id']]:
             assert row['timeout_seconds'] == document['timeout_seconds']
