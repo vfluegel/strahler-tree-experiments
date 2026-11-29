@@ -226,6 +226,12 @@ def record(args, output, games, binary, manifest):
     return document
 
 
+def timing_eligible(run):
+    return (run and run['outcome'] == 'solved' and run['native_verification'] and
+            run['independent_winner_check'] and not run['pm_work']['alloc_failures'] and
+            not run['pm_work']['budget_refused'])
+
+
 def paired_rows(document):
     rows = document['rows']
     metadata = document.get('metadata', {})
@@ -272,11 +278,6 @@ def paired_rows(document):
                 raise ValueError('Lifting backend sequence mismatch')
             if old['rounds_sha256'] != row['rounds_sha256']:
                 raise ValueError('Reported labels or rounds differ')
-
-    def timing_eligible(run):
-        return (run and run['outcome'] == 'solved' and run['native_verification'] and
-                run['independent_winner_check'] and not run['pm_work']['alloc_failures'] and
-                not run['pm_work']['budget_refused'])
 
     if not legacy and metadata.get('schedule_parameters') != fb.CAP_TUNING:
         raise ValueError('Unexpected scheduler tuning in provenance')

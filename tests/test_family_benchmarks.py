@@ -338,6 +338,39 @@ def test_duplicate_cap_comparator(cap_rows, schedule, outcome):
         resume_rows(rows, arms, plain['machine'])
 
 
+def test_compact_verified_comparisons(cap_rows):
+    import hashlib
+    from cap_overflow_evidence import compact, read_rows
+
+    off, plain, cached = cap_rows
+    hot = deepcopy(plain)
+    hot.update(schedule='hot', seconds=2)
+    for p in hot['pm_round_work']:
+        p['schedule'] = 'hot'
+    plain['seconds'] = 4
+    off = {k: v for k, v in off.items() if k not in ('pm_work', 'pm_round_work', 'native_verification')}
+    off.update(outcome='timeout', seconds=60)
+    doc = cap_document([off, plain, cached, hot], family.SCHEDULES)
+    manifest = dict(binary_sha256='binary', revision='rev', compiler=dict(full_version='clang'),
+                    buildtype='release', source_sha256={}, b_ndebug='true')
+    doc['created_utc'] = 'test'
+    doc['metadata'].update(build_manifest=manifest, memory_gib=2, timeout_seconds=10)
+    data = compact(json.dumps(doc).encode())
+    assert data['provenance']['build_manifest_sha256'] == hashlib.sha256(
+        (json.dumps(manifest, indent=2) + '\n').encode()).hexdigest()
+    baseline, rr, cache, hot_row = read_rows(data)
+    assert baseline['probes'] is None and baseline['native_verification'] is None
+    assert hot_row['speedup'] is None and hot_row['hot_speedup'] == 2
+    assert rr['host_sequence_id'] == hot_row['host_sequence_id'] == 0
+    assert sum(n for _, n, _ in rr['cutoffs']) == rr['probes']
+    assert cache['cache_speedup'] == 4 / cached['seconds']
+    plain['native_verification'] = False
+    assert read_rows(compact(json.dumps(doc).encode()))[-1]['hot_speedup'] is None
+    data['rows'].append(data['rows'][1])
+    with pytest.raises(ValueError, match='duplicate arm'):
+        read_rows(data)
+
+
 def test_cache_ratio_after_cap_off_failure(cap_rows):
     from cap_overflow_bench import paired_rows
 

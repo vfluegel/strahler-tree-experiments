@@ -19,6 +19,7 @@ class NotebooksZip(unittest.TestCase):
             notebooks = root / 'jupyter-examples'
             (notebooks / 'data').mkdir(parents=True)
             (notebooks / 'nester').mkdir()
+            (notebooks / 'cap-overflow').mkdir()
             (notebooks / 'cabp').mkdir()
             (notebooks / 'ladder').mkdir()
             (notebooks / 'recursiveladder').mkdir()
@@ -33,6 +34,8 @@ class NotebooksZip(unittest.TestCase):
                      '10-adaptive-ladder.ipynb': '{}',
                      '11-adaptive-recursiveladder.ipynb': '{}',
                      '12-cap-overflow-cabp-nester.ipynb': '{}',
+                     'cap-overflow/matched-nester.json': '{}',
+                     'cap_overflow_evidence.py': '# compact recording reader and converter\n',
                      'cap_overflow_bench.py': '# matched runner\n',
                      'family_benchmarks.py': '# bounded streaming collector\n',
                      'cabp/manifest.json': '{}', 'cabp/results-60s.json': '{}',
