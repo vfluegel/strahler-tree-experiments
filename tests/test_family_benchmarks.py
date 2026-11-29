@@ -289,17 +289,22 @@ def cap_rows(case_request, tmp_path):
         assert [p['player'] for p in passes] == [0, 1]
         for key, count in result['pm_work'].items():
             assert count == sum(p[key] for p in passes)
-        rows.append(dict(result, mode=mode, cache=cache, family='test', game='tiny',
+        rows.append(dict(result, mode=mode, cache=cache, schedule='round-robin', family='test', game='tiny',
                          backend='PM', order='fixed', repeat=0, machine='host',
                          binary_sha256='binary'))
     return rows
+
+
+def cap_document(rows, schedules=('round-robin',)):
+    return dict(rows=rows, metadata=dict(schedules=list(schedules), schedule_parameters=family.CAP_TUNING,
+                                         probe_interval=1))
 
 
 def test_cap_collector_and_cache_pairs(cap_rows):
     from cap_overflow_bench import paired_rows
 
     rows = cap_rows
-    assert paired_rows({'rows': rows})[-1]['alloc_failures'] == 0
+    assert paired_rows(cap_document(rows))[-1]['alloc_failures'] == 0
 
     for field, value, message in [('final_pair', [3, 2], 'Host sequence'),
                                   ('rounds_sha256', 'different labels', 'labels'),
@@ -310,12 +315,27 @@ def test_cap_collector_and_cache_pairs(cap_rows):
         damaged = deepcopy(rows)
         damaged[1][field] = value
         with pytest.raises(ValueError, match=message):
-            paired_rows({'rows': damaged})
+            paired_rows(cap_document(damaged))
 
     damaged = deepcopy(rows)
     damaged[1]['pm_round_work'][0]['active'] += 1
     with pytest.raises(ValueError, match='Host sequence'):
-        paired_rows({'rows': damaged})
+        paired_rows(cap_document(damaged))
+
+
+@pytest.mark.parametrize(('schedule', 'outcome'), [('hot', 'solved'), ('round-robin', 'timeout')])
+def test_duplicate_cap_comparator(cap_rows, schedule, outcome):
+    from cap_overflow_bench import paired_rows, resume_rows
+
+    plain = cap_rows[1]
+    plain.update(mode='prefix', schedule=schedule)
+    duplicate = dict(plain, outcome=outcome, seconds=60 if outcome == 'timeout' else 10 * plain['seconds'])
+    rows = [*cap_rows, duplicate]
+    arms = {(r['mode'], r['cache'], r['schedule']) for r in rows}
+    with pytest.raises(ValueError, match='duplicate arm'):
+        paired_rows(cap_document(rows, family.SCHEDULES))
+    with pytest.raises(ValueError, match='duplicate arm'):
+        resume_rows(rows, arms, plain['machine'])
 
 
 def test_cache_ratio_after_cap_off_failure(cap_rows):
@@ -325,17 +345,17 @@ def test_cache_ratio_after_cap_off_failure(cap_rows):
     plain['seconds'], cached['seconds'] = 4.0, 2.0
     for status in ('timeout', 'memory', 'output limit', 'error'):
         off['outcome'] = status
-        pair = paired_rows({'rows': cap_rows})[-1]
+        pair = paired_rows(cap_document(cap_rows))[-1]
         assert pair['baseline_status'] == status and pair['speedup'] is None
         assert pair['cache_speedup'] == 2
     for run in (plain, cached):
         for field in ('native_verification', 'independent_winner_check'):
             run[field] = False
-            assert paired_rows({'rows': cap_rows})[-1]['cache_speedup'] is None
+            assert paired_rows(cap_document(cap_rows))[-1]['cache_speedup'] is None
             run[field] = True
         for field in ('budget_refused', 'alloc_failures'):
             run['pm_work'][field] = 1
-            assert paired_rows({'rows': cap_rows})[-1]['cache_speedup'] is None
+            assert paired_rows(cap_document(cap_rows))[-1]['cache_speedup'] is None
             run['pm_work'][field] = 0
 
 
@@ -347,14 +367,14 @@ def test_cap_schedule_waiver_is_per_pass(cap_rows):
     first['attempts'] += 1
     cached['pm_work']['alloc_failures'] = second['alloc_failures'] = second['base_scratch_failed'] = 1
     with pytest.raises(ValueError, match='per-pass'):
-        paired_rows({'rows': cap_rows})
+        paired_rows(cap_document(cap_rows))
     # Optional failures on the differing pass must preserve its work too.
     second['alloc_failures'] = second['base_scratch_failed'] = 0
     first['alloc_failures'] = 1
     with pytest.raises(ValueError, match='per-pass'):
-        paired_rows({'rows': cap_rows})
+        paired_rows(cap_document(cap_rows))
     first['base_scratch_failed'] = cached['pm_work']['base_scratch_failed'] = 1
-    pair = paired_rows({'rows': cap_rows})[-1]
+    pair = paired_rows(cap_document(cap_rows))[-1]
     assert pair['cache_schedule_matches'] is False and pair['base_scratch_failed'] == 1
     assert pair['cache_speedup'] is None and pair['speedup'] is None
 
@@ -372,7 +392,7 @@ def test_cap_backend_sequence(cap_rows):
         for record, backend in zip(run['pm_round_work'], backends, strict=True):
             record['backend'] = backend
     with pytest.raises(ValueError, match='backend sequence'):
-        paired_rows({'rows': cap_rows})
+        paired_rows(cap_document(cap_rows))
 
 
 def test_cap_collector_requires_telemetry():
@@ -382,6 +402,82 @@ def test_cap_collector_requires_telemetry():
         family.cap_work('PM cap player=0 k=2', 1)
     with pytest.raises(ValueError, match='player passes'):
         family.cap_work('even: k=2 t=2 depth=2 vertices=0 lifts=0', 0)
+
+
+def test_cap_cutoff_schema(cap_rows):
+    from cap_overflow_bench import paired_rows
+
+    def line(p):
+        counts = 'unavailable'
+        if p['cutoffs'] is not None:
+            counts = ','.join(':'.join(map(str, item)) for item in p['cutoffs']) or '-'
+        return 'PM cap ' + ' '.join(f'{k}={v}' for k, v in dict(p, cutoffs=counts).items())
+
+    records = cap_rows[1]['pm_round_work']
+    detail = '\n'.join(map(line, records))
+    assert family.cap_work(detail, 2)[0] == records
+    assert family.cap_work(detail.replace('cutoffs_failed=0 ', ''), 2)[0] == records
+    for damaged in (detail.replace('cooldown=', 'unknown='), detail.replace('cooldown=2 ', ''),
+                    detail.replace('cooldown=2', 'cooldown=2 cooldown=2'),
+                    detail.replace('cutoffs=', 'cutoffs=-1:0:1,'),
+                    detail.replace('cutoffs_failed=0', 'cutoffs_failed=1')):
+        with pytest.raises(ValueError):
+            family.cap_work(damaged, 2)
+
+    records[0].update(cutoffs=None, cutoffs_failed=1)
+    detail = '\n'.join(map(line, records))
+    with pytest.raises(ValueError, match='per-cutoff'):
+        family.cap_work(detail.replace('cutoffs_failed=1', 'cutoffs_failed=0'), 2)
+    cap_rows[1]['pm_round_work'], cap_rows[1]['pm_work'] = family.cap_work(detail, 2)
+    assert cap_rows[1]['pm_work']['alloc_failures'] == 0
+    plain, cached = paired_rows(cap_document(cap_rows))
+    assert plain['cutoffs_failed'] == 1 and plain['probe_status'] == 'solved'
+    assert cached['cache_schedule_matches'] is None and cached['cache_speedup'] is None
+    cap_rows[2]['pm_round_work'][0]['attempts'] += 1
+    with pytest.raises(ValueError, match='per-pass'):
+        paired_rows(cap_document(cap_rows))
+
+
+def test_cap_cross_schedule_pairing(cap_rows):
+    from cap_overflow_bench import paired_rows
+
+    # A timed-out baseline still leaves two comparable completed schedules.
+    cap_rows[0]['outcome'] = 'timeout'
+    hot = deepcopy(cap_rows[2])
+    hot['schedule'] = 'hot'
+    for p in hot['pm_round_work']:
+        p['schedule'] = 'hot'
+        p['lifts'] += 1
+    rows = [*cap_rows, hot]
+    doc = cap_document(rows, family.SCHEDULES)
+    assert paired_rows(doc)[-1]['cache_speedup'] is None
+    for key, value in [('rounds_sha256', 'changed'), ('final_pair', [9, 9]),
+                       ('partition_sha256', 'changed')]:
+        with pytest.raises(ValueError):
+            paired_rows(dict(doc, rows=[*cap_rows, dict(hot, **{key: value})]))
+    hot['pm_round_work'][0]['sample_stride'] += 1
+    with pytest.raises(ValueError, match='tuning'):
+        paired_rows(doc)
+
+
+def test_cap_schedule_provenance(cap_rows):
+    from cap_overflow_bench import paired_rows
+
+    off, plain, cached = cap_rows
+    for row in (plain, cached):
+        row['schedule'] = 'hot'
+        for p in row['pm_round_work']:
+            p['schedule'] = 'hot'
+    assert len(paired_rows(cap_document(cap_rows, ['hot']))) == 2
+    with pytest.raises(ValueError, match='schedules in provenance'):
+        paired_rows({'rows': cap_rows})
+    for status in ('solved', 'timeout'):
+        plain['outcome'] = status
+        with pytest.raises(ValueError, match='schedule.*provenance'):
+            paired_rows(cap_document([off, plain], ['round-robin']))
+    off['schedule'] = 'hot'
+    with pytest.raises(ValueError, match='schedule.*provenance'):
+        paired_rows(cap_document(cap_rows, ['hot']))
 
 
 def test_cap_partial_pairs_require_identical_ids(tmp_path):
@@ -395,13 +491,13 @@ def test_cap_partial_pairs_require_identical_ids(tmp_path):
                  for side in (won, [])]
         path.write_text(json.dumps(dict(rounds=[dict(trees=trees, unresolved=left, complete=False)])))
         result = family.reduce_report(path, 'PM', dict(vertices=4), cap_record=True)
-        rows.append(dict(result, mode=mode, cache=cache, family='test', game='partial', backend='PM',
+        rows.append(dict(result, mode=mode, cache=cache, schedule='round-robin', family='test', game='partial', backend='PM',
                          order='fixed', repeat=0, seconds=1, machine='host', binary_sha256='binary',
                          worker_limits_bytes=family.worker_limits(2), pm_round_work=[], dispatch={}))
     assert all(r['won'] == [2, 0] and r['unresolved'] == 2 for r in rows)
     assert rows[0]['partition_sha256'][2] != rows[2]['partition_sha256'][2]
     with pytest.raises(ValueError, match='certified partition'):
-        paired_rows({'rows': rows})
+        paired_rows(cap_document(rows))
 
 
 def test_cap_interval_bound(case_request, tmp_path):
@@ -467,9 +563,9 @@ def test_cap_build_identity(tmp_path, release_manifest):
 def test_cap_resume_restarts_foreign_incomplete_repeats():
     from cap_overflow_bench import resume_rows
 
-    arms = [('off', 'off'), ('prefix', 'off')]
+    arms = [('off', 'off', 'round-robin'), ('prefix', 'off', 'hot')]
     rows = [dict(game='toy', family='test', order='fixed', backend='PM', repeat=0, machine='A',
-                 mode=m, cache=c) for m, c in arms]
+                 mode=m, cache=c, schedule=s) for m, c, s in arms]
     interrupted = [*rows, dict(rows[0], repeat=1)]
     assert resume_rows(interrupted, arms, 'B') == rows
     assert resume_rows(interrupted, arms, 'A') == interrupted
@@ -511,7 +607,7 @@ def test_cap_stages_binary_before_baseline(case_request, tmp_path, monkeypatch, 
     monkeypatch.setattr(family, 'measure', swap)
     args = SimpleNamespace(build_dir=build, output=tmp_path / 'results.json', families=['nester'],
                            games=['Nester-1'], seconds=10, memory_gib=2, probe_interval=1,
-                           modes=['off', 'root'], caches=['off'], allow_debug=True, pm_backend='simd',
+                           modes=['off', 'root'], caches=['off'], schedules=['round-robin'], allow_debug=True, pm_backend='simd',
                            backends=['PM'], orders=['table'], pair=[3, 4], repeats=1)
     doc = runner.run(args)
     assert [r['outcome'] for r in doc['rows']] == ['solved', 'solved']

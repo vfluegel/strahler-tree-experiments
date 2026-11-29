@@ -92,7 +92,11 @@ def check_intervals(records, mode, requested):
     for p in records:
         enabled = (mode != 'off' and p['active'] and p['k'] >= 2 and
                    p['depth'] >= (2 if mode == 'prefix' else 1))
-        expected = (requested or max(64, p['active'] // 8)) if enabled else 0
+        default = max(fb.CAP_TUNING['min_base'], p['active'] // fb.CAP_TUNING['base_divisor'])
+        expected = (requested or default) if enabled else 0
+        period = (1 if mode == 'root' else p['depth'] if mode == 'all' else 0) if enabled else 0
+        if p['root_period'] != period or any(p[k] != v for k, v in fb.CAP_TUNING.items()):
+            raise ValueError('Native scheduler parameters differ from the requested policy')
         if p['base_interval'] != expected:
             raise ValueError(f"Native base interval {p['base_interval']} differs from expected {expected}")
 
@@ -101,14 +105,25 @@ def repeat_key(row):
     return row['family'], row['game'], row['backend'], row['order'], row['repeat']
 
 
+def unique_arms(rows):
+    seen = set()
+    for row in rows:
+        key = (*repeat_key(row), row['mode'], row['cache'], row['schedule'])
+        if key in seen:
+            raise ValueError(f'Unexpected or duplicate arm: {key}')
+        seen.add(key)
+    return seen
+
+
 def resume_rows(rows, arms, machine):
+    unique_arms(rows)
     groups = {}
     for row in rows:
         groups.setdefault(repeat_key(row), []).append(row)
     kept = []
     for group in groups.values():
-        seen = {(r['mode'], r['cache']) for r in group}
-        if not seen <= set(arms) or len(seen) != len(group):
+        seen = {(r['mode'], r['cache'], r['schedule']) for r in group}
+        if not seen <= set(arms):
             raise ValueError('Unexpected or duplicate arm in checkpoint')
         if seen == set(arms):
             if any(r['machine'] != group[0]['machine'] for r in group):
@@ -133,6 +148,8 @@ def run(args):
         raise ValueError('Choose distinct modes including the fresh off baseline')
     if len(set(args.caches)) != len(args.caches) or 'off' not in args.caches:
         raise ValueError('Choose distinct cache modes including off')
+    if len(set(args.schedules)) != len(args.schedules):
+        raise ValueError('Choose distinct schedules')
     parent = Path.home() / 'scratch' if output.is_relative_to('/tmp') else output.parent
     parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix='.strahler-cap-', dir=parent) as stage:
@@ -156,6 +173,7 @@ def record(args, output, games, binary, manifest):
         python_version=platform.python_version(),
         timeout_seconds=args.seconds, memory_gib=args.memory_gib, jobs=1,
         pm_backend=args.pm_backend, probe_interval=args.probe_interval,
+        schedules=args.schedules, schedule_parameters=fb.CAP_TUNING,
         families=args.families, modes=args.modes, caches=args.caches, orders=args.orders, backends=args.backends,
         fixed_pair=args.pair, repeats=args.repeats,
         fixtures={g['id']: g['sha256'] for _, g, _, _ in games},
@@ -168,26 +186,28 @@ def record(args, output, games, binary, manifest):
             raise ValueError('Resume settings or provenance mismatch; use a new output file')
     else:
         document = dict(metadata=metadata, created_utc=datetime.now(timezone.utc).isoformat(), rows=[])
-    arms = [(mode, cache) for mode in args.modes for cache in (['off'] if mode == 'off' else args.caches)]
+    arms = [(mode, cache, schedule) for mode in args.modes
+            for cache in (['off'] if mode == 'off' else args.caches)
+            for schedule in (['round-robin'] if mode == 'off' else args.schedules)]
     document['rows'] = resume_rows(document['rows'], arms, machine)
-    saved = {(*repeat_key(r), r['mode'], r['cache']) for r in document['rows']}
+    saved = unique_arms(document['rows'])
     for family, game, ref, digest in games:
         for backend in args.backends:
             for order in (['fixed'] if args.pair else args.orders):
                 for repeat in range(args.repeats):
                     # Reverse the order every other repeat to mitigate warmup bias.
-                    for mode, cache in (reversed(arms) if repeat % 2 else arms):
+                    for mode, cache, schedule in (reversed(arms) if repeat % 2 else arms):
                         row = dict(family=family, game=game['id'], backend=backend,
-                                   order=order, mode=mode, cache=cache, repeat=repeat, machine=machine,
+                                   order=order, mode=mode, cache=cache, schedule=schedule, repeat=repeat, machine=machine,
                                    binary_sha256=manifest['binary_sha256'])
-                        key = (*repeat_key(row), mode, cache)
+                        key = (*repeat_key(row), mode, cache, schedule)
                         if key in saved:
                             continue
                         request = dict(game=game, backend=backend, path=str((HERE / family / game['file']).resolve()),
                                        build_dir=str(binary.parent), memory_gib=args.memory_gib,
                                        fixture_sha256=game['sha256'], reference_sha256=digest,
                                        cache=str(binary.parent), reference=str(ref), pm_backend=args.pm_backend,
-                                       cap_overflow=mode, cap_cache=cache, probe_interval=args.probe_interval)
+                                       cap_overflow=mode, cap_cache=cache, cap_schedule=schedule, probe_interval=args.probe_interval)
                         if args.pair:
                             request['pair'] = args.pair
                         else:
@@ -202,18 +222,38 @@ def record(args, output, games, binary, manifest):
                         document['rows'].append(row)
                         saved.add(key)
                         checkpoint(output, document)
-                        print(f"{game['id']} {backend} {order} {mode}/{cache}: {row['outcome']} {row['seconds']:.3f}s", flush=True)
+                        print(f"{game['id']} {backend} {order} {mode}/{cache}/{schedule}: {row['outcome']} {row['seconds']:.3f}s", flush=True)
     return document
 
 
 def paired_rows(document):
     rows = document['rows']
+    metadata = document.get('metadata', {})
+    # The pinned pre-scheduler runner emitted only round-robin recordings.
+    legacy = metadata.get('runner_sha256') == (
+        '99cf7e61d9ec586bbfd90982510655433a7927558d3364401b57461bd5bb99cf')
+    if legacy:
+        rows = [{'schedule': 'round-robin', **row} for row in rows]
+    declared = metadata.get('schedules', ['round-robin'] if legacy else None)
+    if (not isinstance(declared, list) or not declared or any(s not in fb.SCHEDULES for s in declared) or
+            (legacy and declared != ['round-robin'])):
+        raise ValueError('Missing or invalid schedules in provenance')
+    for row in rows:
+        if row['mode'] == 'off':
+            if (row['cache'], row.get('schedule')) != ('off', 'round-robin'):
+                raise ValueError('Cap-off schedule in provenance requires the shared round-robin baseline')
+        elif row.get('schedule') not in declared:
+            raise ValueError('Recorded schedule differs from provenance')
+    unique_arms(rows)
     baseline = {repeat_key(r): r for r in rows if r['mode'] == 'off'}
-    uncached = {(*repeat_key(r), r['mode']): r for r in rows if r['cache'] == 'off'}
+    uncached = {(*repeat_key(r), r['mode'], r['schedule']): r for r in rows if r['cache'] == 'off'}
     completed = ('solved', 'unsolved')
     identity = ('player', 'k', 't', 'depth', 'active')
     schedule = ('base_interval', 'lifts', 'attempts', 'jumps', 'probes', 'productive',
                 'root_probes', 'root_jumps', 'finite_jumps', 'top_jumps')
+
+    if not legacy:
+        schedule += ('schedule', 'root_period', *fb.SCHEDULER_COUNTERS)
 
     def passes(run, fields):
         return [tuple(p[k] for k in fields) for p in run['pm_round_work']]
@@ -238,19 +278,32 @@ def paired_rows(document):
                 run['independent_winner_check'] and not run['pm_work']['alloc_failures'] and
                 not run['pm_work']['budget_refused'])
 
+    if not legacy and metadata.get('schedule_parameters') != fb.CAP_TUNING:
+        raise ValueError('Unexpected scheduler tuning in provenance')
+    peers = baseline.copy()
     for row in rows:
         if row['outcome'] in completed and any(
                 'backend' not in p or 'base_scratch_failed' not in p for p in row['pm_round_work']):
             raise ValueError('Recording lacks per-pass backend or base scratch telemetry; re-record these arms')
-        old = baseline.get(repeat_key(row))
-        if old:
-            match(old, row)
+        if not legacy and row['outcome'] in completed:
+            for p in row['pm_round_work']:
+                if p['schedule'] != row['schedule'] or any(p[k] != v for k, v in fb.CAP_TUNING.items()):
+                    raise ValueError('Recorded schedule or tuning differs from native pass')
+                if p.get('cutoffs_failed', 0) != int(p['cutoffs'] is None):
+                    raise ValueError('Invalid per-cutoff telemetry')
+            check_intervals(row['pm_round_work'], row['mode'], metadata['probe_interval'])
+        key = repeat_key(row)
+        peer = peers.get(key)
+        if peer is not None:
+            match(peer, row)
+        if row['outcome'] in completed and (peer is None or peer['outcome'] not in completed):
+            peers[key] = row
     result = []
     for row in rows:
         if row['mode'] == 'off':
             continue
         old = baseline.get(repeat_key(row), {'outcome': 'pending', 'seconds': None})
-        plain = uncached.get((*repeat_key(row), row['mode']))
+        plain = uncached.get((*repeat_key(row), row['mode'], row['schedule']))
         old_work, work = old.get('pm_work', {}), row.get('pm_work', {})
         plain_work = plain.get('pm_work', {}) if plain else {}
         eligible = timing_eligible(row) and row['seconds'] > 0
@@ -259,12 +312,17 @@ def paired_rows(document):
             match(plain, row)
             schedule_matches = True
             for i, (p, q) in enumerate(zip(plain['pm_round_work'], row['pm_round_work'], strict=True)):
-                if any(p[k] != q[k] for k in schedule):
-                    if not (p['base_scratch_failed'] or q['base_scratch_failed']):
+                fields = schedule
+                if not legacy and p['cutoffs'] is not None and q['cutoffs'] is not None:
+                    fields += ('cutoffs',)
+                elif not legacy and schedule_matches:
+                    schedule_matches = None
+                if any(p[k] != q[k] for k in fields):
+                    if not any(r['base_scratch_failed'] or (not legacy and r['hot_failed']) for r in (p, q)):
                         raise ValueError(f'Cache variant changed the per-pass probe schedule at pass {i + 1}')
                     schedule_matches = False
         result.append(dict(family=row['family'], machine=row['machine'], game=row['game'], backend=row['backend'],
-                           order=row['order'], repeat=row['repeat'], mode=row['mode'], cache=row.get('cache', 'off'),
+                           order=row['order'], repeat=row['repeat'], schedule=row['schedule'], mode=row['mode'], cache=row.get('cache', 'off'),
                            uncached_probe_s=plain['seconds'] if plain else None,
                            cache_speedup=plain['seconds']/row['seconds'] if eligible and timing_eligible(plain) and schedule_matches else None,
                            uncached_probe_edges=plain_work.get('probe_edges'),
@@ -284,7 +342,7 @@ def paired_rows(document):
                            top_jumps=work.get('top_jumps'), alloc_failures=work.get('alloc_failures'),
                            budget_refused=work.get('budget_refused'), base_scratch_failed=work.get('base_scratch_failed'),
                            uncached_base_scratch_failed=plain_work.get('base_scratch_failed'),
-                           cache_schedule_matches=schedule_matches,
+                           cutoffs_failed=work.get('cutoffs_failed'), cache_schedule_matches=schedule_matches,
                            probe_edges=work.get('probe_edges'),
                            baseline_rss=old.get('peak_rss_mib'), probe_rss=row.get('peak_rss_mib')))
     return result
@@ -303,6 +361,7 @@ def main():
     parser.add_argument('--modes', nargs='+', choices=('off', 'prefix', 'all', 'root'), default=['off', 'prefix'])
     parser.add_argument('--caches', nargs='+', choices=('off', 'traps', 'buckets', 'incremental', 'adaptive'),
                         default=['off', 'adaptive'])
+    parser.add_argument('--schedules', nargs='+', choices=fb.SCHEDULES, default=['round-robin'])
     parser.add_argument('--pm-backend', choices=('scalar', 'simd'), default='simd')
     parser.add_argument('--probe-interval', type=int)
     parser.add_argument('--allow-debug', action='store_true', help='Permit diagnostic timings for builds '

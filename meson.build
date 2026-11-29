@@ -1413,6 +1413,10 @@ test('test_pm_lift', test_pm_lift_exe, workdir : meson.project_source_root(), ti
 test_pm_cap = executable('test_pm_cap', 'tests/test_pm_cap.c',
   dependencies : pm_lift_dep, c_args : ['-UNDEBUG', '-D_POSIX_C_SOURCE=200809L'])
 test('test_pm_cap', test_pm_cap)
+pm_cap_metrics = executable('pm_cap_metrics', 'tests/pm_cap_metrics.c',
+  dependencies : [pm_lift_dep, dependency('threads')], c_args : ['-UNDEBUG'])
+test('test_pm_cap_metrics', python,
+  args : [files('tests/test_pm_cap_metrics.py'), pm_cap_metrics, get_option('b_sanitize')], timeout : 300)
 test('test_bounded_strpm', python, args : [files('tests/test_bounded_strpm.py'), pg2pmdot],
   depends : [pg2pmdot, genstree], timeout : 120)
 

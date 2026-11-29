@@ -19,7 +19,7 @@ PASS_COUNTERS = ('player', 'k', 't', 'lifts', 'attempts', 'probes', 'productive'
 
 
 def pass_records(stderr):
-    return [{k: v if k == 'backend' else int(v) for k, v in (word.split('=') for word in line.split()[2:])}
+    return [{k: v if k in ('backend', 'schedule', 'cutoffs') else int(v) for k, v in (word.split('=') for word in line.split()[2:])}
             for line in stderr.splitlines() if line.startswith('PM cap ')]
 
 
@@ -74,7 +74,7 @@ class BoundedStrpmTests(unittest.TestCase):
         return row
 
     def compare(self, game, k, t, modes=('off', 'prefix', 'all'), interval='1',
-                caches=('off', 'incremental', 'adaptive')):
+                caches=('off', 'incremental', 'adaptive'), schedule='round-robin'):
         priority_map = {}
         previous = -1
         for priority in sorted({p for p, _, _ in game}):
@@ -97,8 +97,8 @@ class BoundedStrpmTests(unittest.TestCase):
             arms = [(mode, cache) for mode in modes
                     for cache in (('off',) if mode == 'off' or k == 1 else caches)]
             for mode, cache in arms:
-                with self.subTest(k=k, t=t, backend=backend, mode=mode, cache=cache):
-                    env = dict(os.environ, STRAHLER_PM_BACKEND=backend,
+                with self.subTest(k=k, t=t, backend=backend, mode=mode, cache=cache, schedule=schedule):
+                    env = dict(os.environ, STRAHLER_PM_BACKEND=backend, STRAHLER_PM_CAP_SCHEDULE=schedule,
                                STRAHLER_PM_CAP_OVERFLOW=mode, STRAHLER_PM_CAP_CACHE=cache, STRAHLER_PM_CAP_METRICS='1')
                     env.pop('STRAHLER_PM_CAP_INTERVAL', None)
                     if interval is not None:
@@ -113,6 +113,7 @@ class BoundedStrpmTests(unittest.TestCase):
                             self.assertLessEqual(set(PASS_COUNTERS) | {'alloc_failures'}, record.keys())
                             self.assertEqual(record['finite_jumps'] + record['top_jumps'], record['jumps'])
                             self.assertEqual(record['alloc_failures'], 0)
+                            self.assertEqual(record['schedule'], schedule)
                             key = backend, mode, record['player']
                             if cache == 'off':
                                 metrics[key] = record
@@ -166,6 +167,21 @@ class BoundedStrpmTests(unittest.TestCase):
                     other = self.reference_pass(metrics, (backend, 'prefix', 1 - player))
                     self.assertGreater(other['top_jumps'], 0)
 
+    def test_hot_cutoff_choice(self):
+        # Independent strict self-loops exercise several proper levels on both hosts.
+        game = [(v, v % 2, (v,)) for v in range(9)]
+        for schedule in ('round-robin', 'hot'):
+            metrics = self.compare(game, 3, 4, modes=('prefix', 'all'), interval=None,
+                                   caches=('off', 'traps', 'buckets', 'incremental', 'adaptive'),
+                                   schedule=schedule)
+            for backend in ('scalar', 'simd'):
+                for player in range(2):
+                    with self.subTest(schedule=schedule, backend=backend, player=player):
+                        row = self.reference_pass(metrics, (backend, 'prefix', player))
+                        counts = [int(item.split(':')[1]) for item in row['cutoffs'].split(',')]
+                        # A proper round-robin cycle can differ by at most one.
+                        self.assertEqual(max(counts) - min(counts) > 1, schedule == 'hot')
+
     def test_root_default_interval(self):
         # The opponent's self-loop alone needs more than 64 ordinary lifts.
         game = [(1, 1, (0, 0)), (4, 0, (1,)), (3, 0, (1,))]
@@ -191,7 +207,8 @@ class BoundedStrpmTests(unittest.TestCase):
                                  ('off', 'traps', 'buckets', 'incremental', 'adaptive'))]:
                 with self.subTest(host=flags, backend=backend, mode=mode, cache=cache):
                     env = dict(os.environ, STRAHLER_PM_CAP_OVERFLOW=mode, STRAHLER_PM_CAP_CACHE=cache,
-                               STRAHLER_PM_CAP_METRICS='1', STRAHLER_PM_CAP_INTERVAL='1')
+                               STRAHLER_PM_CAP_METRICS='1', STRAHLER_PM_CAP_INTERVAL='1',
+                               STRAHLER_PM_CAP_SCHEDULE='round-robin')
                     run = subprocess.run([str(BINARY), '--format=json', *flags, str(fixture)],
                                          env=env, capture_output=True, check=True, text=True, timeout=30)
                     counts = [tuple(row[k] for k in PASS_COUNTERS) for row in pass_records(run.stderr)]
@@ -240,6 +257,8 @@ class BoundedStrpmTests(unittest.TestCase):
                     for _ in range(size)]
             for k, t in ((1, 0), (1, 2), (2, 1), (2, 2), (3, 1)):
                 self.compare(game, k, t)
+                if k > 1:
+                    self.compare(game, k, t, schedule='hot')
 
 
 if __name__ == '__main__':

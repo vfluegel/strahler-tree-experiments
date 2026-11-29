@@ -250,28 +250,52 @@ def reduce_report(path, backend, game, reference=None, save_reference=None, *, c
                 reference_shape=shape, metrics=metrics)
 
 
+SCHEDULES = ('round-robin', 'hot')
+CAP_TUNING = dict(hot_slots=16, sample_stride=16, cooldown=2, max_backoff=8, min_base=64, base_divisor=8)
+SCHEDULER_COUNTERS = ('scheduler_samples', 'scheduler_matches', 'scheduler_replacements',
+                      'key_reuses', 'stale_seeds', 'fallbacks', 'hot_failed')
+
 CAP_COUNTERS = ('probes', 'productive', 'jumps', 'root_probes', 'root_jumps',
                 'probe_edges', 'lifts', 'attempts', 'cache_hits', 'cache_rebuilds', 'skipped',
                 'bucket_scans', 'refresh_vertices', 'maintenance_edges', 'index_updates',
                 'signature_tests', 'trap_scans', 'admissions', 'bypasses', 'trap_updates',
                 'trap_rebuilds', 'finite_jumps', 'top_jumps', 'alloc_failures', 'budget_refused',
-                'base_scratch_failed')
+                'base_scratch_failed', 'cutoffs_failed', *SCHEDULER_COUNTERS)
 
 
-def cap_work(detail, dispatches):
-    fields = {'player', 'k', 't', 'depth', 'active', 'base_interval', *CAP_COUNTERS}
+def cap_work(detail, dispatches, schedule='round-robin'):
+    fields = {'player', 'k', 't', 'depth', 'active', 'base_interval', 'root_period', *CAP_TUNING, *CAP_COUNTERS}
     records = []
     for line in detail.splitlines():
         if line.startswith('PM cap '):
             tokens = line.split()[2:]
             values = dict(word.split('=') for word in tokens)
             backend = values.pop('backend', None)
+            policy = values.pop('schedule', None)
+            cutoffs = values.pop('cutoffs', None)
             record = {k: int(v) for k, v in values.items()}
-            if (record.keys() != fields or len(tokens) != len(fields) + 1 or min(record.values()) < 0 or
+            # Earlier scheduler builds emitted complete cutoff lists without a failure flag.
+            record.setdefault('cutoffs_failed', 0)
+            if (record.keys() != fields or len(tokens) != len(values) + 3 or min(record.values()) < 0 or
+                    cutoffs is None or policy not in SCHEDULES or policy != schedule or
                     backend not in (('scalar', 'simd') if record['active'] else ('none',)) or
-                    record['base_scratch_failed'] > min(1, record['alloc_failures'])):
+                    max(record['base_scratch_failed'], record['hot_failed']) > min(1, record['alloc_failures'])):
                 raise ValueError('Incomplete or invalid cap telemetry')
-            records.append(dict(record, backend=backend))
+            if (record['cutoffs_failed'] != int(cutoffs == 'unavailable') or
+                    max(record['root_probes'], record['productive']) > record['probes']):
+                raise ValueError('Invalid per-cutoff telemetry')
+            counts = None
+            if not record['cutoffs_failed']:
+                counts = [] if cutoffs == '-' else [list(map(int, item.split(':'))) for item in cutoffs.split(',')]
+                if (any(len(item) != 3 for item in counts) or
+                        [c for c, _, _ in counts] != sorted({c for c, _, _ in counts}) or
+                        any(not (-1 <= c < record['depth'] - 1 and n > 0 and 0 <= prod <= n)
+                            for c, n, prod in counts) or
+                        sum(n for _, n, _ in counts) != record['probes'] or
+                        sum(prod for _, _, prod in counts) != record['productive'] or
+                        sum(n for c, n, _ in counts if c == -1) != record['root_probes']):
+                    raise ValueError('Invalid per-cutoff telemetry')
+            records.append(dict(record, backend=backend, schedule=policy, cutoffs=counts))
     if sum(r['active'] > 0 for r in records) != dispatches:
         raise ValueError('Missing cap telemetry for a dispatched STRPM pass')
     if not records or len(records) % 2 or any(r['player'] != i % 2 for i, r in enumerate(records)):
@@ -328,10 +352,11 @@ def worker(request):
     # Opt-in research run; never accidentally inherit cap settings into
     # the existing recorded benchmark policies.
     for key in ('STRAHLER_PM_CAP_OVERFLOW', 'STRAHLER_PM_CAP_INTERVAL', 'STRAHLER_PM_CAP_METRICS',
-                'STRAHLER_PM_CAP_CACHE'):
+                'STRAHLER_PM_CAP_CACHE', 'STRAHLER_PM_CAP_SCHEDULE'):
         env.pop(key, None)
     if pm and 'cap_overflow' in request:
         env['STRAHLER_PM_CAP_OVERFLOW'] = request['cap_overflow']
+        env['STRAHLER_PM_CAP_SCHEDULE'] = request.get('cap_schedule', 'round-robin')
         env['STRAHLER_PM_CAP_METRICS'] = '1'
         env['STRAHLER_PM_CAP_CACHE'] = request.get('cap_cache', 'off')
         if request.get('probe_interval') is not None:
@@ -375,7 +400,7 @@ def worker(request):
                        dispatch={name: detail.count(f'PM strahler backend {name}')
                                  for name in ('simd', 'scalar')} if pm else None)
         if pm and 'cap_overflow' in request:
-            records, total = cap_work(detail, sum(summary['dispatch'].values()))
+            records, total = cap_work(detail, sum(summary['dispatch'].values()), env['STRAHLER_PM_CAP_SCHEDULE'])
             summary.update(pm_round_work=records, pm_work=total)
         print(json.dumps(summary))
 

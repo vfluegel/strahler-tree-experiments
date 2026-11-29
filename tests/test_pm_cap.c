@@ -15,7 +15,9 @@ static Failure const *failure;
 static unsigned calls;
 static bool injected;
 static size_t allocations, probes, jumps, alloc_failures;
-static bool enabled, packed_pass, base_scratch_failed;
+static bool enabled, packed_pass, base_scratch_failed, hot_failed,
+    cutoffs_failed;
+static size_t fallbacks;
 static size_t trap_updates, hits, first_bypass, first_admission, first_replay;
 
 static bool fail_cap_allocation(char const *file, char const *function) {
@@ -64,6 +66,8 @@ static void record_jump(size_t probe, size_t seed, int cutoff, size_t v,
   (fail_cap_allocation(__FILE__, __func__) ? nullptr : malloc(n))
 #define calloc(n, k)                                                           \
   (fail_cap_allocation(__FILE__, __func__) ? nullptr : calloc(n, k))
+#define realloc(p, n)                                                          \
+  (fail_cap_allocation(__FILE__, __func__) ? nullptr : realloc(p, n))
 #define PM_CAP_TEST_JUMP(c, seed, cutoff, v)                                   \
   record_jump((c)->probes, seed, cutoff, v, (c)->work->result,                 \
               (c)->work->packed)
@@ -88,6 +92,9 @@ static void record_probe(size_t probe, size_t seed, int cutoff, size_t lifts,
     jumps = (c)->jumps;                                                        \
     alloc_failures = (c)->alloc_failures;                                      \
     base_scratch_failed = (c)->base_scratch_failed;                            \
+    hot_failed = (c)->hot_failed;                                              \
+    cutoffs_failed = (c)->cutoffs_failed;                                      \
+    fallbacks = (c)->fallbacks;                                                \
     hits = (c)->hits;                                                          \
     trap_updates = (c)->trap_updates;                                          \
     enabled = (c)->enabled;                                                    \
@@ -97,6 +104,7 @@ static void record_probe(size_t probe, size_t seed, int cutoff, size_t lifts,
 #include "../src/pm_lift.c"
 #undef calloc
 #undef malloc
+#undef realloc
 
 static void compare_trace(size_t events, PMResult const *r, size_t lifts,
                           size_t attempts) {
@@ -127,7 +135,9 @@ static PMResult lift(PGGame const *g, PGSet const *active, PGPlayer player) {
 }
 
 static void check_pass(PGGame const *g, PGSet const *active, PGPlayer player,
-                       char const *mode) {
+                       char const *mode, bool hot) {
+  assert(setenv("STRAHLER_PM_CAP_SCHEDULE", hot ? "hot" : "round-robin", 1) ==
+         0);
   assert(setenv("STRAHLER_PM_CAP_OVERFLOW", "off", 1) == 0);
   PMResult ordinary = lift(g, active, player);
   assert(allocations == 0 && length == 0);
@@ -157,6 +167,44 @@ static void check_pass(PGGame const *g, PGSet const *active, PGPlayer player,
       lifts = r.lifts;
       attempts = r.attempts;
       memcpy(reference, trace, length * sizeof(*trace));
+      if (!hot) {
+        Failure const counters = {"cap_count_cutoff", "cutoff counters", 1};
+        failure = &counters;
+        assert(setenv("STRAHLER_PM_CAP_METRICS", "1", 1) == 0);
+        PMResult partial = lift(g, active, player);
+        assert(injected && cutoffs_failed && alloc_failures == 0);
+        compare_trace(events, &partial, lifts, attempts);
+        pm_result_destroy(&partial);
+        failure = nullptr;
+        assert(unsetenv("STRAHLER_PM_CAP_METRICS") == 0);
+        assert(unsetenv("STRAHLER_PM_CAP_SCHEDULE") == 0);
+        PMResult default_run = lift(g, active, player);
+        compare_trace(events, &default_run, lifts, attempts);
+        pm_result_destroy(&default_run);
+        assert(setenv("STRAHLER_PM_CAP_SCHEDULE", "hot", 1) == 0);
+        Failure const table = {"cap_hot_allocate", "scheduler table", 1};
+        failure = &table;
+        PMResult fallback = lift(g, active, player);
+        size_t proper_probes = 0;
+        for (size_t i = 0; i < events; ++i) {
+          proper_probes +=
+              reference[i].vertex == SIZE_MAX && reference[i].cutoff >= 0;
+        }
+        assert(injected && hot_failed && alloc_failures == 1 &&
+               fallbacks == proper_probes);
+        compare_trace(events, &fallback, lifts, attempts);
+        pm_result_destroy(&fallback);
+        failure = nullptr;
+        assert(setenv("STRAHLER_PM_CAP_SCHEDULE", "round-robin", 1) == 0);
+      } else if (player == PG_ODD && strcmp(mode, "prefix") == 0) {
+        bool different_cutoff = false;
+        for (size_t i = 0; i < length; ++i) {
+          Event e = trace[i];
+          different_cutoff |=
+              e.cutoff != (int)((e.probe - 1) % (size_t)(r.depth - 1));
+        }
+        assert(different_cutoff);
+      }
     } else {
       compare_trace(events, &r, lifts, attempts);
       assert(jumps == expected_jumps);
@@ -164,8 +212,10 @@ static void check_pass(PGGame const *g, PGSet const *active, PGPlayer player,
     pm_result_destroy(&r);
     if (a == 3) {
       bool const packed = packed_pass;
+      char const *backend = getenv("STRAHLER_PM_BACKEND");
+      assert(backend != nullptr);
       assert(packed ==
-             (strcmp(getenv("STRAHLER_PM_BACKEND"), "scalar") != 0 &&
+             (strcmp(backend, "scalar") != 0 &&
               strpm_simd_eligible(ordinary.depth, ordinary.parameters.k,
                                   ordinary.parameters.t)));
       Failure const sites[] = {
@@ -312,6 +362,13 @@ static void check_snapshot(PGGame const *g, PGSet const *active) {
 }
 
 int main(void) {
+  CapWork counters = {.track_cutoffs = true};
+  for (int i = 0; i <= CAP_CUTOFF_BYTES / (int)sizeof(CapCutoff); ++i) {
+    cap_count_cutoff(&counters, i, true);
+  }
+  assert(counters.cutoffs_failed && counters.alloc_failures == 0 &&
+         counters.cutoff_capacity * sizeof(CapCutoff) <= CAP_CUTOFF_BYTES);
+  free(counters.cutoffs);
   CapWork too_large = {.n = SIZE_MAX, .cache_enabled = true};
   assert(!cap_cache_allocate(&too_large) && too_large.budget_refused &&
          !too_large.cache_enabled && too_large.alloc_failures == 0);
@@ -335,8 +392,10 @@ int main(void) {
   for (unsigned b = 0; b < 2; ++b) {
     assert(setenv("STRAHLER_PM_BACKEND", b ? "simd" : "scalar", 1) == 0);
     for (PGPlayer p = PG_EVEN; p <= PG_ODD; ++p) {
-      check_pass(&g, &active, p, "all");
-      check_pass(&g, &active, p, "prefix");
+      for (int hot = 0; hot <= 1; ++hot) {
+        check_pass(&g, &active, p, "all", hot);
+        check_pass(&g, &active, p, "prefix", hot);
+      }
     }
   }
   pg_set_destroy(&active);

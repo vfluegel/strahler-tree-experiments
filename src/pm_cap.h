@@ -7,14 +7,40 @@
  * counter-winning sinks. All edges in the active game are accounted for. */
 
 typedef struct {
+  PMMeasure scalar;
+  STRPMVector packed;
+} CapAnchor;
+
+enum {
+  HOT_SLOTS = 16,
+  HOT_STRIDE = 16,
+  HOT_COOLDOWN = 2,
+  CAP_BACKOFF = 8,
+  CAP_MIN_BASE = 64,
+  CAP_CUTOFF_BYTES = 64 * 1024,
+  CAP_BASE_DIVISOR = 8
+};
+
+typedef struct {
+  CapAnchor anchor;
+  size_t seed, hits, last_probe;
+  int cutoff;
+  bool used, no_jump;
+} CapHot;
+
+typedef struct {
   size_t *storage, *vertices, *pos, *bad;
   int *signature;
-  PMMeasure anchor;
-  STRPMVector packed_anchor;
+  CapAnchor anchor;
   size_t members, epoch;
   int cutoff;
   bool valid, watched, no_jump, ordered;
 } CapCache;
+
+typedef struct {
+  int cutoff;
+  size_t probes, productive;
+} CapCutoff;
 
 typedef struct {
   LiftWork *work;
@@ -25,6 +51,12 @@ typedef struct {
   unsigned char *bucket, *candidate, *reached, *won;
   int cutoff;
   size_t interval, base, last;
+  CapHot *hot;
+  bool hot_requested, hot_failed;
+  size_t samples, matches, replacements, reuses, stale, fallbacks;
+  CapCutoff *cutoffs;
+  size_t cutoff_count, cutoff_capacity;
+  bool track_cutoffs, cutoffs_failed;
   size_t probes, productive, jumps, root_probes, root_jumps;
   size_t finite_jumps, top_jumps, alloc_failures;
   size_t edge_visits;
@@ -346,19 +378,20 @@ static bool cap_journal_allocate(CapWork *c) {
 }
 
 static bool cap_slot_anchor(CapWork *c, CapCache *s) {
-  if (c->work->packed != nullptr || s->anchor.bits != nullptr) {
+  if (c->work->packed != nullptr || s->anchor.scalar.bits != nullptr) {
     return true;
   }
   size_t const capacity =
       c->work->result->parameters.k - 1 + c->work->result->parameters.t;
-  s->anchor.bits = malloc(capacity == 0 ? 1 : capacity);
-  s->anchor.levels = malloc((capacity == 0 ? 1 : capacity) * sizeof(int));
-  if (s->anchor.bits == nullptr || s->anchor.levels == nullptr) {
+  s->anchor.scalar.bits = malloc(capacity == 0 ? 1 : capacity);
+  s->anchor.scalar.levels =
+      malloc((capacity == 0 ? 1 : capacity) * sizeof(int));
+  if (s->anchor.scalar.bits == nullptr || s->anchor.scalar.levels == nullptr) {
     ++c->alloc_failures;
-    free(s->anchor.bits);
-    free(s->anchor.levels);
-    s->anchor.bits = nullptr;
-    s->anchor.levels = nullptr;
+    free(s->anchor.scalar.bits);
+    free(s->anchor.scalar.levels);
+    s->anchor.scalar.bits = nullptr;
+    s->anchor.scalar.levels = nullptr;
     c->cache_enabled = false;
     return false;
   }
@@ -388,15 +421,27 @@ static bool cap_slot_allocate(CapWork *c, CapCache *s) {
   return true;
 }
 
-/* Sign of destination minus cap. Once two finite prefixes differ, their
- * sign persists at all deeper cutoffs. TOP differs even at cutoff -1. */
+static void cap_copy_anchor(LiftWork const *work, CapAnchor *anchor, size_t v) {
+  if (work->packed != nullptr) {
+    anchor->packed = work->packed[v];
+  } else {
+    copy_measure(&anchor->scalar, work->result->measure + v);
+  }
+}
+
+/* Sign of destination minus cap, ignoring the tail below cutoff. */
+static int cap_key_compare(LiftWork const *work, CapAnchor const *anchor,
+                           size_t v, int cutoff) {
+  if (work->packed != nullptr) {
+    return strpm_simd_compare(work->packed + v, &anchor->packed, cutoff);
+  }
+  return pm_compare(work->result->measure + v, &anchor->scalar, cutoff);
+}
+
 static int cap_anchor_compare(CapWork *c, CapCache const *s, size_t v,
                               int cutoff) {
   ++c->signature_tests;
-  if (c->work->packed != nullptr) {
-    return strpm_simd_compare(c->work->packed + v, &s->packed_anchor, cutoff);
-  }
-  return pm_compare(c->work->result->measure + v, &s->anchor, cutoff);
+  return cap_key_compare(c->work, &s->anchor, v, cutoff);
 }
 
 static int cap_signature(CapWork *c, CapCache const *s, size_t v) {
@@ -569,11 +614,7 @@ static CapCache *cap_cached_bucket(CapWork *c, size_t seed, int cutoff,
     s->no_jump = false;
     s->valid = false;
     s->watched = true;
-    if (c->work->packed != nullptr) {
-      s->packed_anchor = c->work->packed[seed];
-    } else {
-      copy_measure(&s->anchor, c->work->result->measure + seed);
-    }
+    cap_copy_anchor(c->work, &s->anchor, seed);
     /* The root is hot by construction. For proper prefixes, wait until
      * the same prefix is requested twice before paying for the snapshot.
      * First-time probes use the ordinary scan with no cache construction. */
@@ -786,6 +827,83 @@ static CapMode cap_mode(PMResult const *r) {
   return r->depth > 1 && strcmp(mode, "prefix") == 0 ? CAP_PREFIX : CAP_OFF;
 }
 
+static bool cap_hot_requested(void) {
+  char const *schedule = getenv("STRAHLER_PM_CAP_SCHEDULE");
+  return schedule != nullptr && strcmp(schedule, "hot") == 0;
+}
+
+static CapHot *cap_hot_allocate(LiftWork const *work) {
+  PMParameters const p = work->result->parameters;
+  size_t const stride = work->packed == nullptr ? p.k - 1 + p.t : 0;
+  if (stride > (SIZE_MAX / HOT_SLOTS - sizeof(CapHot)) / (sizeof(int) + 1)) {
+    return nullptr;
+  }
+  CapHot *table =
+      calloc(HOT_SLOTS, sizeof(*table) + stride * (sizeof(int) + 1));
+  if (table != nullptr && stride != 0) {
+    int *levels = (int *)(table + HOT_SLOTS);
+    unsigned char *bits = (unsigned char *)(levels + HOT_SLOTS * stride);
+    for (size_t i = 0; i < HOT_SLOTS; ++i) {
+      table[i].anchor.scalar.levels = levels + i * stride;
+      table[i].anchor.scalar.bits = bits + i * stride;
+    }
+  }
+  return table;
+}
+
+static void cap_ordinary_change(CapWork *c, size_t v) {
+  cap_record_change(c, v);
+  if (c->hot == nullptr || !c->enabled ||
+      c->work->result->lifts % HOT_STRIDE != 0 || cap_top(c->work, v)) {
+    return;
+  }
+  int const cutoff = (int)(c->samples++ % (size_t)(c->work->result->depth - 1));
+  CapHot *victim = c->hot;
+  for (size_t i = 0; i < HOT_SLOTS; ++i) {
+    CapHot *entry = c->hot + i;
+    if (entry->used && entry->cutoff == cutoff &&
+        cap_key_compare(c->work, &entry->anchor, v, cutoff) == 0) {
+      ++c->matches;
+      ++entry->hits;
+      entry->seed = v;
+      return;
+    }
+    if (victim->used && (!entry->used || entry->hits < victim->hits)) {
+      victim = entry;
+    }
+  }
+  c->replacements += victim->used;
+  victim->used = true;
+  victim->hits = 1;
+  victim->last_probe = 0;
+  victim->no_jump = false;
+  victim->cutoff = cutoff;
+  victim->seed = v;
+  cap_copy_anchor(c->work, &victim->anchor, v);
+}
+
+static CapHot *cap_hot_select(CapWork *c) {
+  CapHot *best = nullptr;
+  for (size_t i = 0; c->hot != nullptr && i < HOT_SLOTS; ++i) {
+    CapHot *entry = c->hot + i;
+    if (!entry->used || !entry->hits ||
+        (entry->no_jump && c->probes - entry->last_probe < HOT_COOLDOWN) ||
+        (best != nullptr && best->hits >= entry->hits)) {
+      continue;
+    }
+    if (!pg_set_contains(c->work->active, entry->seed) ||
+        cap_top(c->work, entry->seed) ||
+        cap_key_compare(c->work, &entry->anchor, entry->seed, entry->cutoff) !=
+            0) {
+      entry->used = false;
+      ++c->stale;
+      continue;
+    }
+    best = entry;
+  }
+  return best;
+}
+
 static CapWork cap_init(LiftWork *work, CapMode mode) {
   PMResult const *r = work->result;
   CapWork c = {.work = work,
@@ -793,19 +911,26 @@ static CapWork cap_init(LiftWork *work, CapMode mode) {
                .enabled = true,
                .root_only = mode == CAP_ROOT,
                .include_root = mode != CAP_PREFIX};
-  c.base = r->active_count / 8;
-  if (c.base < 64) {
-    c.base = 64;
+  c.base = r->active_count / CAP_BASE_DIVISOR;
+  if (c.base < CAP_MIN_BASE) {
+    c.base = CAP_MIN_BASE;
   }
   char const *env = getenv("STRAHLER_PM_CAP_INTERVAL");
   if (env != nullptr && env[0] >= '0' && env[0] <= '9') {
     char *end = nullptr;
     unsigned long long const value = strtoull(env, &end, 10);
-    if (*end == '\0' && value > 0 && value <= SIZE_MAX / 8) {
+    if (*end == '\0' && value > 0 && value <= SIZE_MAX / CAP_BACKOFF) {
       c.base = (size_t)value;
     }
   }
   c.interval = c.base;
+  c.hot_requested = cap_hot_requested();
+  if (c.hot_requested && !c.root_only && r->depth > 1) {
+    c.hot = cap_hot_allocate(work);
+    c.hot_failed = c.hot == nullptr;
+    c.alloc_failures += c.hot_failed;
+  }
+  c.track_cutoffs = getenv("STRAHLER_PM_CAP_METRICS") != nullptr;
   char const *cache = getenv("STRAHLER_PM_CAP_CACHE");
   if (cache != nullptr) {
     c.adaptive = strcmp(cache, "adaptive") == 0;
@@ -817,6 +942,41 @@ static CapWork cap_init(LiftWork *work, CapMode mode) {
   return c;
 }
 
+static void cap_count_cutoff(CapWork *c, int cutoff, bool productive) {
+  if (!c->track_cutoffs || c->cutoffs_failed) {
+    return;
+  }
+  size_t i = 0, end = c->cutoff_count;
+  while (i < end) {
+    size_t mid = i + (end - i) / 2;
+    if (c->cutoffs[mid].cutoff < cutoff) {
+      i = mid + 1;
+    } else {
+      end = mid;
+    }
+  }
+  if (i == c->cutoff_count || c->cutoffs[i].cutoff != cutoff) {
+    if (c->cutoff_count == c->cutoff_capacity) {
+      size_t const n = c->cutoff_capacity ? 2 * c->cutoff_capacity : 1;
+      CapCutoff *counts = n <= CAP_CUTOFF_BYTES / sizeof(*counts)
+                              ? realloc(c->cutoffs, n * sizeof(*counts))
+                              : nullptr;
+      if (counts == nullptr) {
+        c->cutoffs_failed = true;
+        return;
+      }
+      c->cutoffs = counts;
+      c->cutoff_capacity = n;
+    }
+    memmove(c->cutoffs + i + 1, c->cutoffs + i,
+            (c->cutoff_count - i) * sizeof(*c->cutoffs));
+    c->cutoffs[i] = (CapCutoff){.cutoff = cutoff};
+    ++c->cutoff_count;
+  }
+  ++c->cutoffs[i].probes;
+  c->cutoffs[i].productive += productive;
+}
+
 static void cap_maybe_probe(CapWork *c, size_t const vertex, size_t *queue,
                             size_t *queued, PGSet *dirty) {
   LiftWork *work = c->work;
@@ -824,7 +984,15 @@ static void cap_maybe_probe(CapWork *c, size_t const vertex, size_t *queue,
   if (!c->enabled || r->lifts - c->last < c->interval) {
     return;
   }
-  size_t seed = *queued != 0 ? queue[*queued - 1] : vertex;
+  /* Proper caps are at cutoffs 0..depth-2. The root is deliberately a
+   * separate experimental arm: it only excludes finite labels on this host. */
+  int const proper = r->depth - 1;
+  int cutoff = c->root_only      ? -1
+               : c->include_root ? (int)(c->probes % (size_t)(proper + 1)) - 1
+                                 : (int)(c->probes % (size_t)proper);
+  CapHot *entry = cutoff >= 0 && c->hot_requested ? cap_hot_select(c) : nullptr;
+  size_t seed = entry != nullptr ? entry->seed
+                                 : (*queued != 0 ? queue[*queued - 1] : vertex);
   if (cap_top(work, seed)) {
     for (seed = pg_set_next(work->active, 0); seed != SIZE_MAX;
          seed = pg_set_next(work->active, seed + 1)) {
@@ -837,16 +1005,21 @@ static void cap_maybe_probe(CapWork *c, size_t const vertex, size_t *queue,
     c->enabled = false;
     return;
   }
-  /* Proper caps are at cutoffs 0..depth-2. The root is deliberately a
-   * separate experimental arm: it only excludes finite labels on this host. */
-  int const proper = r->depth - 1;
-  int const cutoff = c->root_only ? -1
-                     : c->include_root
-                         ? (int)(c->probes % (size_t)(proper + 1)) - 1
-                         : (int)(c->probes % (size_t)proper);
+  if (entry != nullptr) {
+    cutoff = entry->cutoff;
+    c->reuses += entry->last_probe != 0;
+  } else if (cutoff >= 0 && c->hot_requested) {
+    ++c->fallbacks;
+  }
   ++c->probes;
   c->root_probes += cutoff == -1;
   size_t const jumps = cap_probe(c, seed, cutoff, queue, queued, dirty);
+  if (entry != nullptr) {
+    entry->hits = 0;
+    entry->last_probe = c->probes;
+    entry->no_jump = jumps == 0;
+  }
+  cap_count_cutoff(c, cutoff, jumps != 0);
 #ifdef PM_CAP_TEST_PROBE
   PM_CAP_TEST_PROBE(c, seed, cutoff, jumps);
 #endif
@@ -857,10 +1030,30 @@ static void cap_maybe_probe(CapWork *c, size_t const vertex, size_t *queue,
   }
   if (jumps != 0) {
     c->interval = c->base;
-  } else if (c->interval < 8 * c->base) {
+  } else if (c->interval < CAP_BACKOFF * c->base) {
     c->interval *= 2;
   }
   c->last = r->lifts;
+}
+
+static char *cap_format_cutoffs(CapWork const *c) {
+  /* Each triple has three integers, two colons, a sign and a separator. */
+  size_t const width = (sizeof(int) + 2 * sizeof(size_t)) * CHAR_BIT + 5;
+  char *list = malloc(c->cutoff_count * width);
+  if (list != nullptr) {
+    size_t used = 0;
+    for (size_t i = 0; i < c->cutoff_count; ++i) {
+      CapCutoff const *entry = &c->cutoffs[i];
+      int len = snprintf(list + used, width, "%s%d:%zu:%zu", used ? "," : "",
+                         entry->cutoff, entry->probes, entry->productive);
+      if (len < 0 || (size_t)len >= width) {
+        free(list);
+        return nullptr;
+      }
+      used += (size_t)len;
+    }
+  }
+  return list;
 }
 
 static void cap_report(PMResult const *r, CapWork const *c, bool packed) {
@@ -869,6 +1062,9 @@ static void cap_report(PMResult const *r, CapWork const *c, bool packed) {
 #endif
   if (r->algorithm == PM_STRAHLER &&
       getenv("STRAHLER_PM_CAP_METRICS") != nullptr) {
+    char *cutoffs =
+        c->probes && !c->cutoffs_failed ? cap_format_cutoffs(c) : nullptr;
+    bool const failed = c->probes && cutoffs == nullptr;
     fprintf(
         stderr,
         "PM cap player=%d k=%zu t=%zu probes=%zu productive=%zu jumps=%zu "
@@ -878,7 +1074,13 @@ static void cap_report(PMResult const *r, CapWork const *c, bool packed) {
         "signature_tests=%zu trap_scans=%zu admissions=%zu bypasses=%zu "
         "trap_updates=%zu trap_rebuilds=%zu finite_jumps=%zu top_jumps=%zu "
         "alloc_failures=%zu budget_refused=%d active=%zu depth=%d "
-        "base_interval=%zu base_scratch_failed=%d backend=%s\n",
+        "base_interval=%zu base_scratch_failed=%d backend=%s"
+        " schedule=%s hot_slots=%d sample_stride=%d cooldown=%d max_backoff=%d "
+        "min_base=%d base_divisor=%d root_period=%d"
+        " scheduler_samples=%zu scheduler_matches=%zu "
+        "scheduler_replacements=%zu"
+        " key_reuses=%zu stale_seeds=%zu fallbacks=%zu hot_failed=%d "
+        "cutoffs_failed=%d cutoffs=%s\n",
         (int)r->player, r->parameters.k, r->parameters.t, c->probes,
         c->productive, c->jumps, c->root_probes, c->root_jumps, c->edge_visits,
         r->lifts, r->attempts, c->hits, c->rebuilds, c->skipped,
@@ -889,19 +1091,32 @@ static void cap_report(PMResult const *r, CapWork const *c, bool packed) {
         r->depth, c->base, c->base_scratch_failed,
         r->active_count == 0 ? "none"
         : packed             ? "simd"
-                             : "scalar");
+                             : "scalar",
+        (c->work != nullptr ? c->hot_requested : cap_hot_requested())
+            ? "hot"
+            : "round-robin",
+        HOT_SLOTS, HOT_STRIDE, HOT_COOLDOWN, CAP_BACKOFF, CAP_MIN_BASE,
+        CAP_BASE_DIVISOR,
+        c->root_only      ? 1
+        : c->include_root ? r->depth
+                          : 0,
+        c->samples, c->matches, c->replacements, c->reuses, c->stale,
+        c->fallbacks, c->hot_failed, failed,
+        failed      ? "unavailable"
+        : c->probes ? cutoffs
+                    : "-");
+    free(cutoffs);
   }
 }
 
 static void cap_destroy(CapWork *c) {
-  if (c->storage == nullptr) {
-    return;
-  }
+  free(c->hot);
+  free(c->cutoffs);
   for (size_t i = 0; i < c->slots; ++i) {
     free(c->cache[i].storage);
     free(c->cache[i].signature);
-    free(c->cache[i].anchor.bits);
-    free(c->cache[i].anchor.levels);
+    free(c->cache[i].anchor.scalar.bits);
+    free(c->cache[i].anchor.scalar.levels);
   }
   free(c->cache);
   free(c->recency);

@@ -211,7 +211,7 @@ static bool lift_vertex(LiftWork *work, size_t const vertex,
           !lift_vertex(work, vertex, SIZE_MAX)) {
         continue;
       }
-      cap_record_change(&caps, vertex);
+      cap_ordinary_change(&caps, vertex);
     } else {
       vertex = queue[--queued];
       pg_set_remove(dirty, vertex);
@@ -222,7 +222,7 @@ static bool lift_vertex(LiftWork *work, size_t const vertex,
       if (!pg_set_contains(active, from) || !lift_vertex(work, from, vertex)) {
         continue;
       }
-      cap_record_change(&caps, from);
+      cap_ordinary_change(&caps, from);
       if (!pg_set_contains(dirty, from)) {
         /* dirty keeps at most one queue entry per vertex. */
         assert(queued < count);
