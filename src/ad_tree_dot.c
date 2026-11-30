@@ -100,28 +100,35 @@ static void ranks_destroy(ADDotRanks *ranks) {
                                         : 0;
 }
 
+[[nodiscard]] static bool write_bound(FILE *out, uint64_t const compact,
+                                      PGPriorityMap const *map,
+                                      bool const annotate) {
+  char const *prefix =
+      annotate ? "<BR/><FONT POINT-SIZE=\"9\">source bound = " : "";
+  char const *suffix = annotate ? "</FONT>" : "";
+  uint64_t original = compact;
+  if (map != nullptr &&
+      !pg_priority_map_original_bound(map, compact, &original)) {
+    /* Even's root can have source bound UINT64_MAX + 1. */
+    if (compact == 0 ||
+        !pg_priority_map_original_bound(map, compact - 1, &original) ||
+        original != UINT64_MAX) {
+      return false;
+    }
+    return fprintf(out, "%s18446744073709551616%s", prefix, suffix) >= 0;
+  }
+  return (annotate && original == compact) ||
+         fprintf(out, "%s%" PRIu64 "%s", prefix, original, suffix) >= 0;
+}
+
 [[nodiscard]] static bool write_level(FILE *out, bool const below_zero,
                                       uint64_t const compact_level,
                                       PGPriorityMap const *priority_map) {
   if (below_zero) {
     return fputs("-1", out) >= 0;
   }
-  if (fprintf(out, "%" PRIu64, compact_level) < 0) {
-    return false;
-  }
-  if (priority_map == nullptr) {
-    return true;
-  }
-  uint64_t source_bound = 0;
-  if (!pg_priority_map_original_bound(priority_map, compact_level,
-                                      &source_bound)) {
-    return false;
-  }
-  return source_bound == compact_level ||
-         fprintf(out,
-                 "<BR/><FONT POINT-SIZE=\"9\">source bound = %" PRIu64
-                 "</FONT>",
-                 source_bound) >= 0;
+  return fprintf(out, "%" PRIu64, compact_level) >= 0 &&
+         write_bound(out, compact_level, priority_map, true);
 }
 
 [[nodiscard]] static bool write_rank_identifier(FILE *out,
@@ -167,24 +174,23 @@ write_jurdzinski_ranks(FILE *out, ADDotRanks *ranks,
   return true;
 }
 
+[[nodiscard]] static bool begin_node_label(FILE *out, ADNode const *node,
+                                           PGPriorityMap const *priority_map) {
+  char const *name = node->player == PG_EVEN ? "Even" : "Odd";
+  return begin_html_table(out) &&
+         fprintf(out, "<TR><TD COLSPAN=\"2\"><B>%s</B> <I>d</I> = ", name) >=
+             0 &&
+         write_bound(out, node->priority_bound, priority_map, false) &&
+         fputs("</TD></TR>", out) >= 0;
+}
+
 [[nodiscard]] static bool
 write_classic_node_label(FILE *out, PGGame const *game, PGSet const *domain,
                          ADNode const *node, ADDotLabels const labels,
                          size_t const max_items, bool const show_tree_metrics,
                          char const *region,
                          PGPriorityMap const *priority_map) {
-  char const *name = node->player == PG_EVEN ? "Even" : "Odd";
-  uint64_t displayed_bound = node->priority_bound;
-  if (priority_map != nullptr &&
-      !pg_priority_map_original_bound(priority_map, node->priority_bound,
-                                      &displayed_bound)) {
-    return false;
-  }
-  bool succeeded = begin_html_table(out) &&
-                   fprintf(out,
-                           "<TR><TD COLSPAN=\"2\"><B>%s</B> <I>d</I> = %" PRIu64
-                           "</TD></TR>",
-                           name, displayed_bound) >= 0;
+  bool succeeded = begin_node_label(out, node, priority_map);
   if (succeeded && labels != AD_DOT_LABEL_NONE) {
     succeeded = fprintf(out,
                         "<TR><TD>|<I>%s</I>| = %zu</TD>"
@@ -221,18 +227,7 @@ write_classic_node_label(FILE *out, PGGame const *game, PGSet const *domain,
     ADNode const *node, ADDotLabels const labels, size_t const max_items,
     bool const show_tree_metrics, char const *region,
     PGPriorityMap const *priority_map) {
-  char const *name = node->player == PG_EVEN ? "Even" : "Odd";
-  uint64_t displayed_bound = node->priority_bound;
-  if (priority_map != nullptr &&
-      !pg_priority_map_original_bound(priority_map, node->priority_bound,
-                                      &displayed_bound)) {
-    return false;
-  }
-  bool succeeded = begin_html_table(out) &&
-                   fprintf(out,
-                           "<TR><TD COLSPAN=\"2\"><B>%s</B> <I>d</I> = %" PRIu64
-                           "</TD></TR>",
-                           name, displayed_bound) >= 0;
+  bool succeeded = begin_node_label(out, node, priority_map);
   ADTreeRelativeParts parts = {0};
   if (succeeded && labels != AD_DOT_LABEL_NONE) {
     if (!ad_tree_relative_parts(game, outer, core, node, &parts)) {

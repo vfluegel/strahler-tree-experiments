@@ -770,15 +770,6 @@ int pg2adot_command(int argc, char *argv[], CLIIO *io) {
     goto cleanup;
   }
 
-  if (game.max_priority == UINT64_MAX) {
-    fputs("Solver failed: the source maximum priority cannot be followed by "
-          "an opposite-parity bound\n",
-          io->err);
-    status = EXIT_SOLVER;
-    failure_reason = "source maximum priority has no opposite-parity bound";
-    goto cleanup;
-  }
-
   errno = 0;
   if (!pg_preprocess(&game, &preprocess_options, &preprocessed)) {
     fputs("Failed to preprocess the game\n", io->err);
