@@ -193,8 +193,13 @@ else:
             assert ("1:1: successor 17 (position 2) of node 5 has no final declaration"
                     in result.stderr), result
         if program == "pg2adot":
-            result = run(input="0 18446744073709551615 0 0;")
-            assert result.returncode == 4 and "Solver failed:" in result.stderr, result
+            # Both players win a self-loop. Even's root needs the next source bound.
+            max_game = "0 18446744073709551615 1 0;1 0 0 1;"
+            for view in ("classic", "tree-relative", "jurdzinski"):
+                result = run(f"--view={view}", input=max_game)
+                assert result.returncode == 0, result
+                assert "18446744073709551615" in result.stdout, result
+                assert "18446744073709551616" in result.stdout, result
             deep_game = "".join(f"{i} {i} 0 {i};\n" for i in range(1026))
             for algorithm in ("zielonka", "zielonka-sym"):
                 result = run(f"--algorithm={algorithm}", input=deep_game)
