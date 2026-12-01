@@ -343,6 +343,8 @@ Strahler progress-measure lifting assigns measures to vertices and draws the
 tree of distinct final measures. The search varies the allowed Strahler number
 and a size allowance. Its result is a different kind of tree from a decomposition.
 
+Optional probes can skip a whole prefix within one fixed host. [Cap-overflow invariant and probe settings](docs/pm-cap-overflow.md)
+
 1. Start the search at k equal to 1 and t equal to 1. Here k bounds the
    candidate measure tree's Strahler number and t supplies its size allowance.
    A fixed choice tries just that pair. An empty game has no measures.

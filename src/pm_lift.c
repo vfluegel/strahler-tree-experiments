@@ -118,6 +118,8 @@ static int priority_index(PMResult const *result, uint64_t const priority) {
          (int)(counter == PG_EVEN ? (priority + 1) / 2 : priority / 2) - 1;
 }
 
+#include "pm_cap.h"
+
 static void progress(LiftWork *work, size_t const from, size_t const to,
                      int const pindex) {
   PMResult const *result = work->result;
@@ -191,6 +193,49 @@ static bool lift_vertex(LiftWork *work, size_t const vertex,
   return true;
 }
 
+/* Only the opt-in driver reserves cap state and journals successful lifts. */
+[[gnu::noinline]] static void cap_worklist(LiftWork *work, size_t *queue,
+                                           size_t const *predecessors,
+                                           PGSet *dirty, CapMode mode) {
+  CapWork caps = cap_init(work, mode);
+  PGGame const *game = work->game;
+  PGSet const *active = work->active;
+  size_t const count = game->vertex_count;
+  size_t queued = 0;
+  /* Oink's uintqueue is a stack. */
+  for (size_t step = 0; step < count || queued != 0;) {
+    size_t vertex = 0;
+    if (step < count) {
+      vertex = work->result->order[count - 1 - step++];
+      if (!pg_set_contains(active, vertex) ||
+          !lift_vertex(work, vertex, SIZE_MAX)) {
+        continue;
+      }
+      cap_ordinary_change(&caps, vertex);
+    } else {
+      vertex = queue[--queued];
+      pg_set_remove(dirty, vertex);
+    }
+    for (size_t edge = game->pred_offsets[vertex];
+         edge < game->pred_offsets[vertex + 1]; edge++) {
+      size_t const from = predecessors[edge];
+      if (!pg_set_contains(active, from) || !lift_vertex(work, from, vertex)) {
+        continue;
+      }
+      cap_ordinary_change(&caps, from);
+      if (!pg_set_contains(dirty, from)) {
+        /* dirty keeps at most one queue entry per vertex. */
+        assert(queued < count);
+        queue[queued++] = from;
+        pg_set_add(dirty, from);
+      }
+    }
+    cap_maybe_probe(&caps, vertex, queue, &queued, dirty);
+  }
+  cap_report(work->result, &caps, work->packed != nullptr);
+  cap_destroy(&caps);
+}
+
 bool pm_lift(PGGame const *game, PGSet const *active,
              PMAlgorithm const algorithm, PMParameters parameters,
              PGPlayer const player, PMResult *result, PMError *error) {
@@ -237,7 +282,9 @@ bool pm_lift(PGGame const *game, PGSet const *active,
     pm_result_destroy(result);
     return false;
   }
+  static CapWork const no_probes = {0};
   if (result->active_count == 0) {
+    cap_report(result, &no_probes, false);
     return true;
   }
   /* Two extra slots share the allocation with the working copies. */
@@ -319,31 +366,37 @@ bool pm_lift(PGGame const *game, PGSet const *active,
             algorithm == PM_STRAHLER ? "strahler" : "succinct",
             work.packed == nullptr ? "scalar" : "simd");
   }
-  size_t queued = 0;
-  /* Oink's uintqueue is a stack. */
-  for (size_t step = 0; step < count || queued != 0;) {
-    size_t vertex = 0;
-    if (step < count) {
-      vertex = result->order[count - 1 - step++];
-      if (!pg_set_contains(active, vertex) ||
-          !lift_vertex(&work, vertex, SIZE_MAX)) {
-        continue;
+  CapMode const mode = cap_mode(result);
+  if (mode == CAP_OFF) {
+    size_t queued = 0;
+    /* Oink's uintqueue is a stack. */
+    for (size_t step = 0; step < count || queued != 0;) {
+      size_t vertex = 0;
+      if (step < count) {
+        vertex = result->order[count - 1 - step++];
+        if (!pg_set_contains(active, vertex) ||
+            !lift_vertex(&work, vertex, SIZE_MAX)) {
+          continue;
+        }
+      } else {
+        vertex = queue[--queued];
+        pg_set_remove(&dirty, vertex);
       }
-    } else {
-      vertex = queue[--queued];
-      pg_set_remove(&dirty, vertex);
-    }
-    for (size_t edge = game->pred_offsets[vertex];
-         edge < game->pred_offsets[vertex + 1]; edge++) {
-      size_t const from = predecessors[edge];
-      if (pg_set_contains(active, from) && lift_vertex(&work, from, vertex) &&
-          !pg_set_contains(&dirty, from)) {
-        /* dirty keeps at most one queue entry per vertex. */
-        assert(queued < count);
-        queue[queued++] = from;
-        pg_set_add(&dirty, from);
+      for (size_t edge = game->pred_offsets[vertex];
+           edge < game->pred_offsets[vertex + 1]; edge++) {
+        size_t const from = predecessors[edge];
+        if (pg_set_contains(active, from) && lift_vertex(&work, from, vertex) &&
+            !pg_set_contains(&dirty, from)) {
+          /* dirty keeps at most one queue entry per vertex. */
+          assert(queued < count);
+          queue[queued++] = from;
+          pg_set_add(&dirty, from);
+        }
       }
     }
+    cap_report(result, &no_probes, work.packed != nullptr);
+  } else {
+    cap_worklist(&work, queue, predecessors, &dirty, mode);
   }
   for (size_t vertex = pg_set_next(active, 0); vertex != SIZE_MAX;
        vertex = pg_set_next(active, vertex + 1)) {

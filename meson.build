@@ -346,6 +346,12 @@ test('test_ad_lift', test_ad_lift_exe, timeout : 120,
   workdir : meson.project_source_root())
 
 python = find_program('python3')
+custom_target('pm-cap-manifest',
+  input : pg2pmdot,
+  output : 'pm-cap-build.json',
+  command : [python, files('ci/pm-cap-manifest.py'), '@OUTPUT@', '@INPUT@', meson.project_source_root()],
+  build_by_default : false,
+)
 meson.add_dist_script(python, files('ci/version.py'), '--dist', meson.project_version())
 test('test_version', python,
   args : files('tests/test_version.py'), suite : 'python')
@@ -1404,6 +1410,13 @@ endforeach
 test_pm_lift_exe = executable('test_pm_lift', 'tests/test_pm_lift.c',
   dependencies : [pm_lift_dep, pg_preprocess_dep, zielonka_dep])
 test('test_pm_lift', test_pm_lift_exe, workdir : meson.project_source_root(), timeout : 120)
+test_pm_cap = executable('test_pm_cap', 'tests/test_pm_cap.c',
+  dependencies : pm_lift_dep, c_args : ['-UNDEBUG', '-D_POSIX_C_SOURCE=200809L'])
+test('test_pm_cap', test_pm_cap)
+pm_cap_metrics = executable('pm_cap_metrics', 'tests/pm_cap_metrics.c',
+  dependencies : [pm_lift_dep, dependency('threads')], c_args : ['-UNDEBUG'])
+test('test_pm_cap_metrics', python,
+  args : [files('tests/test_pm_cap_metrics.py'), pm_cap_metrics, get_option('b_sanitize')], timeout : 300)
 test('test_bounded_strpm', python, args : [files('tests/test_bounded_strpm.py'), pg2pmdot],
   depends : [pg2pmdot, genstree], timeout : 120)
 
