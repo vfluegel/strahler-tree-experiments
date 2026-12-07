@@ -258,7 +258,7 @@ data=2 the previous fixed PM witnesses `(3,7)` and `(3,5)` establish upper
 bounds for their respective builds. [Historical recording](results-60s.json)
 [Canonical-prefix recording](table-orders-canonical-60s.json)
 
-### Larger CABP_SWP games (generation plan)
+### Larger CABP_SWP games
 
 Keep `capacity=1`. The templates use capacity only in the separate Buffer
 process. For CABP/SWP the effective controls are the alphabet `datasize` and
@@ -280,19 +280,48 @@ vertex estimate for window 2. [Keiren's case definitions](https://github.com/jke
 These are Knor split-game sizes, extrapolated separately by relation as
 `N(4) × (d/4)^log2(N(4)/N(2))`. Two points give a planning estimate only.
 At data 4 the successful branching PM+iter run used 679 MiB peak RSS.
-Scaling by vertices gives about 0.93, 1.23 and 1.90 GiB at data 5, 6 and 8.
+The original solver-memory projection gave about 0.93, 1.23 and 1.90 GiB at data 5, 6 and 8.
 Strong data 4 peaked at 99 MiB among completed canonical table runs. Strong
 5/6 and branching 5 are plausible solver pilots under 2 GiB. Branching 8
 leaves little headroom, especially with a virtual-memory cap. Different t,
 JSON output, mCRL2 instantiation and the in-memory eHOA/Knor conversions
-have their own peaks. Fit during generation is unmeasured for all new cases.
+have their own peaks. The measured generation results follow.
 
-For a later generation session, set up the tools once in this worktree.
-Keiren used mCRL2 201707.1. This pilot pins the amd64 202006 container
-and uses the interpreted jitty rewriter with Keiren's unoptimized
-instantiation. The pilot needs Linux cgroup v2 with `memory.peak`,
-Docker, GNU time, GNU timeout and the stamped HEAD native build.
-[Image tag](https://hub.docker.com/r/toinehartman/mcrl2/tags)
+**Generator pilot results.** The r11703 build regenerated strong data 2 and
+4 and branching data 2 from specifications. In all three cases the raw GM
+matched the decompressed Keiren member, the eHOA matched SYNTCOMP, and
+the split PG and full winner partition matched the shipped fixture.
+
+| Case | Split vertices | Split edges | Compressed bytes | Stage wall seconds | Peak cgroup MiB | Zielonka wall seconds |
+|---|---:|---:|---:|---:|---:|---:|
+| Strong 5 | 480,104 | 781,064 | 4,209,640 | 18.92 | 791.0 | 0.42 |
+| Strong 6 | 643,084 | 1,047,676 | 5,631,264 | 24.22 | 972.2 | 0.57 |
+| Strong 8 | 1,036,004 | 1,691,300 | 9,177,962 | 40.00 | 1,669.5 | 0.93 |
+
+Zielonka verified every vertex for Odd in each generated game. Stage wall
+seconds sum the target's measured stages, including compression. The
+repeated anchor checks are timed separately. The JSON records each stage's
+wall time, peak RSS and cgroup peak, tool and input hashes, graph sizes,
+and the SHA-256 of both the compressed file and decompressed PG.
+[Generated games and provenance](generated/manifest.json)
+
+Branching data 5 produced a **1,134,801-state, 188,652,217-byte eHOA**.
+Knor reached the 2 GiB cap before printing any vertices. A repeat on the
+same eHOA took 6.07 s, peaked at 2,147,483,648 bytes, and recorded one
+cgroup OOM kill. The split size and winner remain unmeasured.
+
+### Generating from specifications
+
+The 2014 corpus used the generator that pinned mCRL2 SVN r11703. Keiren
+updated the installer to 201707.1 in July 2017 and directed users needing identical
+games to the archive. [Original version pin](https://github.com/jkeiren/paritygame-generator/commit/9c231d98f61940c116215307dd6785334053391c)
+[Toolchain change](https://github.com/jkeiren/paritygame-generator/commit/b232950b7d81ccfb54c39fc54115bb68b9531958)
+
+The historical pipeline runs `mcrl22lps -fnD`, `lpssuminst -f`,
+`lpsbisim2pbes -b<relation>`, `pbesconstelm` and
+`pbes2bes -s0 -rjittyc -opgsolver`. Its stock `mcrl2compilerewriter`
+invokes GCC directly. Host stages require a systemd user session with
+cgroup v2, GNU time, GNU timeout and the stamped native build.
 [Keiren's PBES instantiation](https://github.com/jkeiren/paritygame-generator/blob/c3579ea8c2e04f569efeaf96a07108b166fe2ffe/cases/__init__.py)
 
 ```bash
@@ -303,39 +332,100 @@ test -d "$stage/generator/.git" || git clone https://github.com/jkeiren/parityga
 git -C "$stage/generator" checkout --detach c3579ea8c2e04f569efeaf96a07108b166fe2ffe
 curl -fsSL https://raw.githubusercontent.com/SYNTCOMP/benchmarks/4105caf1f1e5fd3b76657879bfce8021d130cbde/parity/keiren/pg2hoa.py -o "$stage/pg2hoa.py"
 cp ../strahler-knors/build/knor "$stage/knor"
-docker pull --platform linux/amd64 toinehartman/mcrl2@sha256:7a8a8e7cb62fef64e52280160557da0471739bc7f16c84190f0dce0ed6dd111e
 ```
 
-Request the target data size and optional window size (default 1). The pilot
-regenerates and checks the requested relation's data-2 and data-4 anchors at
-window 1 before starting any other case. A failed check stops the command.
-Each case gets a fresh directory for raw, eHOA and split outputs, hashes,
-winner log and timings.
+The pilot uses the r11703 build in `.cache/cabp-generator/build-r11703/build47/stage`
+when present. This build used the pristine source, GCC 4.7.2 and Boost 1.49
+from Debian Wheezy. The stock JIT compiler linked with the extracted libc
+linker script's three names made relative to the library search path. The
+source commit, compiler and executable hashes, build settings and commands
+are in the [generation manifest](generated/manifest.json).
 
 ```bash
-bash jupyter-examples/cabp/generator-pilot.sh strong-bisim 5
+PBES_SECONDS=1800 INSTANTIATE_SECONDS=1800 PG2HOA_SECONDS=1800 KNOR_SECONDS=1800 \
+  timeout -k 1 1800 bash jupyter-examples/cabp/generator-pilot.sh strong-bisim 2
 ```
 
-The pilot measures PBES preparation and instantiation in separate 2 GiB,
-single-CPU containers with swap disabled. Each records host wall seconds
-and container peak memory in bytes. PBES preparation, instantiation, pg2hoa
-and Knor each default to 600 seconds. Override their deadlines with positive
-integer environment variables `PBES_SECONDS`, `INSTANTIATE_SECONDS`,
-`PG2HOA_SECONDS` and `KNOR_SECONDS`. A deadline stops the pilot and a timed-out
-Docker stage forcibly removes its named container. Both conversions record wall seconds
-and peak RSS in KiB. Knor uses a 2 GiB resident-memory cgroup because its
-virtual table reservations exceed its resident use. The pilot independently
-solves the generated split game with verified Zielonka to identify the winner
-at vertex 0. [Pilot commands](generator-pilot.sh)
+Set `MCRL2_ROOT` to select another local prefix. For the 201707.1 RPM,
+also set `MCRL2_RPM` to the official package. That run uses
+`CXX="/usr/bin/g++ -include cstdint"` because the 2017 JIT preamble uses
+`uintptr_t` without its header. Other local releases and the legacy 202006
+Docker fallback use interpreted jitty. An explicitly empty `MCRL2_ROOT`
+selects Docker. Its PBES stages have separate 2 GiB containers.
 
-For data 2 and 4, acceptance requires the manifest's **uncompressed**
-`pg_sha256`, vertex and edge counts, priority set, and the initial winner
-from the bundled winner bitset. Strong/data=2 must reproduce 125,084 vertices,
-202,028 edges, priorities {0,3,4}, an Odd win at 0, and SHA-256
-`f505bc3c78fec76e7d913debca29aefa15347597e03aa74bb3c8308cc97fcb34`.
-A mismatch stops the sequence before extrapolation. Inspect the raw and eHOA
-hashes, graph counts, priorities and initial winner. If numbering changed,
-check an initial-state-, owner-, priority- and edge-preserving relabelling
-before adopting a new baseline. The data=5 run records the measured size
-and winner for comparison with the projection. Use `branching-bisim` to run
-the same sequence with the branching anchors.
+Host stages run serially under `MemoryMax=2G`, swap disabled, CPU quota
+100%. Each `.time` file records wall seconds and peak RSS in KiB.
+Local runs record the cgroup high-water mark including children in
+`.peak_bytes`. The four generation deadlines above default to 600 seconds
+and allow up to 1,800. Local Zielonka has a 118-second deadline. Each case
+gets a fresh directory in `.cache/cabp-generator/` for inputs, outputs,
+hashes, winner IDs and measurements. [Pilot commands](generator-pilot.sh)
+
+### Reproducing the shipped conversion
+
+Run the following command for **strong-bisim 2**, **strong-bisim 4** or
+**branching-bisim 2** to start with Keiren's original archive member. The
+pilot checks its compressed SHA-256, decompresses it, and uses the same
+pinned `pg2hoa.py` and `knor --print-game` stages as a run from specifications.
+
+```bash
+timeout -k 1 1800 bash jupyter-examples/cabp/generator-pilot.sh --from-archive strong-bisim 2
+```
+
+Local runs check the eHOA and split-PG hashes, vertex and edge counts,
+priority histogram, winner at 0 and complete Zielonka partition against the
+fixture. Archive runs produce `archive-replay.json`. Larger window-1 cases recheck
+strong data 2 and 4 **from specifications**. A branching run first checks its own
+data-2 anchor. Each check must pass before generation continues.
+
+The extra vertex originates in PBES instantiation. The corpus-era
+`pbes2bes` adds the equation `X1 = X2` and starts exploring the real
+initial variable at index 2. In zero-based PGSolver output that gives
+`0 2 1 1;`. The 201707.1 instantiator starts its queue with the real
+initial variable and emits that variable as the initial state.
+[Historical instantiator](https://github.com/mCRL2org/mCRL2/blob/58ea125b47f4f98ab3e6caaf5ece962a3282cdec/libraries/bes/include/mcrl2/bes/bes_deprecated.h#L2226-L2231)
+[201707.1 instantiator](https://github.com/mCRL2org/mCRL2/blob/mcrl2-201707.1/libraries/pbes/include/mcrl2/pbes/pbesinst_alternative_lazy_algorithm.h#L616-L618)
+
+| Strong data=2 | Keiren archive / SYNTCOMP | Local 201707.1 | Local 202607.0 |
+|---|---:|---:|---:|
+| Raw GM vertices / edges | 38,502 / 115,446 | 38,501 / 115,445 | 38,501 / 115,445 |
+| GM vertices at priorities 1 / 2 | 1 / 38,501 | 1 / 38,500 | 1 / 38,500 |
+| GM Even-owned / Odd-owned | 17,573 / 20,929 | 17,573 / 20,928 | 17,573 / 20,928 |
+| Raw GM SHA-256 prefix | `cf913ab77bad` | `a7d439f9fcce` | `461259e82016` |
+| eHOA states / out-degree at 0 | 38,502 / 1 | 38,501 / 6 | 38,501 / 6 |
+| eHOA SHA-256 prefix | `d83a4b823da6` | `819aafc1d85b` | `a014f0ba3bfb` |
+| Split PG vertices / edges | 125,084 / 202,028 | 125,083 / 202,027 | 125,083 / 202,027 |
+| Uncompressed split PG bytes | 3,705,510 | 3,709,688 | 3,709,752 |
+| Split PG SHA-256 prefix | `f505bc3c78fe` | `9903a8e28e2c` | `8ef2d03629db` |
+
+The entire GM histogram by (priority, owner, out-degree) differs by one
+priority-2, Odd-owned vertex of out-degree 1. The archived entry has no predecessors.
+Its target has successors 2–7. The local entry's successors are
+1, 2, 3, 10464, 10465 and 10466 in both RPMs. Adding an entry would
+restore the counts but would still leave different vertex numbers. In the
+archived eHOA the entry is `[t] 1`. Its split PG starts with
+`0 0 1 38502 "initial";`. Both conversions reproduce the published bytes
+from the archived GM.
+
+| Case | Shipped split vertices / edges | Archive replay | 201707.1 split vertices / edges | 201707.1 from specs |
+|---|---:|---|---:|---|
+| Strong 2 | 125,084 / 202,028 | Exact | 125,083 / 202,027 | Hash mismatch |
+| Strong 4 | 339,444 / 551,252 | Exact | 339,443 / 551,251 | Hash mismatch |
+| Branching 2 | 875,281 / 1,469,041 | Exact | 875,280 / 1,469,040 | Hash mismatch |
+
+Zielonka verified every vertex for Odd in all six runs. Each archive
+replay also matched the shipped winner bitsets by ID. The table gives wall
+seconds / peak cgroup MiB for serial stages. Archive timings start with
+the downloaded member in the source cache.
+
+| Stage | Archive strong 2 | Archive strong 4 | Archive branching 2 | 2017 strong 2 | 2017 strong 4 | 2017 branching 2 |
+|---|---:|---:|---:|---:|---:|---:|
+| Read archive member | 0.17 / 22.1 | 0.25 / 24.1 | 0.46 / 29.9 | — | — | — |
+| Expand specs | — | — | — | 0.03 / 6.7 | 0.03 / 6.8 | 0.03 / 6.7 |
+| Build PBES | — | — | — | 0.15 / 4.7 | 0.14 / 4.7 | 0.17 / 5.3 |
+| Instantiate | — | — | — | 11.64 / 352.8 | 13.12 / 353.4 | 16.99 / 353.0 |
+| pg2hoa | 0.45 / 23.8 | 1.19 / 54.0 | 3.09 / 126.9 | 0.43 / 24.8 | 1.18 / 55.0 | 3.09 / 127.0 |
+| Knor | 1.39 / 154.0 | 4.26 / 506.5 | 11.86 / 1178.1 | 1.25 / 154.5 | 4.10 / 507.1 | 11.84 / 1178.9 |
+| Hash | 0.02 / 2.1 | 0.08 / 2.1 | 0.20 / 1.9 | 0.02 / 2.1 | 0.08 / 1.9 | 0.20 / 2.1 |
+| Zielonka | 0.10 / 20.0 | 0.30 / 52.3 | 1.46 / 133.0 | 0.09 / 20.0 | 0.28 / 52.1 | 1.46 / 133.0 |
+| Compare | 0.57 / 25.7 | 1.31 / 35.3 | 2.00 / 55.7 | 0.53 / 25.8 | 1.30 / 35.6 | 1.93 / 55.5 |

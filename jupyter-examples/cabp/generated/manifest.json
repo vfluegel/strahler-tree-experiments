@@ -1,0 +1,868 @@
+{
+  "capacity": 1,
+  "window_size": 1,
+  "source_fixture_manifest": "../manifest.json",
+  "toolchain": {
+    "spec_generator": "https://github.com/jkeiren/paritygame-generator/tree/c3579ea8c2e04f569efeaf96a07108b166fe2ffe",
+    "mcrl2": {
+      "svn_revision": 11703,
+      "git_commit": "58ea125b47f4f98ab3e6caaf5ece962a3282cdec",
+      "source_url": "https://codeload.github.com/mCRL2org/mCRL2/tar.gz/58ea125b47f4f98ab3e6caaf5ece962a3282cdec",
+      "source_tar_gz_sha256": "fde28606bf8bdea0dd37c4ed18fc91f9cbd44b1e018b78953c07bd428ca65ccf",
+      "source_patches": [],
+      "reported_version": "mcrl22lps mCRL2 toolset 201210.1.Unknown (Release)",
+      "gcc": "Debian 4.7.2-5 amd64",
+      "boost": "Debian 1.49.0-3.2",
+      "sysroot": "Debian wheezy amd64; absolute library names in the libc GNU ld script were made relative for the stock JIT link.",
+      "build_type": "Release, -O1 -g0 -DNDEBUG, shared libraries, GUI off, experimental and deprecated tools on",
+      "g++_sha256": "b961edc87a0d8603019bcb1b74f084ce357800e4ce33a5d41fa167530283c26a",
+      "binary_sha256": {
+        "lpsbisim2pbes": "b43bf08812631275af4782a95f2ade3b78355b83f46b6cf14b7d5597c4c0cb9d",
+        "lpssuminst": "33641259a77c5a8f0f34311258df5cc57b4b99f322f76528e30c0169e2af142a",
+        "mcrl22lps": "3c30843d5155c63546a6757a448c1cc2b81f65ef828df1b34858834599074727",
+        "mcrl2compilerewriter": "a345162be971a68abce8c7c23396771dc579a37906b717436a27a80651e1c8b3",
+        "pbes2bes": "d74ac0b78f1696c6bfab3f3c17c96bca89424724af547b7e53c97e305e526b66",
+        "pbesconstelm": "c1256f996cf7e3ee562f1da12258c55b1b6472b3fcb1f93e311b9c2d80750a27"
+      },
+      "library_sha256": {
+        "libdparser.so": "552c76cac7e052fd4600d33b0bd9baab886265af8ab64614edef89ed6d2693d3",
+        "libmcrl2_atermpp.so": "acdac088d8f234a4e507eb745719839e3044b1c170bf0166d1632af39d70d7bd",
+        "libmcrl2_bes.so": "16df065b36ad5022ac76b3b50dacd21f2fac0ca266f31150a097e22955a86765",
+        "libmcrl2_core.so": "54b8e2478fa054de1d5ca8ec8283d51f28b234432de78e7db8c1bd06759c6980",
+        "libmcrl2_data.so": "dedd4c9d65f01a547e3c8a682a68b235aaf177af19cdf356839c2be102378113",
+        "libmcrl2_lps.so": "39f1c7d8c62401c90e6d0d6f2e8065146fdf6373298fba0fa7c0bf26e148446e",
+        "libmcrl2_pbes.so": "bdc9480b5de80964c9774e17778d82fa4d5948ccac8835a098e507418560d0ee",
+        "libmcrl2_process.so": "0351ee1d650189de6db5d7c64cfdec04ccaf812846436f103723275544b36c4c",
+        "libmcrl2_syntax.so": "aaa9e4f1b51cb7a83652d17f9cfd384724bf10fdf753cc527a25eb583c6561f3",
+        "libmcrl2_utilities.so": "9b3b19fefe8673e6a844a587c77e90ef1697000941209202c3f4dc0b4d8e996e"
+      },
+      "debian_packages": {
+        "libboost-system1.49-dev": {
+          "version": "1.49.0-3.2",
+          "url": "https://archive.debian.org/debian/pool/main/b/boost1.49/libboost-system1.49-dev_1.49.0-3.2_amd64.deb",
+          "sha256": "9f3ec8d2c71dc44f07ce15c5b8861eaebf2f8c49d502fe789c747757589aa125"
+        },
+        "libboost-system1.49.0": {
+          "version": "1.49.0-3.2",
+          "url": "https://archive.debian.org/debian/pool/main/b/boost1.49/libboost-system1.49.0_1.49.0-3.2_amd64.deb",
+          "sha256": "d1c88c44ba4a30cf6cdb93320176a590e84d94cb1276fdb066dfe5319c811156"
+        },
+        "libboost1.49-dev": {
+          "version": "1.49.0-3.2",
+          "url": "https://archive.debian.org/debian/pool/main/b/boost1.49/libboost1.49-dev_1.49.0-3.2_amd64.deb",
+          "sha256": "e1a608ac0ead68c7e73c2bfa78d5d729c0edc642bf9ed75308513018581d80c5"
+        },
+        "libc6": {
+          "version": "2.13-38+deb7u10",
+          "url": "https://archive.debian.org/debian/pool/main/e/eglibc/libc6_2.13-38+deb7u10_amd64.deb",
+          "sha256": "c7d66cee243144d95d1f48db30b777123525000b99bcfc228eb6711f9cbb245b"
+        },
+        "libc6-dev": {
+          "version": "2.13-38+deb7u10",
+          "url": "https://archive.debian.org/debian/pool/main/e/eglibc/libc6-dev_2.13-38+deb7u10_amd64.deb",
+          "sha256": "e57f02dea5ec7d7a90c482e23a2293f549ba01a53adbc720640f644460c43909"
+        },
+        "cpp-4.7": {
+          "version": "4.7.2-5",
+          "url": "https://archive.debian.org/debian/pool/main/g/gcc-4.7/cpp-4.7_4.7.2-5_amd64.deb",
+          "sha256": "a1b6f229dd1564424b18fa20afa5557572afbeb8ffbcbe7f3455abdae1130bf5"
+        },
+        "g++-4.7": {
+          "version": "4.7.2-5",
+          "url": "https://archive.debian.org/debian/pool/main/g/gcc-4.7/g++-4.7_4.7.2-5_amd64.deb",
+          "sha256": "ac5b5c77dc1d87ca77ae7cc8a0e05511643853c56190da1e8b55641fea3b9106"
+        },
+        "gcc-4.7": {
+          "version": "4.7.2-5",
+          "url": "https://archive.debian.org/debian/pool/main/g/gcc-4.7/gcc-4.7_4.7.2-5_amd64.deb",
+          "sha256": "7ed590be1d04134f6a6386acbcc38935e1535c87112358e2f4135d00a4b94989"
+        },
+        "gcc-4.7-base": {
+          "version": "4.7.2-5",
+          "url": "https://archive.debian.org/debian/pool/main/g/gcc-4.7/gcc-4.7-base_4.7.2-5_amd64.deb",
+          "sha256": "8fe69c833ca60aa8e10732817b023d8180e7020987639faffbf6b6be4a8c133a"
+        },
+        "libgcc1": {
+          "version": "1:4.7.2-5",
+          "url": "https://archive.debian.org/debian/pool/main/g/gcc-4.7/libgcc1_4.7.2-5_amd64.deb",
+          "sha256": "17caaed195892dcf61ee6d95c3eb4ebecaf85a69258fc3f2250d90ec9672e34e"
+        },
+        "libstdc++6": {
+          "version": "4.7.2-5",
+          "url": "https://archive.debian.org/debian/pool/main/g/gcc-4.7/libstdc++6_4.7.2-5_amd64.deb",
+          "sha256": "9474dd12b5137dbce73c65f6026ab2c25ac533892c5c375667689b37ae3454d8"
+        },
+        "libstdc++6-4.7-dev": {
+          "version": "4.7.2-5",
+          "url": "https://archive.debian.org/debian/pool/main/g/gcc-4.7/libstdc++6-4.7-dev_4.7.2-5_amd64.deb",
+          "sha256": "c820d957a9460fda0acc7fc86d983135053b728acb6379799e133b8e1f6914f2"
+        },
+        "linux-libc-dev": {
+          "version": "3.2.78-1",
+          "url": "https://archive.debian.org/debian/pool/main/l/linux/linux-libc-dev_3.2.78-1_amd64.deb",
+          "sha256": "5023cf70a9c480acf2ebc244a5c31edbedbba3b6dd760b1ddb935c96f439cf16"
+        },
+        "libmpc2": {
+          "version": "0.9-4",
+          "url": "https://archive.debian.org/debian/pool/main/m/mpclib/libmpc2_0.9-4_amd64.deb",
+          "sha256": "6f2514c71f4278614534c3638450a6e9ad461a2b173a3f9075f45feec6f16281"
+        },
+        "libmpfr4": {
+          "version": "3.1.0-5",
+          "url": "https://archive.debian.org/debian/pool/main/m/mpfr4/libmpfr4_3.1.0-5_amd64.deb",
+          "sha256": "8ce2c26d02719256e7e4f87171ea7213cf08effd21b5901b7add8c31f697809c"
+        }
+      },
+      "build": {
+        "source": "pristine extraction of source_tar_gz_sha256",
+        "sysroot": "wheezy",
+        "library_dirs": [
+          "wheezy/usr/lib/x86_64-linux-gnu",
+          "wheezy/lib/x86_64-linux-gnu"
+        ],
+        "generator": "Ninja",
+        "jobs": 1,
+        "c_compiler": "wheezy/usr/bin/gcc-4.7",
+        "cxx_compiler": "wheezy/usr/bin/g++-4.7",
+        "cmake": {
+          "CMAKE_SYSROOT": "$sysroot",
+          "CMAKE_C_FLAGS": "-B$sysroot/usr/lib/x86_64-linux-gnu/",
+          "CMAKE_CXX_FLAGS": "-B$sysroot/usr/lib/x86_64-linux-gnu/",
+          "CMAKE_CXX_FLAGS_RELEASE": "-O1 -g0 -DNDEBUG --sysroot=$sysroot -B$sysroot/usr/lib/x86_64-linux-gnu/",
+          "CMAKE_BUILD_TYPE": "Release",
+          "Boost_NO_BOOST_CMAKE": "ON",
+          "Boost_NO_SYSTEM_PATHS": "ON",
+          "BOOST_ROOT": "$sysroot/usr",
+          "BOOST_LIBRARYDIR": "$sysroot/usr/lib/x86_64-linux-gnu",
+          "CMAKE_POLICY_DEFAULT_CMP0167": "OLD",
+          "MCRL2_ENABLE_EXPERIMENTAL": "ON",
+          "MCRL2_ENABLE_DEPRECATED": "ON",
+          "MCRL2_ENABLE_GUI_TOOLS": "OFF",
+          "MCRL2_MAN_PAGES": "OFF",
+          "MCRL2_STAGE_ROOTDIR": "$prefix"
+        },
+        "targets": [
+          "mcrl22lps",
+          "lpssuminst",
+          "lpsbisim2pbes",
+          "pbesconstelm",
+          "pbes2bes"
+        ],
+        "compiler_runtime": "libmpfr.so.4 and libmpc.so.2 from the sysroot in the compiler loader path and $prefix/lib."
+      }
+    },
+    "pg2hoa": {
+      "url": "https://raw.githubusercontent.com/SYNTCOMP/benchmarks/4105caf1f1e5fd3b76657879bfce8021d130cbde/parity/keiren/pg2hoa.py",
+      "sha256": "5a5ffa4f67f17ba18f77a1ae4d3f554ec1c7f2a1d391c4dfea6471097d46708d"
+    },
+    "knor": {
+      "source": "https://github.com/gaperez64/strahler-knors/tree/9910afe5c31c4595381965ed3236762dd7653609",
+      "sha256": "bddd57aba2cf84f1ce06e4c5c73624605efeee0fac62ce881fae7f870e44c7c6"
+    },
+    "zielonka": {
+      "program": "pg2adot",
+      "source_commit": "4936190fc865ad61db35fc3f9ed65bdbc5d11774",
+      "patch_sha256": "0e5a0314aba5fa8dfe3cf07af065f6feacaf3cde3d024187338cc8a9490c4b3a",
+      "sha256": "51d3fee21d281a7e21c2274ca34488c0545d5173aa7ec9e050c75db49b77cfe6"
+    }
+  },
+  "limits": {
+    "memory_max_bytes": 2147483648,
+    "swap_max_bytes": 0,
+    "cpu_quota_percent": 100,
+    "parallel_cases": 1,
+    "case_timeout_seconds": 1800,
+    "case_timeout_includes_repeated_anchor_checks": true,
+    "stage_timeout_seconds": {
+      "specs": 30,
+      "pbes": 1800,
+      "instantiate": 1800,
+      "pg2hoa": 1800,
+      "knor": 1800,
+      "hashes": 120,
+      "zielonka": 118,
+      "compare": 120,
+      "compress": 1800
+    }
+  },
+  "commands": [
+    "Expand pinned CABP/SWP templates with datasize, capacity and windowsize",
+    "mcrl22lps -fnD MODEL.mcrl2 MODEL.raw.lps",
+    "lpssuminst -f MODEL.raw.lps MODEL.lps",
+    "lpsbisim2pbes -bRELATION CABP.lps SWP.lps full.pbes",
+    "pbesconstelm full.pbes game.pbes",
+    "pbes2bes -s0 -rjittyc -opgsolver game.pbes game.gm",
+    "pg2hoa.ParityGame(\"game.gm\").toHoa()",
+    "knor --print-game game.ehoa",
+    "pg2adot --algorithm=zielonka --stats --format=winners game.pg",
+    "Check full partition and initial winner",
+    "bzip2 -9c game.pg"
+  ],
+  "anchors": [
+    {
+      "id": "cabp-strong-bisim-data2",
+      "job": "data2-window1-strong-bisim.juKbVP",
+      "original_member": "equivchecking/games/CABP_SWP_(datasize=2_capacity=1_windowsize=1)eq=strong-bisim.gm.bz2",
+      "original_bz2_sha256": "b09c027ab35ea9efbc187118182534c35a9cc2a15b12528ed9f9720359296877",
+      "vertices": 125084,
+      "edges": 202028,
+      "raw_priorities": [
+        0,
+        3,
+        4
+      ],
+      "pg_sha256": "f505bc3c78fec76e7d913debca29aefa15347597e03aa74bb3c8308cc97fcb34",
+      "initial_winner": "odd",
+      "gm_sha256": "cf913ab77badbd12aee6d9e4202808fcd9a1c34a69ce79fede520502185e7461",
+      "ehoa_sha256": "d83a4b823da653d9b07a3b51817d20a8d3912beda21f4b2c94cdb585c4450458",
+      "priority_counts": {
+        "0": 86583,
+        "4": 38500,
+        "3": 1
+      },
+      "won_even_odd": [
+        0,
+        125084
+      ],
+      "solve_seconds": 0.013287876,
+      "original_gm_equal": true,
+      "syntcomp_ehoa_equal": true,
+      "fixture_pg_equal": true,
+      "fixture_winner_partition_equal": true,
+      "stages": {
+        "specs": {
+          "wall_seconds": 0.03,
+          "peak_rss_kib": 12352,
+          "cgroup_peak_bytes": 7086080
+        },
+        "pbes": {
+          "wall_seconds": 0.14,
+          "peak_rss_kib": 16836,
+          "cgroup_peak_bytes": 5435392
+        },
+        "instantiate": {
+          "wall_seconds": 4.46,
+          "peak_rss_kib": 335144,
+          "cgroup_peak_bytes": 339709952
+        },
+        "pg2hoa": {
+          "wall_seconds": 0.42,
+          "peak_rss_kib": 26180,
+          "cgroup_peak_bytes": 24985600
+        },
+        "knor": {
+          "wall_seconds": 1.26,
+          "peak_rss_kib": 157772,
+          "cgroup_peak_bytes": 161529856
+        },
+        "hashes": {
+          "wall_seconds": 0.02,
+          "peak_rss_kib": 3472,
+          "cgroup_peak_bytes": 1945600
+        },
+        "zielonka": {
+          "wall_seconds": 0.1,
+          "peak_rss_kib": 21004,
+          "cgroup_peak_bytes": 20951040
+        },
+        "compare": {
+          "wall_seconds": 0.91,
+          "peak_rss_kib": 36552,
+          "cgroup_peak_bytes": 27054080
+        }
+      }
+    },
+    {
+      "id": "cabp-strong-bisim-data4",
+      "job": "data4-window1-strong-bisim.nQFIN6",
+      "original_member": "equivchecking/games/CABP_SWP_(datasize=4_capacity=1_windowsize=1)eq=strong-bisim.gm.bz2",
+      "original_bz2_sha256": "34953cff27b9c27e02605d6547c8e4fde11de3b0a5d07a41767135114734de24",
+      "vertices": 339444,
+      "edges": 551252,
+      "raw_priorities": [
+        0,
+        3,
+        4
+      ],
+      "pg_sha256": "6c4e01515fd013da4c4d733f2e55aafc706f3c16924b05a4954ede453fc6db8a",
+      "initial_winner": "odd",
+      "gm_sha256": "0ac7345a2850e7d2582b3b26fdeb0d3aa0f1ebab9b555ee050f2e33832b7c5d7",
+      "ehoa_sha256": "716b838a158916a05f87a9ede1e78cdfd31c283ee791d4fce070c1131d59c405",
+      "priority_counts": {
+        "0": 235371,
+        "4": 104072,
+        "3": 1
+      },
+      "won_even_odd": [
+        0,
+        339444
+      ],
+      "solve_seconds": 0.046422062,
+      "original_gm_equal": true,
+      "syntcomp_ehoa_equal": true,
+      "fixture_pg_equal": true,
+      "fixture_winner_partition_equal": true,
+      "stages": {
+        "specs": {
+          "wall_seconds": 0.03,
+          "peak_rss_kib": 12352,
+          "cgroup_peak_bytes": 7090176
+        },
+        "pbes": {
+          "wall_seconds": 0.14,
+          "peak_rss_kib": 16836,
+          "cgroup_peak_bytes": 5369856
+        },
+        "instantiate": {
+          "wall_seconds": 6.73,
+          "peak_rss_kib": 336872,
+          "cgroup_peak_bytes": 341647360
+        },
+        "pg2hoa": {
+          "wall_seconds": 1.19,
+          "peak_rss_kib": 50884,
+          "cgroup_peak_bytes": 56700928
+        },
+        "knor": {
+          "wall_seconds": 4.12,
+          "peak_rss_kib": 510876,
+          "cgroup_peak_bytes": 531132416
+        },
+        "hashes": {
+          "wall_seconds": 0.08,
+          "peak_rss_kib": 3472,
+          "cgroup_peak_bytes": 2224128
+        },
+        "zielonka": {
+          "wall_seconds": 0.3,
+          "peak_rss_kib": 53700,
+          "cgroup_peak_bytes": 54804480
+        },
+        "compare": {
+          "wall_seconds": 1.28,
+          "peak_rss_kib": 46592,
+          "cgroup_peak_bytes": 37486592
+        }
+      }
+    },
+    {
+      "id": "cabp-branching-bisim-data2",
+      "job": "data2-window1-branching-bisim.NFYSsv",
+      "original_member": "equivchecking/games/CABP_SWP_(datasize=2_capacity=1_windowsize=1)eq=branching-bisim.gm.bz2",
+      "original_bz2_sha256": "94b5a4054eccb1cb16350498197765e4f34a9cb16e36ad531a0dbd8c696461b1",
+      "vertices": 875281,
+      "edges": 1469041,
+      "raw_priorities": [
+        0,
+        3,
+        4
+      ],
+      "pg_sha256": "77f4b3b3d768e533a4ebe675f0e085ca394365c8e2ff35aeac1f528e489a65d9",
+      "initial_winner": "odd",
+      "gm_sha256": "bca4bc48e866dd65f1a7301f4ab12ac99e517e1b5582f76ba097b4e7d7b7c3cd",
+      "ehoa_sha256": "e4c8725fed44ba83ea1a8010b186a38df8a7765d45cb54881b9a7caa65ab5b2b",
+      "priority_counts": {
+        "0": 599057,
+        "3": 243584,
+        "4": 32640
+      },
+      "won_even_odd": [
+        0,
+        875281
+      ],
+      "solve_seconds": 0.601526346,
+      "original_gm_equal": true,
+      "syntcomp_ehoa_equal": true,
+      "fixture_pg_equal": true,
+      "fixture_winner_partition_equal": true,
+      "stages": {
+        "specs": {
+          "wall_seconds": 0.03,
+          "peak_rss_kib": 12352,
+          "cgroup_peak_bytes": 7081984
+        },
+        "pbes": {
+          "wall_seconds": 0.16,
+          "peak_rss_kib": 17092,
+          "cgroup_peak_bytes": 5201920
+        },
+        "instantiate": {
+          "wall_seconds": 9.34,
+          "peak_rss_kib": 335052,
+          "cgroup_peak_bytes": 339828736
+        },
+        "pg2hoa": {
+          "wall_seconds": 3.08,
+          "peak_rss_kib": 117756,
+          "cgroup_peak_bytes": 132972544
+        },
+        "knor": {
+          "wall_seconds": 11.5,
+          "peak_rss_kib": 1180096,
+          "cgroup_peak_bytes": 1235329024
+        },
+        "hashes": {
+          "wall_seconds": 0.2,
+          "peak_rss_kib": 3472,
+          "cgroup_peak_bytes": 2211840
+        },
+        "zielonka": {
+          "wall_seconds": 1.4,
+          "peak_rss_kib": 136332,
+          "cgroup_peak_bytes": 139497472
+        },
+        "compare": {
+          "wall_seconds": 1.79,
+          "peak_rss_kib": 67064,
+          "cgroup_peak_bytes": 58302464
+        }
+      }
+    }
+  ],
+  "games": [
+    {
+      "series": "strong-bisim",
+      "data_size": 5,
+      "capacity": 1,
+      "window_size": 1,
+      "job": "data5-window1-strong-bisim.9CYEew",
+      "checked_anchor_jobs": [
+        "data2-window1-strong-bisim.jaCpMj",
+        "data4-window1-strong-bisim.LvScdS"
+      ],
+      "stages": {
+        "specs": {
+          "wall_seconds": 0.03,
+          "peak_rss_kib": 12352,
+          "cgroup_peak_bytes": 7360512
+        },
+        "pbes": {
+          "wall_seconds": 0.15,
+          "peak_rss_kib": 16932,
+          "cgroup_peak_bytes": 5476352
+        },
+        "instantiate": {
+          "wall_seconds": 8.26,
+          "peak_rss_kib": 338352,
+          "cgroup_peak_bytes": 343203840
+        },
+        "pg2hoa": {
+          "wall_seconds": 1.66,
+          "peak_rss_kib": 67396,
+          "cgroup_peak_bytes": 77869056
+        },
+        "knor": {
+          "wall_seconds": 6.36,
+          "peak_rss_kib": 797332,
+          "cgroup_peak_bytes": 829456384
+        },
+        "hashes": {
+          "wall_seconds": 0.11,
+          "peak_rss_kib": 3584,
+          "cgroup_peak_bytes": 1953792
+        },
+        "zielonka": {
+          "wall_seconds": 0.42,
+          "peak_rss_kib": 75404,
+          "cgroup_peak_bytes": 76816384
+        },
+        "compare": {
+          "wall_seconds": 0.79,
+          "peak_rss_kib": 52624,
+          "cgroup_peak_bytes": 43225088
+        },
+        "compress": {
+          "wall_seconds": 1.14,
+          "peak_rss_kib": 8008,
+          "cgroup_peak_bytes": 12173312
+        }
+      },
+      "inputs": {
+        "CABP.mcrl2": {
+          "bytes": 3616,
+          "sha256": "b7f3c6972adf901c691a7e08684b773b447f555b7ac2085c1154524929b47ae5"
+        },
+        "SWP.mcrl2": {
+          "bytes": 3418,
+          "sha256": "ad4cffe255cf7f65cfa4ba0070a1e6ae1b615054deafae3c159e84be2507df44"
+        },
+        "game.pbes": {
+          "bytes": 15047,
+          "sha256": "e6a7dea2f804f8d767f9c800121a0611e914a9b341a09c0dc5e91f282d69928a"
+        },
+        "game.gm": {
+          "bytes": 4724289,
+          "sha256": "2c3d6d2e2d2833e955157a5dbe33a9d30068227140904a2b997b6f65c2a9ee6c"
+        },
+        "game.ehoa": {
+          "bytes": 22714189,
+          "sha256": "8e0579799bb6d7a78a5cd788a300d727575762c40ed2ebf80e687d6d6d5c4134"
+        }
+      },
+      "ehoa_states": 147012,
+      "vertices": 480104,
+      "edges": 781064,
+      "raw_priorities": [
+        0,
+        3,
+        4
+      ],
+      "normalized_maximum": 2,
+      "pg_sha256": "09ae3d6b31ab3e029d9434362a1e61526a7963a710f6966df55ea9e143085ab5",
+      "file_bytes": 4209640,
+      "t_max": 18,
+      "AD_height": [
+        2,
+        2
+      ],
+      "PM_depth": [
+        1,
+        2
+      ],
+      "AD_k_max": [
+        2,
+        2
+      ],
+      "PM_k_max": [
+        2,
+        3
+      ],
+      "file": "cabp-data5-strong-bisim.pg.bz2",
+      "sha256": "72d065a6e43e9441208fdc76c0e3f43af1d93b43eb44ba3230704fe3dfb4e563",
+      "pg_bytes": 15391311,
+      "priority_counts": {
+        "0": 333093,
+        "4": 147010,
+        "3": 1
+      },
+      "initial_winner": "odd",
+      "won_even_odd": [
+        0,
+        480104
+      ],
+      "solve_seconds": 0.065789979,
+      "outcome": "verified"
+    },
+    {
+      "series": "strong-bisim",
+      "data_size": 6,
+      "capacity": 1,
+      "window_size": 1,
+      "job": "data6-window1-strong-bisim.38nnMH",
+      "checked_anchor_jobs": [
+        "data2-window1-strong-bisim.zBwfZ8",
+        "data4-window1-strong-bisim.lyaE5C"
+      ],
+      "stages": {
+        "specs": {
+          "wall_seconds": 0.03,
+          "peak_rss_kib": 12352,
+          "cgroup_peak_bytes": 7098368
+        },
+        "pbes": {
+          "wall_seconds": 0.15,
+          "peak_rss_kib": 17092,
+          "cgroup_peak_bytes": 5476352
+        },
+        "instantiate": {
+          "wall_seconds": 10.42,
+          "peak_rss_kib": 340176,
+          "cgroup_peak_bytes": 345292800
+        },
+        "pg2hoa": {
+          "wall_seconds": 2.22,
+          "peak_rss_kib": 86468,
+          "cgroup_peak_bytes": 101896192
+        },
+        "knor": {
+          "wall_seconds": 8.21,
+          "peak_rss_kib": 977332,
+          "cgroup_peak_bytes": 1019424768
+        },
+        "hashes": {
+          "wall_seconds": 0.15,
+          "peak_rss_kib": 3632,
+          "cgroup_peak_bytes": 1941504
+        },
+        "zielonka": {
+          "wall_seconds": 0.57,
+          "peak_rss_kib": 100236,
+          "cgroup_peak_bytes": 102510592
+        },
+        "compare": {
+          "wall_seconds": 1.03,
+          "peak_rss_kib": 56456,
+          "cgroup_peak_bytes": 47353856
+        },
+        "compress": {
+          "wall_seconds": 1.44,
+          "peak_rss_kib": 8088,
+          "cgroup_peak_bytes": 13484032
+        }
+      },
+      "inputs": {
+        "CABP.mcrl2": {
+          "bytes": 3619,
+          "sha256": "29993c19a9e6f4a3938a5c7db79c15c9e20c79002ed94c3a78e744794e17a059"
+        },
+        "SWP.mcrl2": {
+          "bytes": 3421,
+          "sha256": "1794f254b3e0c7a8b82ae5ce42242b4949ebf46ec8bc1c81e5fd65d5fc2ed413"
+        },
+        "game.pbes": {
+          "bytes": 16254,
+          "sha256": "a6dbcde1510ef5f756c4338a61545595a78445517d7bb3ea95ff6280d874912d"
+        },
+        "game.gm": {
+          "bytes": 6475025,
+          "sha256": "c0256a4636e306f40750b4d700dbb6250227396f48f9d4890b1e26896c6c310d"
+        },
+        "game.ehoa": {
+          "bytes": 30670849,
+          "sha256": "3a7b6f875df373f80259d36f2e97a47fd9c36811a209c65e30ed46a50f894a86"
+        }
+      },
+      "ehoa_states": 196718,
+      "vertices": 643084,
+      "edges": 1047676,
+      "raw_priorities": [
+        0,
+        3,
+        4
+      ],
+      "normalized_maximum": 2,
+      "pg_sha256": "6cb36a4304e4fe8005f1c774892c42173132838b3f623e1ebc550017ddd17289",
+      "file_bytes": 5631264,
+      "t_max": 19,
+      "AD_height": [
+        2,
+        2
+      ],
+      "PM_depth": [
+        1,
+        2
+      ],
+      "AD_k_max": [
+        2,
+        2
+      ],
+      "PM_k_max": [
+        2,
+        3
+      ],
+      "file": "cabp-data6-strong-bisim.pg.bz2",
+      "sha256": "844bd3e026f31a0370d0b2124c0dd7267d2d9bab3d02539227b0843aaf57ee36",
+      "pg_bytes": 20790495,
+      "priority_counts": {
+        "0": 446367,
+        "4": 196716,
+        "3": 1
+      },
+      "initial_winner": "odd",
+      "won_even_odd": [
+        0,
+        643084
+      ],
+      "solve_seconds": 0.088094945,
+      "outcome": "verified"
+    },
+    {
+      "series": "strong-bisim",
+      "data_size": 8,
+      "capacity": 1,
+      "window_size": 1,
+      "job": "data8-window1-strong-bisim.5TpWXN",
+      "checked_anchor_jobs": [
+        "data2-window1-strong-bisim.jsPFn5",
+        "data4-window1-strong-bisim.euTjf4"
+      ],
+      "stages": {
+        "specs": {
+          "wall_seconds": 0.03,
+          "peak_rss_kib": 12352,
+          "cgroup_peak_bytes": 7086080
+        },
+        "pbes": {
+          "wall_seconds": 0.16,
+          "peak_rss_kib": 17216,
+          "cgroup_peak_bytes": 5738496
+        },
+        "instantiate": {
+          "wall_seconds": 15.95,
+          "peak_rss_kib": 344204,
+          "cgroup_peak_bytes": 349675520
+        },
+        "pg2hoa": {
+          "wall_seconds": 3.66,
+          "peak_rss_kib": 132356,
+          "cgroup_peak_bytes": 159281152
+        },
+        "knor": {
+          "wall_seconds": 14.55,
+          "peak_rss_kib": 1676972,
+          "cgroup_peak_bytes": 1750560768
+        },
+        "hashes": {
+          "wall_seconds": 0.28,
+          "peak_rss_kib": 3472,
+          "cgroup_peak_bytes": 15839232
+        },
+        "zielonka": {
+          "wall_seconds": 0.93,
+          "peak_rss_kib": 160588,
+          "cgroup_peak_bytes": 164433920
+        },
+        "compare": {
+          "wall_seconds": 2.03,
+          "peak_rss_kib": 81768,
+          "cgroup_peak_bytes": 73641984
+        },
+        "compress": {
+          "wall_seconds": 2.41,
+          "peak_rss_kib": 8008,
+          "cgroup_peak_bytes": 17158144
+        }
+      },
+      "inputs": {
+        "CABP.mcrl2": {
+          "bytes": 3625,
+          "sha256": "2acfbd7bfa1379526dfcfa199c8676de3ebd27d98fa0fc3953f75a5705486f57"
+        },
+        "SWP.mcrl2": {
+          "bytes": 3427,
+          "sha256": "eee786daa75e9aa117a2703cb7ac0391a693a8b4bc9845e258f81fcba1ea456d"
+        },
+        "game.pbes": {
+          "bytes": 18855,
+          "sha256": "5c441e08cabab58a5955c85c32c0c257a681643ec960d55d2b3e8705aac41ae2"
+        },
+        "game.gm": {
+          "bytes": 10748594,
+          "sha256": "0a2c8d1b216d504dd93cbc629cac95b8170d15ef5dec14b6c70e5d3f3dd51ddd"
+        },
+        "game.ehoa": {
+          "bytes": 49945154,
+          "sha256": "835793b0d41dd28fa4c8b1b626bd2e89843ccc01d2a361c4e5febd65ee6343aa"
+        }
+      },
+      "ehoa_states": 316434,
+      "vertices": 1036004,
+      "edges": 1691300,
+      "raw_priorities": [
+        0,
+        3,
+        4
+      ],
+      "normalized_maximum": 2,
+      "pg_sha256": "fb6ddfd80c04a5abce8da062eccf2a085b1b1382b901fdffb885b4d990d2e7b2",
+      "file_bytes": 9177962,
+      "t_max": 19,
+      "AD_height": [
+        2,
+        2
+      ],
+      "PM_depth": [
+        1,
+        2
+      ],
+      "AD_k_max": [
+        2,
+        2
+      ],
+      "PM_k_max": [
+        2,
+        3
+      ],
+      "file": "cabp-data8-strong-bisim.pg.bz2",
+      "sha256": "26add1f32d69e7b0d77375882c56d00891df5773ed82627edbabb50aed7df14c",
+      "pg_bytes": 33943131,
+      "priority_counts": {
+        "0": 719571,
+        "4": 316432,
+        "3": 1
+      },
+      "initial_winner": "odd",
+      "won_even_odd": [
+        0,
+        1036004
+      ],
+      "solve_seconds": 0.147089476,
+      "outcome": "verified"
+    }
+  ],
+  "limits_reached": [
+    {
+      "series": "branching-bisim",
+      "data_size": 5,
+      "capacity": 1,
+      "window_size": 1,
+      "job": "data5-window1-branching-bisim.1sdvWB",
+      "checked_anchor_jobs": [
+        "data2-window1-branching-bisim.mY2pij",
+        "data2-window1-strong-bisim.UeEPoF",
+        "data4-window1-strong-bisim.UKVepB"
+      ],
+      "stages": {
+        "specs": {
+          "wall_seconds": 0.03,
+          "peak_rss_kib": 12352,
+          "cgroup_peak_bytes": 7090176
+        },
+        "pbes": {
+          "wall_seconds": 0.18,
+          "peak_rss_kib": 17364,
+          "cgroup_peak_bytes": 5623808
+        },
+        "instantiate": {
+          "wall_seconds": 30.95,
+          "peak_rss_kib": 1001252,
+          "cgroup_peak_bytes": 1028239360
+        },
+        "pg2hoa": {
+          "wall_seconds": 14.51,
+          "peak_rss_kib": 451140,
+          "cgroup_peak_bytes": 545910784
+        },
+        "knor": {
+          "wall_seconds": 6.07,
+          "peak_rss_kib": 2097032,
+          "cgroup_peak_bytes": 2147483648,
+          "measurement": "Standalone repeat of identical command on saved eHOA with OOMPolicy=continue to retain counters.",
+          "first_attempt": {
+            "exit_status": 143,
+            "journal_oom_kill": true,
+            "journal_memory_peak": "2G",
+            "scope": "run-p244728-i247476.scope"
+          },
+          "oom_kill": 1
+        }
+      },
+      "inputs": {
+        "CABP.mcrl2": {
+          "bytes": 3616,
+          "sha256": "b7f3c6972adf901c691a7e08684b773b447f555b7ac2085c1154524929b47ae5"
+        },
+        "SWP.mcrl2": {
+          "bytes": 3418,
+          "sha256": "ad4cffe255cf7f65cfa4ba0070a1e6ae1b615054deafae3c159e84be2507df44"
+        },
+        "game.pbes": {
+          "bytes": 24172,
+          "sha256": "a9bac8ac8ddd5e9227ac0dd4f407bc2742e6b254dda0271e5e9b3f5f814f79eb"
+        },
+        "game.gm": {
+          "bytes": 40783701,
+          "sha256": "2063568559bd190b3c5a07610b9e1b660f82f00737243df3707e4cacb8e2f5af"
+        },
+        "game.ehoa": {
+          "bytes": 188652217,
+          "sha256": "1020a8d8e078e4cef91f6bca21368f1caad11b85a86f65d1b4a44d7d3e734d64"
+        }
+      },
+      "ehoa_states": 1134801,
+      "outcome": "memory_limit",
+      "stage": "knor",
+      "solver_ran": false
+    }
+  ]
+}
