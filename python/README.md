@@ -213,7 +213,7 @@ for Definition 1.
 
 Install `strahler[notebooks]` to enable the optional `strahler.widgets` module.
 Ordinary `import strahler` does not import anywidget, traitlets, or Jupyter.
-The seven notebooks and checkout/release setup commands are in
+The notebooks and checkout/release setup commands are in
 [jupyter-examples](../jupyter-examples/README.md).
 
 ```python
