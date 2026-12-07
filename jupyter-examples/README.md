@@ -43,11 +43,21 @@ ladders cover every published rung count from 100 to 50,000; recursive ladders
 grow through n=300. The notebooks read bundled measurements and winner
 references without rerunning sweeps.
 
-To collect a new comparison from the repository root:
+From the repository root, prepare the release CLIs once in the checkout venv.
+The builder uses fresh source snapshots, stamps each executable with its
+SHA-256, source commit and applied patch hash, and runs Ninja with one job
+inside a 4 GiB systemd scope. For Oink it also stamps the Lace commit.
+
+```sh
+python scripts/build_family_tools.py local
+python scripts/build_family_tools.py oink
+```
+
+To collect a new comparison:
 
 ```sh
 python jupyter-examples/family_benchmarks.py run --family recursiveladder \
-  --build-dir build --orders table monotone-tab --seconds 60 --memory-gib 2 --jobs 2 \
+  --build-dir .cache/family-tools/local --orders table monotone-tab --seconds 60 --memory-gib 2 --jobs 2 \
   --output jupyter-examples/recursiveladder/new-results-60s.json
 ```
 
@@ -56,6 +66,86 @@ the executable hashes, limits and end-to-end times. Fixture origins and
 conversion details are in [cabp/README.md](cabp/README.md),
 [ladder/README.md](ladder/README.md) and
 [recursiveladder/README.md](recursiveladder/README.md).
+
+Use `--games` for manifest IDs, `--backends` for methods, and `--no-fixed`
+for adaptive measurements alone. Each order, backend and series starts at
+its smallest selected game and stops at its first incomplete or limited case.
+Repeating a command with the same output resumes the recording. Collectors
+sharing an output wait on its sibling `.lock` file and validate the latest
+checkpoint before starting work. On Ctrl-C or SIGTERM, the collector reaps
+active workers before unlocking and leaves interrupted cases pending.
+
+An explicit fixed-pair run has its own recording and per-case deadline.
+
+```sh
+python jupyter-examples/family_benchmarks.py run --family nester --pairs-only \
+  --build-dir .cache/family-tools/local --games Nester-3 Nester-4 Nester-5 Nester-6 \
+  --backends AD-sym AD-sym+iter PM PM+iter \
+  --pairs 2:tmax 3:tmax --seconds 3600 --memory-gib 2 --jobs 2 \
+  --output jupyter-examples/nester/fixed-tmax-3600s.json
+```
+
+`K:T` accepts an integer budget or `tmax`, the game's manifest
+`t_max = floor(log2 N)`. At fixed k and height, a certificate transfers to
+every larger t. Every occupied certificate tree has at most N leaves, so
+the host at `tmax` already suffices for any certificate at that k.
+A verified partial result there rules out completion at that k for every t
+with the same backend and shaving policy. Both canonical STRPM and AD obey
+this bound. With `+iter`, it applies to the sequence of certificates exposed
+by repeating the fixed pair until shaving stalls. Fixed iterative rows save
+the number of vertices won in each round. A partial must end in zero and
+the round counts must sum to the verified wins. A time, memory or output
+limit leaves the question open. [Host monotonicity](../docs/host-monotonicity.md)
+
+The runner prints the resolved pairs and a lower bound in bytes before
+launch. Add `--plan-only` for the table alone. The bound counts node and
+position arrays for both AD hosts and their simultaneously live symmetric
+solver copies, or the first player's STRPM bit and level arrays. Graphs,
+temporary trees, and verification need additional space.
+`--memory-gib` sets the per-process limit (default 2 GiB).
+
+At `tmax`, a solve at the same or a smaller k under the same backend and
+shaving policy gives a **dominated by recorded solve** row with the source
+file, SHA-256 and row index. Iterative adaptive evidence must cover the hosts
+used in earlier rounds too. `memory (preflight)` records a lower bound above
+the cap. A case that meets both conditions records the solve citation and
+the memory finding.
+
+At 2 GiB, the Nester command above leaves 15 of 32 cases to measure.
+Both Nester-5 AD-sym variants at `2:15` require at least 2.66 GiB.
+
+| Game | tmax | Backends at k=2 | Backends at k=3 |
+|---|---:|---|---|
+| Nester-3 | 11 | PM, PM+iter | PM |
+| Nester-4 | 13 | AD-sym, PM, PM+iter | PM |
+| Nester-5 | 15 | PM, PM+iter | PM, PM+iter |
+| Nester-6 | 17 | PM, PM+iter | PM, PM+iter |
+
+`--backends zielonka@oink zielonka --jobs 1` times each baseline once per game.
+Selecting either baseline forces one job for the whole recording, including
+references, and saves the policy in `baseline_concurrency`.
+`--oink PATH` defaults to `.cache/simd-oink/build-zlk/oink`. The collector
+checks build stamps, pins executables under `.cache/family-benchmarks/bin/<sha256>/`, and checks their CLI
+options before collecting references. Every case runs the worker and its local
+imports from `.cache/family-benchmarks/workers/<worker_bundle_sha256>/`.
+References and solvers read the manifest-verified fixture copies listed in
+`pinned_fixtures`, with paths relative to `.cache/family-benchmarks/`.
+Oink runs parallel Zielonka with one
+worker, preprocessing disabled, strategy verification enabled, and
+`--lace-deque 1000000` tasks by default. Deque exhaustion records
+`oink stack`. An allocation failure records `memory`. Both are inconclusive.
+
+A solved Oink reference checks original-ID winner digests against the cited
+bundled recording. Its timed run also supplies the Oink baseline row.
+Local Zielonka writes verified winner-only JSON and checks its winners
+against Oink's bitsets whenever Oink completes. With no available Oink
+result the local row records native verification alone.
+`seconds` covers the worker end to end and `native_cli_seconds` covers
+the executable. `local_solve_seconds` covers the decomposition call before
+verification and output. `oink_solve_seconds` and `oink_total_solve_seconds`
+come from Oink's log.
+Validate any of these recordings with
+`python jupyter-examples/family_benchmarks.py check --family FAMILY --output FILE`.
 
 ## Release zip
 

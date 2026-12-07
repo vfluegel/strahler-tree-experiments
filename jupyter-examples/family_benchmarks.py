@@ -3,14 +3,19 @@
 import argparse
 import bz2
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from contextlib import ExitStack
 from datetime import datetime, timezone
+import errno
+import fcntl
 import gzip
 import hashlib
 from html import escape
 import json
+import math
 import os
 from pathlib import Path
 import platform
+import re
 import resource
 import shutil
 import signal
@@ -20,6 +25,7 @@ import tempfile
 import threading
 from time import perf_counter
 
+from family_pair_plan import DOMINATED, MEMORY, pair_plan
 from fixed_pair_maps import grid_svg, legend_svg, pareto
 from lexicographic_nester import BACKENDS, bounds, winner_digest
 
@@ -27,6 +33,24 @@ HERE = Path(__file__).resolve().parent
 ORDERS = ('lexicographic', 'ratio', 'table')
 SUPPORTED_ORDERS = (*ORDERS, 'monotone-tab')
 FIXED_BACKENDS = ('AD-sym', 'AD-sym+iter', 'PM', 'PM+iter')
+BASELINES = ('zielonka', 'zielonka@oink')
+BASELINE_CONCURRENCY = 'One case at a time for both local Zielonka and Oink, including references.'
+ROOT = HERE.parent
+WORKER_FILES = ('jupyter-examples/family_benchmarks.py', 'jupyter-examples/family_pair_plan.py',
+                'jupyter-examples/fixed_pair_maps.py', 'jupyter-examples/lexicographic_nester.py',
+                'scripts/gen_host_order.py')
+DEFAULT_BUILD = ROOT / '.cache/family-tools/local'
+DEFAULT_OINK = ROOT / '.cache/simd-oink/build-zlk/oink'
+DEFAULT_DEQUE = 1_000_000
+OINK_FLAGS = ('--zlk', '-w', '1', '--no', '-v')
+RESOURCE_LIMITS = ('timeout', 'memory', 'output limit')
+
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
 _lock = threading.Lock()
 
 
@@ -47,11 +71,122 @@ def manifest(family):
                                   fixed_map=g['n'] in (4, 5), fixed_t_max=min(6, g['t_max']),
                                   fixed_k_max=6) for g in document['games']]
     for game in document['games']:
-        assert sha256(HERE / family / game['file']) == game['sha256']
+        require(sha256(HERE / family / game['file']) == game['sha256'], f"Fixture checksum: {game['file']}")
         expected = bounds(game['vertices'], game['normalized_maximum'])
-        assert all(game[key] == value for key, value in expected.items())
-        assert game['dense_ids'], 'Winner bitsets require IDs 0..N-1'
+        require(all(game[key] == value for key, value in expected.items()), 'Invalid manifest bounds')
+        require(game['dense_ids'], 'Winner bitsets require IDs 0..N-1')
     return document
+
+
+def select_games(info, ids):
+    if ids is None:
+        return info
+    games = [g for g in info['games'] if g['id'] in ids]
+    if not ids or len(games) != len(ids):
+        raise ValueError(f'Choose distinct game IDs from the manifest: {ids}')
+    return dict(info, games=games)
+
+
+def parse_pair(value):
+    match = re.fullmatch(r'([1-9][0-9]*):(tmax|[0-9]+)', value)
+    if not match:
+        raise argparse.ArgumentTypeError('Expected K:T with K >= 1 and T >= 0 or tmax')
+    k, t = match.groups()
+    return int(k), t if t == 'tmax' else int(t)
+
+
+def requested_pairs(game, backend, pairs):
+    k_max = max(game['PM_k_max' if backend.startswith('PM') else 'AD_k_max'])
+    result = set()
+    for k, t in pairs:
+        t = game['t_max'] if t == 'tmax' else t
+        if not (1 <= k <= k_max and 0 <= t <= game['t_max']):
+            raise ValueError(f"{game['id']} {backend}: ({k},{t}) exceeds the manifest bounds")
+        result.add((k, t))
+    return sorted(result)
+
+
+def pin_file(source, target, digest, mode):
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=target.parent) as tmp:
+        copy = Path(tmp) / source.name
+        shutil.copyfile(source, copy)
+        require(sha256(copy) == digest, f'Manifest SHA mismatch: {source}')
+        copy.chmod(mode)
+        try:
+            os.link(copy, target)
+        except FileExistsError:
+            require(sha256(target) == digest, f'Corrupt pinned file: {target}')
+    return str(target)
+
+
+def pin_binary(binary, directory, name):
+    manifest = binary.with_name(binary.name + '.provenance.json')
+    if not manifest.is_file():
+        raise ValueError(f'Missing build-time provenance for {binary}. Run scripts/build_family_tools.py.')
+    stamp = json.loads(manifest.read_text())
+    digest = stamp['sha256']
+    require(re.fullmatch('[a-f0-9]{64}', digest) and
+            re.fullmatch('[a-f0-9]{40}', stamp['source_commit']) and
+            re.fullmatch('[a-f0-9]{64}', stamp['patch_sha256']), 'Invalid build provenance')
+    if name == 'oink':
+        require(re.fullmatch('[a-f0-9]{40}', stamp['lace_commit']) and
+                stamp['patch_sha256'] == sha256(ROOT / 'scripts/oink-family-benchmarks.patch'),
+                'Oink needs build-time Lace and benchmark patch provenance')
+    return pin_file(binary, directory / digest / name, digest, 0o555), stamp
+
+
+def pin_worker(directory):
+    directory.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=directory) as tmp:
+        staged = Path(tmp) / 'bundle'
+        hashes = {}
+        for name in WORKER_FILES:
+            path = staged / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(ROOT / name, path)
+            path.chmod(0o444)
+            hashes[name] = sha256(path)
+        digest = hashlib.sha256(json.dumps(hashes, sort_keys=True).encode()).hexdigest()
+        target = directory / digest
+        try:
+            staged.rename(target)
+        except OSError as error:
+            if error.errno not in (errno.ENOTEMPTY, errno.EEXIST):
+                raise
+            require(all(sha256(target / name) == value for name, value in hashes.items()),
+                    f'Corrupt pinned worker bundle: {target}')
+    return target / WORKER_FILES[0], digest
+
+
+def check_capabilities(paths, backends, orders, fixed_backends, reference_algorithm):
+    for name, path in paths.items():
+        help_text = subprocess.check_output([path, '--help'], text=True, stderr=subprocess.STDOUT)
+        if name == 'oink':
+            needed = ['--zlk', '--workers', '--no ', '--verify', '--lace-deque']
+        else:
+            pm = name == 'pg2pmdot'
+            methods = [b for b in backends if b.startswith('PM' if pm else 'AD')]
+            needed = ['json', '--stats', '--no-verify']
+            if methods:
+                if orders:
+                    values = re.search(r'--search=([\w|-]+)', help_text)
+                    require(values and set(orders) <= set(values[1].split('|')), f'{path} lacks requested search orders')
+                needed += (['strahler'] if pm else ['lifting', '--max-host-leaves'])
+            if any(b.startswith('AD-sym') for b in methods):
+                needed.append('lifting-sym')
+            if any(b in fixed_backends for b in methods):
+                needed += ['--k=', '--t='] if pm else ['--tree-k=', '--tree-t=']
+            if any(b.endswith('+iter') for b in methods):
+                needed.append('--iter-shave')
+            if pm and 'PM+iter' in fixed_backends:
+                needed.append('--repeat-fixed')
+            if not pm and 'zielonka' in backends:
+                needed += ['zielonka', '|winners']
+            if not pm and reference_algorithm in ('zielonka', 'zielonka-sym'):
+                needed.append(reference_algorithm)
+        missing = [flag for flag in needed if flag not in help_text]
+        require(not missing, f'{path} lacks required CLI capabilities {missing}')
 
 
 def bit_vertices(bits):
@@ -220,8 +355,9 @@ def reduce_report(path, backend, game, reference=None, save_reference=None):
         save_winners(save_reference, won, game)
     k_name = 'k' if backend.startswith('PM') else 'K'
     pair = ([max(p[k_name] for p in parameters), parameters[0]['t']]
-            if all(k_name in p for p in parameters) else None)
-    return dict(outcome='solved' if complete else 'unsolved', rounds=rounds,
+            if parameters and all(k_name in p for p in parameters) else None)
+    timing = dict(local_solve_seconds=next(items('solve_seconds'))) if backend == 'zielonka' else {}
+    return dict(**timing, outcome='solved' if complete else 'unsolved', rounds=rounds,
                 final_pair=pair, parameters=parameters, unresolved=left,
                 won=[sum(byte.bit_count() for byte in side) for side in won],
                 winner_sha256=[winner_digest(bit_vertices(side)) for side in won] if complete else None,
@@ -229,21 +365,47 @@ def reduce_report(path, backend, game, reference=None, save_reference=None):
                 reference_shape=shape, metrics=metrics)
 
 
-def worker(request):
-    """The worker and its native child share the declared memory/time boundary."""
-    resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
-    if sys.platform.startswith('linux'):
-        cap = request['memory_gib'] * 1024**3
-        resource.setrlimit(resource.RLIMIT_AS, (cap, cap))
-    # Bound temporary JSON reports as well as address space.
-    resource.setrlimit(resource.RLIMIT_FSIZE, (2 * 1024**3, 2 * 1024**3))
-    game, backend = request['game'], request['backend']
+def oink_times(log):
+    solve = re.search(r'\bsolving took ([\d.]+) sec\.', log)
+    total = re.search(r'total solving time: ([\d.]+) sec\.', log)
+    return dict(oink_solve_seconds=float(solve[1]) if solve else None,
+                oink_total_solve_seconds=float(total[1]) if total else None)
+
+
+def reduce_oink(path, log, game, reference, save_reference=None):
+    count = game['vertices']
+    size = (count + 7) // 8
+    won = [bytearray(size), bytearray(size)]
+    with path.open() as stream:
+        if stream.readline().strip() != f'paritysol {count};':
+            raise ValueError('Oink did not return a complete solution')
+        # Oink writes the solution in original, increasing vertex ID order.
+        for index, line in enumerate(stream):
+            fields = line.rstrip().removesuffix(';').split()
+            if len(fields) not in (2, 3) or int(fields[0]) != index or fields[1] not in ('0', '1'):
+                raise ValueError('Invalid Oink solution row')
+            add_vertices(won[int(fields[1])], (index,), count)
+    check_partition(won, bytes(size), count, load_winners(reference, game) if reference else None)
+    if 'solution verified (' not in log:
+        raise ValueError('Missing Oink strategy verification')
+    if save_reference is not None:
+        save_winners(save_reference, won, game)
+    return dict(outcome='solved', final_pair=None, unresolved=0,
+                won=[sum(byte.bit_count() for byte in side) for side in won],
+                winner_sha256=[winner_digest(bit_vertices(side)) for side in won],
+                native_verification=True, independent_winner_check=reference is not None)
+
+
+def solver_command(request, plain):
+    backend = request['backend']
     pm = backend.startswith('PM')
-    binary = Path(request['build_dir']) / ('pg2pmdot' if pm else 'pg2adot')
-    command = [str(binary), '--format=json', '--stats']
-    command += ['--algorithm=' + ('strahler' if pm else request.get('reference_algorithm', 'zielonka') if backend == 'reference'
-                                  else 'lifting-sym' if backend.startswith('AD-sym') else 'lifting')]
-    if not pm and backend != 'reference':
+    name = 'pg2pmdot' if pm else 'pg2adot'
+    binary = request['binaries'][name] if 'binaries' in request else Path(request['build_dir']) / name
+    algorithm = ('strahler' if pm else 'lifting-sym' if backend.startswith('AD-sym')
+                 else 'lifting' if backend.startswith('AD') else request.get('reference_algorithm', 'zielonka'))
+    output = 'winners' if backend == 'zielonka' else 'json'
+    command = [str(binary), '--format=' + output, '--stats', '--algorithm=' + algorithm]
+    if backend.startswith('AD'):
         command += ['--max-host-leaves=' + str(2 * sys.maxsize + 1)]
     if request.get('order'):
         command += ['--search=' + request['order']]
@@ -254,56 +416,133 @@ def worker(request):
         command += ['--iter-shave']
         if pm and request.get('pair'):
             command += ['--repeat-fixed']
+    return [*command, str(plain)]
+
+
+def failure_outcome(code, detail, oink):
+    detail = detail.lower()
+    if code == -signal.SIGXFSZ or 'file too large' in detail:
+        return 'output limit'
+    if oink:
+        if 'lace_task stack overflow' in detail:
+            return 'oink stack'
+        if code == 71 or 'std::bad_alloc' in detail or ('lace error:' in detail and 'allocate' in detail):
+            return 'memory'
+    elif code > 0 and ('allocat' in detail or 'out of memory' in detail):
+        return 'memory'
+    return 'error'
+
+
+class Cancellation:
+    requested = False
+
+    def request(self, *_):
+        self.requested = True
+
+    def check(self):
+        if self.requested:
+            raise KeyboardInterrupt
+
+
+def worker(request):
+    """The worker and its native child share the declared memory/time boundary."""
+    resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
+    if sys.platform.startswith('linux'):
+        cap = request['memory_gib'] * 1024**3
+        resource.setrlimit(resource.RLIMIT_AS, (cap, cap))
+    resource.setrlimit(resource.RLIMIT_FSIZE, (2 * 1024**3, 2 * 1024**3))
+    game, backend = request['game'], request['backend']
+    oink = backend == 'zielonka@oink'
     env = dict(os.environ, STRAHLER_PM_BACKEND='simd', STRAHLER_BACKEND_REPORT='1')
     cache = Path(request['cache'])
     cache.mkdir(parents=True, exist_ok=True)
     stage_path = Path(request['stage_path'])
     stage_path.write_text('input')
     with tempfile.TemporaryDirectory(prefix='family-', dir=cache) as temporary:
-        plain, report = Path(temporary) / 'game.pg', Path(temporary) / 'report.json'
+        plain = Path(temporary) / 'game.pg'
+        report = Path(temporary) / ('game.sol' if oink else 'report.json')
         opener = bz2.open if request['path'].endswith('.bz2') else open
         with opener(request['path'], 'rb') as source, plain.open('wb') as destination:
             shutil.copyfileobj(source, destination)
-        stage_path.write_text('native solve and JSON output')
+        stage_path.write_text('native solve and solution output' if oink else 'native solve and JSON output')
         started = perf_counter()
-        with report.open('wb') as output:
-            result = subprocess.run([*command, str(plain)], stdout=output,
-                                    stderr=subprocess.PIPE, env=env)
+        if oink:
+            # Keep the solve time even if the deadline falls during verification or reduction.
+            log = cache / 'oink.log'
+            command = [request['binaries']['oink'], *OINK_FLAGS, '--lace-deque', str(request['lace_deque']),
+                       '-i', plain, '-o', report]
+        else:
+            command = solver_command(request, plain)
+        # Defer termination during spawn until the worker owns a child it can reap.
+        cancellation = Cancellation()
+        signal.signal(signal.SIGTERM, cancellation.request)
+        with (log if oink else report).open('wb') as output, subprocess.Popen(
+                command, stdout=output, stderr=subprocess.STDOUT if oink else subprocess.PIPE, env=env) as native:
+            try:
+                signal.signal(signal.SIGTERM, signal.default_int_handler)
+                cancellation.check()
+                _, error = native.communicate()
+            finally:
+                if native.returncode is None:
+                    native.kill()
+                    native.wait()
         native_seconds = perf_counter() - started
-        detail = result.stderr.decode(errors='replace')
-        if result.returncode:
-            output_limit = (result.returncode == -signal.SIGXFSZ or
-                            'file too large' in detail.lower())
-            memory = 'allocat' in detail.lower() or 'out of memory' in detail.lower()
-            if result.returncode < 0:
-                memory = False  # A crash is a defect, never a memory-frontier claim.
-            print(json.dumps(dict(outcome='output limit' if output_limit else 'memory' if memory else 'error',
-                                  returncode=result.returncode, detail=detail[-400:])))
+        detail = log.read_text(errors='replace') if oink else error.decode(errors='replace')
+        if native.returncode:
+            outcome = failure_outcome(native.returncode, detail, oink)
+            print(json.dumps(dict(outcome=outcome,
+                                  returncode=native.returncode, detail=detail[-400:])))
             return
-        stage_path.write_text('JSON reduction and winner validation')
-        summary = reduce_report(report, backend, game, request.get('reference'),
-                                request.get('save_reference'))
+        stage_path.write_text('solution reduction and winner validation')
+        if oink:
+            require(re.search(r'initialized Lace with 1 workers\b', detail), 'Oink did not initialize one Lace worker')
+            summary = reduce_oink(report, detail, game, request.get('reference'), request.get('save_reference'))
+        else:
+            summary = reduce_report(report, backend, game, request.get('reference'),
+                                    request.get('save_reference'))
+            if request.get('pair') and backend.endswith('+iter'):
+                progress = re.findall(r'^iter-shave: rounds?=(\d+) shaved=(\d+)\b', detail, re.MULTILINE)
+                require(progress and all(int(n) == i for i, (n, _) in enumerate(progress, 1)),
+                        'Missing fixed shaving round statistics')
+                summary.update(rounds=len(progress), round_progress=[int(count) for _, count in progress])
+        if 'winner_check_recording' in request and summary['outcome'] == 'solved':
+            if summary['winner_sha256'] != request['expected_winner_sha256']:
+                raise ValueError(f"{game['id']} {backend}: no matching bundled winner digest")
+            summary.update(independent_winner_check=True, winner_check_recording=request['winner_check_recording'])
         summary.update(native_cli_seconds=round(native_seconds, 3),
                        report_bytes=report.stat().st_size,
                        peak_rss_mib=round(max(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss,
                                               resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss) /
                                           (1024 if sys.platform != 'darwin' else 1024**2), 2),
                        dispatch={name: detail.count(f'PM strahler backend {name}')
-                                 for name in ('simd', 'scalar')} if pm else None)
+                                 for name in ('simd', 'scalar')} if backend.startswith('PM') else None)
         print(json.dumps(summary))
 
 
-def measure(request, seconds):
-    """Kill the entire process group on a deadline, including the native child."""
+def measure(request, seconds, cancellation=None):
+    """Reap the worker on cancellation or deadline, including its native solve."""
+    cancellation = cancellation or Cancellation()
+    cancellation.check()
+    runner = request.get('worker_path') or pin_worker(Path(request['cache']) / 'workers')[0]
     started = perf_counter()
     with tempfile.TemporaryDirectory(prefix='stage-', dir=request['cache']) as temporary:
         stage_path = Path(temporary) / 'stage'
         request = dict(request, cache=temporary, stage_path=str(stage_path))
-        process = subprocess.Popen([sys.executable, str(Path(__file__).resolve()), 'worker'],
+        process = subprocess.Popen([sys.executable, '-B', runner, 'worker'],
                                    stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                    text=True, start_new_session=True)
         try:
-            output, error = process.communicate(json.dumps(request), timeout=seconds)
+            payload = json.dumps(request)
+            deadline = started + seconds
+            while True:
+                cancellation.check()
+                try:
+                    output, error = process.communicate(payload, timeout=min(0.2, deadline - perf_counter()))
+                    break
+                except subprocess.TimeoutExpired:
+                    if perf_counter() >= deadline:
+                        raise
+                    payload = None
             if process.returncode == 0:
                 result = json.loads(output)
             else:
@@ -311,12 +550,24 @@ def measure(request, seconds):
                 result = dict(outcome='output limit' if output_limit else 'memory' if 'MemoryError' in error else 'error',
                               returncode=process.returncode, detail=error[-400:])
         except subprocess.TimeoutExpired:
-            os.killpg(process.pid, signal.SIGKILL)
-            process.communicate()
             result = dict(outcome='timeout')
+        finally:
+            if process.returncode is None and cancellation.requested:
+                os.killpg(process.pid, signal.SIGTERM)
+                try:
+                    process.communicate(timeout=1)
+                except subprocess.TimeoutExpired:
+                    pass
+            if process.returncode is None:
+                os.killpg(process.pid, signal.SIGKILL)
+                process.communicate()
+        cancellation.check()
         result['stage'] = stage_path.read_text() if stage_path.exists() else 'worker startup'
+        if request['backend'] == 'zielonka@oink':
+            log = Path(temporary) / 'oink.log'
+            result.update(oink_times(log.read_text(errors='replace') if log.exists() else ''))
     if result['outcome'] == 'error':
-        raise RuntimeError(result.get('detail', 'Unexpected native failure'))
+        raise RuntimeError(f"{request['backend']} exited {result['returncode']}: {result.get('detail', '')}")
     return dict(seconds=round(perf_counter() - started, 3), timeout_seconds=seconds,
                 memory_gib=request['memory_gib'], **result)
 
@@ -339,77 +590,169 @@ def measured_grid(measured, k_max, t_max, hints=()):
         rows[pair] = measured(*pair)
 
 
+def print_plan(plan, saved=()):
+    measured = {(r['game'], r['backend'], r['k'], r['t']): r['outcome'] for r in saved}
+    print('game\tbackend\tpair\testimated_host_bytes\tdecision', flush=True)
+    pending = 0
+    for key, decision in plan.items():
+        game, backend, k, t = key
+        action = decision.get('outcome')
+        if action == DOMINATED:
+            src = decision['source']
+            action += f" ({src['file']}#/{src['row']})"
+            if decision.get('memory_preflight'):
+                action += f', {MEMORY}'
+        if action is None:
+            action = f'checkpoint ({measured[key]})' if key in measured else 'run'
+            pending += key not in measured
+        print(f"{game}\t{backend}\t{k}:{t}\t{decision['estimated_host_bytes']}\t{action}", flush=True)
+    print(f"{pending} of {len(plan)} cases to measure", flush=True)
+
+
 def run(family, build_dir, seconds=60, memory_gib=2, jobs=2, output=None, *,
-        orders=ORDERS, fixed=True):
+        orders=ORDERS, fixed=True, games=None, backends=None, pairs=None, oink=DEFAULT_OINK,
+        lace_deque=DEFAULT_DEQUE, plan_only=False):
     """Resume independent order/method/relation frontiers and declared fixed maps."""
+    if backends is None:
+        backends = FIXED_BACKENDS if pairs is not None else BACKENDS
+    prefix = 'pairs' if pairs is not None else 'zielonka' if set(backends) <= set(BASELINES) else 'results'
+    output = (Path(output) if output else HERE / family / f'{prefix}-{seconds:g}s.json').resolve()
+    output.parent.mkdir(parents=True, exist_ok=True)
+    # Keep the lock inode stable across atomic checkpoint replacements and waiting collectors.
+    with output.with_name(output.name + '.lock').open('a') as lock, ExitStack() as handlers:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        cancellation = Cancellation()
+        if threading.current_thread() is threading.main_thread():
+            for sig in (signal.SIGINT, signal.SIGTERM):
+                previous = signal.signal(sig, cancellation.request)
+                handlers.callback(signal.signal, sig, previous)
+        return _run_locked(family, build_dir, seconds, memory_gib, jobs, output, orders, fixed,
+                           games, backends, pairs, oink, lace_deque, plan_only, cancellation)
+
+
+def _run_locked(family, build_dir, seconds, memory_gib, jobs, output, orders, fixed,
+                games, backends, pairs, oink, lace_deque, plan_only, cancellation):
     import ijson
 
-    if seconds <= 0 or memory_gib < 1 or jobs < 1:
+    if not math.isfinite(seconds) or seconds <= 0 or memory_gib < 1 or jobs < 1 or not 1 <= lace_deque <= 2**31 - 1:
         raise ValueError('Use positive time, memory and worker limits')
-    if not orders or len(set(orders)) != len(orders) or not set(orders) <= set(SUPPORTED_ORDERS):
+    allowed = FIXED_BACKENDS if pairs is not None else (*BACKENDS, *BASELINES)
+    if not backends or len(set(backends)) != len(backends) or not set(backends) <= set(allowed):
+        raise ValueError(f'Choose distinct backends from {allowed}')
+    if pairs is not None and not pairs:
+        raise ValueError('Specify at least one fixed pair')
+    info = select_games(manifest(family), games)
+    fixed_backends = [b for b in backends if b in FIXED_BACKENDS and (fixed or pairs is not None)]
+    adaptive = [b for b in backends if b in BACKENDS and pairs is None]
+    baselines = [b for b in backends if b in BASELINES]
+    if baselines:
+        jobs = 1
+    if not adaptive:
+        orders = ()
+    elif not orders or len(set(orders)) != len(orders) or not set(orders) <= set(SUPPORTED_ORDERS):
         raise ValueError('Choose distinct supported search orders')
-    fixed_backends = FIXED_BACKENDS if fixed else ()
-    info = manifest(family)
+    explicit = {(g['id'], b): requested_pairs(g, b, pairs)
+                for g in info['games'] for b in fixed_backends if pairs is not None}
     directory = HERE / family
-    output = Path(output) if output else directory / f'results-{seconds:g}s.json'
     cache = (HERE.parent / '.cache/family-benchmarks').resolve()
+    plan = pair_plan(directory, info['games'], explicit, memory_gib) if pairs is not None else {}
+    if plan_only:
+        require(pairs is not None, '--plan-only requires explicit pairs')
+        if not output.exists():
+            print_plan(plan)
+            return plan
+
     cache.mkdir(parents=True, exist_ok=True)
-    build_dir = Path(build_dir).resolve()
+    fixtures = {g['id']: pin_file(directory / g['file'], cache / 'fixtures' / g['sha256'] / Path(g['file']).name,
+                                  g['sha256'], 0o444) for g in info['games']}
+    runner, bundle_hash = pin_worker(cache / 'workers')
+    oink = Path(oink)
+    use_oink = 'zielonka@oink' in baselines or ('zielonka' in baselines and oink.is_file())
+    algorithm = ('zielonka@oink' if use_oink else None if baselines and not (adaptive or fixed_backends)
+                 else info.get('reference_algorithm', 'zielonka'))
+    tools = {name: Path(build_dir) / name for name in ['pg2adot', 'pg2pmdot']
+             if name == 'pg2adot' or any(b.startswith('PM') for b in backends)}
+    if use_oink:
+        tools['oink'] = oink
+    binaries, stamps = {}, {}
+    for name, path in tools.items():
+        binaries[name], stamps[name] = pin_binary(path, cache / 'bin', name)
+    check_capabilities(binaries, backends, orders, fixed_backends, algorithm)
     metadata = dict(family=family, timeout_seconds=seconds, memory_gib=memory_gib, jobs=jobs,
-                    reference_algorithm=info.get('reference_algorithm', 'zielonka'),
-                    reference_timeout_seconds=seconds, memory_cap_enforced=sys.platform.startswith('linux'),
-                    report_size_cap_gib=2, python_version=platform.python_version(),
-                    source_commit=subprocess.check_output(
-                        ['git', '-C', str(Path(__file__).resolve().parents[1]), 'rev-parse', 'HEAD'],
-                        text=True).strip(),
-                    worker_sha256=sha256(__file__), ijson_version=ijson.__version__,
+                    reference_algorithm=algorithm, reference_timeout_seconds=seconds,
+                    memory_cap_enforced=sys.platform.startswith('linux'), report_size_cap_gib=2,
+                    python_version=platform.python_version(), source_commit=stamps['pg2adot']['source_commit'],
+                    worker_bundle_sha256=bundle_hash, worker_sha256=sha256(runner),
+                    pair_plan_sha256=sha256(runner.with_name('family_pair_plan.py')),
+                    ijson_version=ijson.__version__,
                     machine=f'{platform.system()} {platform.machine()}, {os.cpu_count()} CPUs',
                     fixture_sha256={g['id']: g['sha256'] for g in info['games']},
-                    binary_sha256={name: sha256(build_dir / name) for name in ('pg2adot', 'pg2pmdot')},
-                    version=subprocess.check_output([str(build_dir / 'pg2adot'), '--version'], text=True).strip(),
+                    pinned_fixtures={gid: str(Path(path).relative_to(cache)) for gid, path in fixtures.items()},
+                    build_provenance=stamps, binary_sha256={name: stamp['sha256'] for name, stamp in stamps.items()},
+                    version=subprocess.check_output([binaries['pg2adot'], '--version'], text=True).strip(),
                     pm_algorithm='strahler', requested_pm_backend='simd',
                     lifting_backends={'STRAHLER_AD_BACKEND': os.environ.get('STRAHLER_AD_BACKEND', 'auto'),
                                       'STRAHLER_PM_BACKEND': 'simd'},
-                    timing='End-to-end worker: decompress, parse, native solve/verification, JSON output/reduction and winner checks; reference measured separately.',
-                    orders=list(orders), backends=list(BACKENDS), fixed_backends=list(fixed_backends),
+                    timing='End-to-end worker including decompression, solve, verification, output and winner checks. Local Zielonka uses verified winner-only JSON. local_solve_seconds times the decomposition before verification.',
+                    games=[g['id'] for g in info['games']], orders=list(orders), backends=list(backends),
+                    fixed_backends=fixed_backends, pairs=[list(p) for p in pairs] if pairs is not None else None,
                     strpm_kernel='canonical-prefix')
+    if baselines:
+        metadata['baseline_concurrency'] = BASELINE_CONCURRENCY
+    digests = {}
+    if use_oink:
+        metadata.update(oink_git_commit=stamps['oink']['source_commit'], oink_lace_commit=stamps['oink']['lace_commit'],
+                        oink_flags=[*OINK_FLAGS, '--lace-deque', str(lace_deque)])
+        digests = bundled_winner_digests(family)
     if output.exists():
         document = json.loads(output.read_text())
-        for key in ('timeout_seconds', 'memory_gib', 'jobs', 'reference_timeout_seconds',
-                    'worker_sha256', 'fixture_sha256', 'binary_sha256', 'ijson_version', 'python_version', 'lifting_backends', 'orders', 'fixed_backends', 'strpm_kernel'):
-            assert document[key] == metadata[key], f'Resume mismatch: {key}'
+        for key, value in metadata.items():
+            require(key in document and document[key] == value, f'Resume mismatch: {key}')
+        validate_document(info, document, directory, plan, digests)
     else:
         document = dict(metadata, recorded_utc=datetime.now(timezone.utc).isoformat(timespec='seconds'),
                         complete=False, references=[], rows=[], fixed_rows=[], followup_rows=[])
 
-    def checkpoint():
-        output.parent.mkdir(parents=True, exist_ok=True)
-        temporary = output.with_suffix('.tmp')
-        temporary.write_text(json.dumps(document, indent=1) + '\n')
-        temporary.replace(output)
+    if plan:
+        print_plan(plan, document['fixed_rows'])
+    if plan_only:
+        return plan
+    if document['complete']:
+        return document
 
+    def checkpoint():
+        with tempfile.TemporaryDirectory(dir=output.parent) as tmp:
+            temporary = Path(tmp) / output.name
+            temporary.write_text(json.dumps(document, indent=1) + '\n')
+            temporary.replace(output)
+
+    existing = {(r['game'], r['backend'], r['k'], r['t']) for r in document['fixed_rows']}
+    for (game_id, backend, k, t), decision in plan.items():
+        if 'outcome' in decision and (game_id, backend, k, t) not in existing:
+            document['fixed_rows'].append(dict(game=game_id, backend=backend, order=None, k=k, t=t,
+                                               timeout_seconds=seconds, memory_gib=memory_gib, **decision))
+    if plan:
+        checkpoint()
     references = {r['game']: r for r in document['references']}
-    stopped_work = threading.Event()
     reference_dir = directory / 'references'
     reference_dir.mkdir(exist_ok=True)
     for game in info['games']:
-        if game['id'] in references:
-            reference = references[game['id']]
-            if reference['outcome'] == 'solved':
-                saved = directory / reference['bitset_file']
-                if sha256(saved) != reference['bitset_sha256']:
-                    raise ValueError('Checkpoint reference checksum mismatch')
-                load_winners(saved, game)
+        if not algorithm or game['id'] in references or (plan and not any(
+                key[0] == game['id'] and 'outcome' not in decision for key, decision in plan.items())):
             continue
         # This attempt owns only its temporary path. A timeout cannot remove
         # another recording's successful reference, even with a new --output.
         with tempfile.TemporaryDirectory(prefix='reference-', dir=cache) as temporary:
             pending = Path(temporary) / 'winners.gz'
-            request = dict(game=game, path=str((directory / game['file']).resolve()),
-                           backend='reference', build_dir=str(build_dir), memory_gib=memory_gib,
+            request = dict(game=game, path=fixtures[game['id']],
+                           backend='zielonka@oink' if use_oink else 'reference', binaries=binaries,
+                           lace_deque=lace_deque, memory_gib=memory_gib,
                            reference_algorithm=metadata['reference_algorithm'],
-                           cache=str(cache), save_reference=str(pending))
-            result = dict(game=game['id'], **measure(request, seconds))
+                           cache=str(cache), worker_path=str(runner), save_reference=str(pending))
+            if use_oink and game['id'] in digests:
+                citation, digest = digests[game['id']]
+                request.update(winner_check_recording=citation, expected_winner_sha256=digest)
+            result = dict(game=game['id'], **measure(request, seconds, cancellation))
             if result['outcome'] == 'solved':
                 saved, digest = publish_winners(pending, reference_dir)
                 result.update(bitset_file=str(saved.relative_to(directory)), bitset_sha256=digest)
@@ -423,31 +766,39 @@ def run(family, build_dir, seconds=60, memory_gib=2, jobs=2, output=None, *,
     followups = {(r['game'], r['backend'], r['k'], r['t']): r for r in document.get('followup_rows', [])}
 
     def measured(game, backend, order=None, pair=None, followup=False):
-        if stopped_work.is_set():
-            raise RuntimeError('Collection stopped after another worker failed')
+        cancellation.check()
         key = (game['id'], backend, order) if pair is None else (game['id'], backend, *pair)
         target = followups if followup else rows if pair is None else fixed
         if key not in target:
-            reference = references[game['id']]
-            request = dict(game=game, path=str((directory / game['file']).resolve()), backend=backend,
-                           order=order, pair=pair, build_dir=str(build_dir), memory_gib=memory_gib,
-                           cache=str(cache), reference=str((directory / reference['bitset_file']).resolve())
-                           if reference['outcome'] == 'solved' else None)
-            result = dict(game=game['id'], backend=backend, order=order, **measure(request, seconds))
+            reference = references.get(game['id'], {})
+            if backend == 'zielonka@oink':
+                # The verified, timed Oink reference is also its baseline measurement.
+                summary = {k: v for k, v in reference.items() if k not in ('game', 'bitset_file', 'bitset_sha256')}
+            else:
+                cross_check = reference.get('outcome') == 'solved' and (backend != 'zielonka' or use_oink)
+                request = dict(game=game, path=fixtures[game['id']], backend=backend,
+                               order=order, pair=pair, binaries=binaries, memory_gib=memory_gib, cache=str(cache),
+                               worker_path=str(runner),
+                               reference=str(directory / reference['bitset_file']) if cross_check else None)
+                summary = measure(request, seconds, cancellation)
+                if cross_check and backend == 'zielonka' and summary['outcome'] == 'solved':
+                    summary['winner_check_source'] = 'zielonka@oink'
+            result = dict(game=game['id'], backend=backend, order=order, **summary)
             if pair is not None:
-                result.update(k=pair[0], t=pair[1])
+                result.update(k=pair[0], t=pair[1], **plan.get(key, {}))
+                validate_fixed_row(result, game, rectangle=pairs is None and not followup)
             with _lock:
                 target[key] = result
                 document.setdefault('followup_rows' if followup else 'rows' if pair is None else 'fixed_rows', []).append(result)
                 checkpoint()
-            print(f"{game['id']} {backend} {order or pair}: {result['outcome']}, {result['seconds']:.2f} s", flush=True)
+            suffix = f' {order or pair}' if order or pair else ''
+            print(f"{game['id']} {backend}{suffix}: {result['outcome']}, {result['seconds']:.2f} s", flush=True)
         return target[key]
 
     def frontier(series, backend, order):
         stopped = None
         for game in sorted((g for g in info['games'] if g['series'] == series), key=lambda g: g['parameter']):
-            if stopped_work.is_set():
-                return
+            cancellation.check()
             key = game['id'], backend, order
             if stopped is not None:
                 if key not in rows:
@@ -468,7 +819,7 @@ def run(family, build_dir, seconds=60, memory_gib=2, jobs=2, output=None, *,
             for future in as_completed(futures):
                 future.result()
         except BaseException:
-            stopped_work.set()
+            cancellation.request()
             for future in futures:
                 future.cancel()
             raise
@@ -476,13 +827,19 @@ def run(family, build_dir, seconds=60, memory_gib=2, jobs=2, output=None, *,
     with ThreadPoolExecutor(jobs) as pool:
         futures = [pool.submit(frontier, series, backend, order)
                    for order in orders for series in sorted({g['series'] for g in info['games']})
-                   for backend in BACKENDS]
+                   for backend in adaptive]
+        futures.extend(pool.submit(measured, game, backend)
+                       for game in info['games'] for backend in baselines)
         finish(futures)
         futures = []
         for game in info['games']:
-            if not game.get('fixed_map'):
+            if pairs is None and not game.get('fixed_map'):
                 continue
             for backend in fixed_backends:
+                if pairs is not None:
+                    futures.extend(pool.submit(measured, game, backend, pair=pair)
+                                   for pair in explicit[game['id'], backend])
+                    continue
                 k_max = min(max(game['PM_k_max'] if backend.startswith('PM') else game['AD_k_max']),
                             game.get('fixed_k_max', sys.maxsize))
                 t_max = game['fixed_t_max']
@@ -493,7 +850,7 @@ def run(family, build_dir, seconds=60, memory_gib=2, jobs=2, output=None, *,
         # A small declared box may contain no plain-PM solve. A separate
         # targeted rerun supplies fixed-host evidence without claiming minima.
         for game in info['games']:
-            if not fixed_backends or not game.get('fixed_map') or any(r['game'] == game['id'] and r['backend'] == 'PM' and
+            if pairs is not None or 'PM' not in fixed_backends or not game.get('fixed_map') or any(r['game'] == game['id'] and r['backend'] == 'PM' and
                                                r['outcome'] == 'solved' for r in fixed.values()):
                 continue
             candidates = [r for r in rows.values() if (r['game'], r['backend'], r['outcome']) ==
@@ -501,101 +858,300 @@ def run(family, build_dir, seconds=60, memory_gib=2, jobs=2, output=None, *,
             if candidates:
                 candidate = min(candidates, key=lambda r: r['seconds'])
                 measured(game, 'PM', pair=tuple(candidate['final_pair']), followup=True)
-        document['followup_policy'] = 'Freshly repeat the fastest successful plain-PM adaptive pair for each mapped case without a fixed solve; these probes do not establish Pareto minimality.'
+        if pairs is None and 'PM' in fixed_backends:
+            document['followup_policy'] = 'Freshly repeat the fastest successful plain-PM adaptive pair for each mapped case without a fixed solve; these probes do not establish Pareto minimality.'
+    cancellation.check()
     document['complete'] = True
+    validate_document(info, document, directory, plan, digests)
     checkpoint()
     return document
 
 
-def validate_fixed_row(row, game, rectangle=True):
-    assert game.get('fixed_map') and row['backend'] in FIXED_BACKENDS
+def valid_time(value):
+    return type(value) in (int, float) and math.isfinite(value) and value >= 0
+
+
+def validate_result(row, game, allowed, reference_backend=None):
+    outcome = row['outcome']
+    backend = reference_backend or row['backend']
+    require(outcome in allowed, f"Unexpected outcome {outcome} for {game['id']}")
+    elapsed = row.get('seconds')
+    if outcome in ('not measured', MEMORY, DOMINATED):
+        require('seconds' not in row, 'Skipped row has a measured time')
+    else:
+        require(valid_time(elapsed), 'Invalid elapsed time')
+    if outcome == 'timeout':
+        require(elapsed >= round(row['timeout_seconds'], 3), 'Timeout shorter than the recorded deadline')
+    oink = backend == 'zielonka@oink'
+    solve, total = row.get('oink_solve_seconds'), row.get('oink_total_solve_seconds')
+    if oink:
+        require((solve is None or valid_time(solve) and round(solve, 3) <= elapsed) and
+                (total is None or valid_time(total) and solve is not None and solve <= total and round(total, 3) <= elapsed),
+                'Invalid Oink solver timings')
+    else:
+        require(solve is None and total is None, 'Unexpected Oink solver timings')
+    if outcome not in ('solved', 'unsolved'):
+        require(not any(row.get(k) is not None for k in ('unresolved', 'won', 'final_pair', 'parameters',
+                                                         'winner_sha256', 'winner_check_source', 'winner_check_recording',
+                                                         'rounds', 'round_progress', 'native_cli_seconds', 'local_solve_seconds'))
+                and not row.get('native_verification') and not row.get('independent_winner_check'),
+                'Unmeasured or limited row claims a result')
+        return
+    native = row.get('native_cli_seconds')
+    require(valid_time(native) and native <= elapsed, 'Invalid native CLI time')
+    if oink:
+        require(total is not None and round(total, 3) <= native, 'Missing or invalid Oink solver timings')
+        require('rounds' not in row, 'Unexpected Oink round count')
+    else:
+        require(type(row.get('rounds')) is int and row['rounds'] > 0, 'Invalid round count')
+    won, left = row['won'], row['unresolved']
+    require(len(won) == 2 and all(type(n) is int and n >= 0 for n in [*won, left])
+            and sum(won) + left == game['vertices'] and (left == 0) == (outcome == 'solved'),
+            'Winner counts disagree with the outcome or unresolved count')
+    require(row['native_verification'] is True and type(row['independent_winner_check']) is bool,
+            'Invalid verification fields')
+    digest = row['winner_sha256']
+    require((outcome == 'unsolved' and digest is None) or
+            (outcome == 'solved' and isinstance(digest, list) and len(digest) == 2
+             and all(re.fullmatch('[a-f0-9]{64}', value) for value in digest)), 'Invalid winner digest')
+    if backend.startswith('PM'):
+        dispatch = row['dispatch']
+        require(set(dispatch) == {'simd', 'scalar'} and all(type(n) is int and n >= 0 for n in dispatch.values())
+                and sum(dispatch.values()) > 0, 'Missing PM dispatch')
+
+
+def validate_host(row, game, k, t):
     pm = row['backend'].startswith('PM')
-    caps = game['PM_k_max'] if pm else game['AD_k_max']
-    k, t = row['k'], row['t']
-    assert 1 <= k <= max(caps) and 0 <= t <= game['t_max']
-    assert not rectangle or t <= game['fixed_t_max']
-    assert row['outcome'] in ('solved', 'unsolved', 'timeout', 'memory', 'output limit')
+    caps = game['PM_k_max' if pm else 'AD_k_max']
+    require(type(k) is int and type(t) is int and 1 <= k <= max(caps) and 0 <= t <= game['t_max'],
+            'Pair outside manifest bounds')
     if row['outcome'] in ('solved', 'unsolved'):
-        assert row['final_pair'] == [k, t] and len(row['parameters']) == 2
-        for player, parameters in enumerate(row['parameters']):
-            assert parameters['t'] == t
-            assert parameters['k' if pm else 'K'] == min(k, caps[player])
-            assert parameters['depth' if pm else 'H'] == game['PM_depth' if pm else 'AD_height'][player]
+        require(row['final_pair'] == [k, t] and len(row['parameters']) == 2, 'Invalid effective pair')
+        for player, params in enumerate(row['parameters']):
+            require(params['t'] == t and params['k' if pm else 'K'] == min(k, caps[player]) and
+                    params['depth' if pm else 'H'] == game['PM_depth' if pm else 'AD_height'][player],
+                    'Effective host parameters disagree with the requested pair')
+
+
+def validate_fixed_row(row, game, rectangle=True, require_progress=True):
+    require(row['backend'] in FIXED_BACKENDS and row.get('order') is None, 'Invalid fixed backend or order')
+    validate_result(row, game, ('solved', 'unsolved', *RESOURCE_LIMITS, DOMINATED, MEMORY))
+    validate_host(row, game, row['k'], row['t'])
+    if not row['backend'].endswith('+iter') and row['outcome'] in ('solved', 'unsolved'):
+        require(row['rounds'] == 1 and 'round_progress' not in row,
+                'Plain fixed rows require one round and no round_progress')
+    if row['backend'].endswith('+iter') and row['outcome'] in ('solved', 'unsolved') and require_progress:
+        progress = row.get('round_progress')
+        require(isinstance(progress, list) and len(progress) == row['rounds'] and
+                all(type(n) is int and n >= 0 for n in progress) and all(progress[:-1]) and
+                sum(progress) == sum(row['won']) and (progress[-1] == 0) == (row['outcome'] == 'unsolved'),
+                'Invalid fixed shaving progress or missing terminal round')
+    require(not rectangle or (game.get('fixed_map') and row['t'] <= game['fixed_t_max'] and
+                              row['k'] <= game.get('fixed_k_max', sys.maxsize)), 'Pair outside mapped rectangle')
+
+
+def indexed(rows, fields):
+    result = {}
+    for row in rows:
+        key = tuple(row[field] for field in fields)
+        require(key not in result, f'Duplicate checkpoint row: {key}')
+        result[key] = row
+    return result
+
+
+def validate_document(info, doc, directory, plan, digests):
+    games = {g['id']: g for g in info['games']}
+    complete = doc['complete']
+    require(type(complete) is bool and doc['pm_algorithm'] == 'strahler' and
+            doc['fixture_sha256'] == {g['id']: g['sha256'] for g in games.values()}, 'Invalid recording metadata')
+    require(math.isfinite(doc['timeout_seconds']) and doc['timeout_seconds'] > 0 and doc['memory_gib'] >= 1
+            and doc['jobs'] >= 1, 'Invalid recording limits')
+    orders, backends = doc.get('orders', ORDERS), doc.get('backends', BACKENDS)
+    fixed, pairs = doc.get('fixed_backends', FIXED_BACKENDS), doc.get('pairs')
+    adaptive = [b for b in backends if b in BACKENDS and pairs is None]
+    baselines = set(backends) & set(BASELINES)
+    require(backends and len(set(backends)) == len(backends) and set(backends) <= set((*BACKENDS, *BASELINES))
+            and set(fixed) <= set(FIXED_BACKENDS) & set(backends) and len(set(fixed)) == len(fixed)
+            and bool(orders) == bool(adaptive) and len(set(orders)) == len(orders)
+            and set(orders) <= set(SUPPORTED_ORDERS), 'Invalid methods or orders')
+    algorithm = doc.get('reference_algorithm', 'zielonka')
+    require(algorithm == info.get('reference_algorithm', 'zielonka') or
+            (bool(baselines) and algorithm in (None, 'zielonka@oink')), 'Invalid reference algorithm')
+    modern = 'build_provenance' in doc
+    bundled = 'worker_bundle_sha256' in doc
+    if bundled:
+        require(re.fullmatch('[a-f0-9]{64}', doc['worker_bundle_sha256']), 'Invalid worker bundle hash')
+        require(not baselines or (doc['jobs'] == 1 and doc['baseline_concurrency'] == BASELINE_CONCURRENCY),
+                'Invalid baseline concurrency policy')
+    if modern:
+        stamps = doc['build_provenance']
+        require({name: stamp['sha256'] for name, stamp in stamps.items()} == doc['binary_sha256'] and
+                all(re.fullmatch('[a-f0-9]{64}', stamp['sha256']) and
+                    re.fullmatch('[a-f0-9]{64}', stamp['patch_sha256']) and
+                    re.fullmatch('[a-f0-9]{40}', stamp['source_commit']) for stamp in stamps.values()) and
+                doc['source_commit'] == stamps['pg2adot']['source_commit'], 'Invalid build provenance')
+    if algorithm == 'zielonka@oink':
+        stamp = doc['build_provenance']['oink']
+        require(doc['oink_git_commit'] == stamp['source_commit'] and doc['oink_lace_commit'] == stamp['lace_commit']
+                and re.fullmatch('[a-f0-9]{40}', stamp['lace_commit']) and
+                doc['oink_flags'][:-1] == [*OINK_FLAGS, '--lace-deque'] and
+                0 < int(doc['oink_flags'][-1]) < 2**31, 'Invalid Oink provenance or flags')
+
+    refs = indexed(doc['references'], ('game',))
+    expected_refs = {(gid,) for gid in games if algorithm and
+                     (not plan or any(key[0] == gid and 'outcome' not in decision for key, decision in plan.items()))}
+    rows = indexed(doc['rows'], ('game', 'backend', 'order'))
+    expected_rows = {(gid, b, order) for gid in games for b in adaptive for order in orders}
+    expected_rows.update((gid, b, None) for gid in games for b in baselines)
+    cells = indexed(doc['fixed_rows'], ('game', 'backend', 'k', 't'))
+    followups = indexed(doc.get('followup_rows', []), ('game', 'backend', 'k', 't'))
+    for actual, expected in [(refs, expected_refs), (rows, expected_rows)]:
+        require(set(actual) <= expected and (not complete or set(actual) == expected), 'Unexpected or missing cases')
+    if pairs is not None:
+        expected = {(gid, b, k, t) for gid, game in games.items() for b in fixed
+                    for k, t in requested_pairs(game, b, pairs)}
+        require(pairs and set(backends) == set(fixed) and not followups and set(cells) <= expected and
+                (not complete or set(cells) == expected), 'Unexpected or missing requested pair')
+
+    for (gid,), row in refs.items():
+        game = games[gid]
+        oink = algorithm == 'zielonka@oink'
+        validate_result(row, game, ('solved', *RESOURCE_LIMITS, *(('oink stack',) if oink else ())),
+                        'zielonka@oink' if oink else 'reference')
+        if row['outcome'] == 'solved':
+            saved = directory / row['bitset_file']
+            require(sha256(saved) == row['bitset_sha256'], 'Checkpoint reference checksum mismatch')
+            won = load_winners(saved, game)
+            check_partition(won, bytes((game['vertices'] + 7) // 8), game['vertices'])
+            require([sum(b.bit_count() for b in side) for side in won] == row['won'] and
+                    [winner_digest(bit_vertices(side)) for side in won] == row['winner_sha256'], 'Reference bitset mismatch')
+            oracle = digests.get(gid) if algorithm == 'zielonka@oink' else None
+            require(row['independent_winner_check'] == bool(oracle) and
+                    (not oracle or (row['winner_check_recording'], row['winner_sha256']) == oracle),
+                    'Incorrect reference winner check')
+
+    for group, followup in ((cells, False), (followups, True)):
+        for key, row in group.items():
+            gid, backend, k, t = key
+            require(gid in games and backend in fixed, 'Unrequested fixed case')
+            validate_fixed_row(row, games[gid], rectangle=pairs is None and not followup,
+                               require_progress=bundled or (modern and row['outcome'] == 'unsolved'))
+            decision = plan.get(key, {})
+            if followup:
+                require(backend == 'PM' and games[gid].get('fixed_map') and any(
+                    r['game'] == gid and r['backend'] == backend and r.get('final_pair') == [k, t]
+                    and r['outcome'] == 'solved' for r in rows.values()), 'Invalid followup pair')
+            require(row.get('estimated_host_bytes') == decision.get('estimated_host_bytes') and
+                    row.get('source') == decision.get('source') and
+                    row.get('memory_preflight') == decision.get('memory_preflight') and
+                    (row['outcome'] if row['outcome'] in (MEMORY, DOMINATED) else None) == decision.get('outcome'),
+                    f'Incorrect preflight decision for {key}')
+
+    for (gid, backend, order), row in rows.items():
+        allowed = ('solved', *RESOURCE_LIMITS)
+        if backend == 'zielonka@oink':
+            allowed += ('oink stack',)
+            if algorithm == 'zielonka@oink':
+                ref = refs[gid,]
+                require(row == dict(game=gid, backend=backend, order=None, **{
+                    k: v for k, v in ref.items() if k not in ('game', 'bitset_file', 'bitset_sha256')}),
+                    'Oink baseline differs from its measured reference')
+        elif backend not in BASELINES:
+            allowed += ('unsolved', 'not measured')
+            if row['outcome'] in ('solved', 'unsolved'):
+                validate_host(row, games[gid], *row['final_pair'])
+        validate_result(row, games[gid], allowed)
+        if backend == 'zielonka' and modern and row['outcome'] == 'solved':
+            local = row.get('local_solve_seconds')
+            require(valid_time(local) and local <= row['native_cli_seconds'] + 0.0005, 'Invalid local solver time')
+
+    for group in (refs, rows, cells, followups):
+        for row in group.values():
+            gid = row['game']
+            require(row['timeout_seconds'] == doc['timeout_seconds'] and row['memory_gib'] == doc['memory_gib'],
+                    'Row limits differ from the recording')
+            if group is refs or row['outcome'] in ('not measured', MEMORY, DOMINATED):
+                continue
+            require(not algorithm or (gid,) in refs, 'Missing reference attempt for measured row')
+            if row['outcome'] not in ('solved', 'unsolved'):
+                continue
+            ref = refs.get((gid,), {})
+            verified = ref.get('outcome') == 'solved'
+            if verified:
+                require(all(count <= truth for count, truth in zip(row['won'], ref['won'])),
+                        'Certified win count exceeds the reference')
+            if verified and row['outcome'] == 'solved':
+                require(row['winner_sha256'] == ref['winner_sha256'] and row['won'] == ref['won'], 'Winner mismatch')
+            if algorithm == 'zielonka@oink' and row['backend'] == 'zielonka@oink':
+                continue
+            if row['backend'] == 'zielonka':
+                verified = verified and algorithm == 'zielonka@oink'
+                require(row.get('winner_check_source') == ('zielonka@oink' if verified else None),
+                        'Incorrect local Zielonka oracle')
+            require(row['independent_winner_check'] is verified, 'Incorrect independent winner check')
+
+    for order in orders:
+        for backend in adaptive:
+            for series in {g['series'] for g in games.values()}:
+                stopped = None
+                gap = False
+                for game in sorted((g for g in games.values() if g['series'] == series), key=lambda g: g['parameter']):
+                    row = rows.get((game['id'], backend, order))
+                    if row is None:
+                        gap = True
+                        continue
+                    require(not gap and row.get('frontier') == stopped and
+                            (row['outcome'] == 'not measured') == bool(stopped), 'Invalid adaptive frontier')
+                    if stopped is None and row['outcome'] != 'solved':
+                        stopped = game['id']
+    if complete and pairs is None:
+        for gid, game in games.items():
+            for backend in fixed if game.get('fixed_map') else ():
+                k_max = min(max(game['PM_k_max' if backend.startswith('PM') else 'AD_k_max']),
+                            game.get('fixed_k_max', sys.maxsize))
+                solved = [(k, t) for (g, b, k, t), r in cells.items() if (g, b) == (gid, backend)
+                          and r['outcome'] == 'solved']
+                require(all((gid, backend, k, t) in cells or any(a <= k and b <= t for a, b in solved)
+                            for k in range(1, k_max + 1) for t in range(game['fixed_t_max'] + 1)),
+                        'Incomplete fixed map')
+    for gid in games:
+        winners = {tuple(r['winner_sha256']) for group in (rows, cells, followups) for r in group.values()
+                   if r['game'] == gid and r['outcome'] == 'solved'}
+        require(len(winners) <= 1, 'Solvers disagree')
 
 
 def recorded(family, path=None):
-    info = manifest(family)
     directory = HERE / family
-    document = json.loads((Path(path) if path else directory / 'results-60s.json').read_text())
-    assert document['complete'] and document['pm_algorithm'] == 'strahler'
-    assert document.get('reference_algorithm', 'zielonka') == info.get('reference_algorithm', 'zielonka')
-    assert document['fixture_sha256'] == {g['id']: g['sha256'] for g in info['games']}
-    orders = document.get('orders', ORDERS)
-    fixed_backends = document.get('fixed_backends', FIXED_BACKENDS)
-    assert set(orders) <= set(SUPPORTED_ORDERS) and len(set(orders)) == len(orders)
-    assert set(fixed_backends) <= set(FIXED_BACKENDS)
-    expected = {(g['id'], b, o) for g in info['games'] for b in BACKENDS for o in orders}
-    assert {(r['game'], r['backend'], r['order']) for r in document['rows']} == expected
-    assert len(document['rows']) == len(expected)
-    assert len(document['references']) == len(info['games'])
-    games_by_id = {g['id']: g for g in info['games']}
-    for group, rectangle in ((document['fixed_rows'], True), (document.get('followup_rows', []), False)):
-        keys = [(r['game'], r['backend'], r['k'], r['t']) for r in group]
-        assert len(set(keys)) == len(keys)
-        for row in group:
-            validate_fixed_row(row, games_by_id[row['game']], rectangle)
-    by_key = {(r['game'], r['backend'], r['order']): r for r in document['rows']}
-    for order in orders:
-        for backend in BACKENDS:
-            for series in {g['series'] for g in info['games']}:
-                stopped = None
-                for game in sorted((g for g in info['games'] if g['series'] == series), key=lambda g: g['parameter']):
-                    row = by_key[game['id'], backend, order]
-                    if stopped is not None:
-                        assert row['outcome'] == 'not measured' and row['frontier'] == stopped
-                    else:
-                        assert row['outcome'] in ('solved', 'unsolved', 'timeout', 'memory', 'output limit')
-                        if row['outcome'] != 'solved':
-                            stopped = game['id']
-    for game in info['games']:
-        references = [r for r in document['references'] if r['game'] == game['id']]
-        assert len(references) == 1
-        reference = references[0]
-        if reference['outcome'] == 'solved':
-            assert sha256(directory / reference['bitset_file']) == reference['bitset_sha256']
-            won = load_winners(directory / reference['bitset_file'], game)
-            check_partition(won, bytes((game['vertices'] + 7) // 8), game['vertices'])
-            assert [sum(byte.bit_count() for byte in side) for side in won] == reference['won']
-            assert [winner_digest(bit_vertices(side)) for side in won] == reference['winner_sha256']
-        all_rows = [*document['rows'], *document['fixed_rows'], *document.get('followup_rows', []), reference]
-        complete = [r for r in all_rows
-                    if r.get('game') == game['id'] and r['outcome'] == 'solved']
-        assert len({tuple(r['winner_sha256']) for r in complete}) <= 1
-        for row in [r for r in all_rows
-                    if r['game'] == game['id']]:
-            assert row['timeout_seconds'] == document['timeout_seconds']
-            assert row['memory_gib'] == document['memory_gib']
-            if row['outcome'] in ('solved', 'unsolved'):
-                assert row['native_verification']
-                if row is not reference:
-                    assert row['independent_winner_check'] == (reference['outcome'] == 'solved')
-                assert sum(row['won']) + row['unresolved'] == game['vertices']
-                if row.get('backend', '').startswith('PM'):
-                    assert sum(row['dispatch'].values()) > 0
-        for backend in fixed_backends if game.get('fixed_map') else ():
-            cells = [r for r in document['fixed_rows'] if (r['game'], r['backend']) == (game['id'], backend)]
-            k_max = min(max(game['PM_k_max'] if backend.startswith('PM') else game['AD_k_max']),
-                        game.get('fixed_k_max', sys.maxsize))
-            measured_pairs = {(r['k'], r['t']) for r in cells}
-            assert len(measured_pairs) == len(cells)
-            solved = [p for p in measured_pairs if next(r for r in cells if (r['k'], r['t']) == p)['outcome'] == 'solved']
-            assert all((k, t) in measured_pairs or any(a <= k and b <= t for a, b in solved)
-                       for k in range(1, k_max + 1) for t in range(game['fixed_t_max'] + 1))
-    return info, document
+    doc = json.loads((Path(path) if path else directory / 'results-60s.json').read_text())
+    require(doc['complete'] is True and doc['family'] == family, 'Incomplete or wrong-family recording')
+    info = select_games(manifest(family), doc.get('games'))
+    plan = {}
+    if doc.get('pairs') and 'pair_plan_sha256' in doc:
+        explicit = {(g['id'], b): requested_pairs(g, b, doc['pairs']) for g in info['games'] for b in doc['backends']}
+        plan = pair_plan(directory, info['games'], explicit, doc['memory_gib'])
+    digests = bundled_winner_digests(family) if doc.get('reference_algorithm') == 'zielonka@oink' else {}
+    validate_document(info, doc, directory, plan, digests)
+    return info, doc
+
+
+def bundled_winner_digests(family):
+    """Use a fixture-checked, verified row and identify its immutable recording."""
+    name = 'table-orders-canonical-60s.json' if family == 'nester' else 'results-60s.json'
+    path = HERE / family / name
+    _, checked = recorded(family, path)
+    digest = sha256(path)
+    sources = {}
+    for group in ('references', 'rows'):
+        for index, row in enumerate(checked[group]):
+            if row['outcome'] == 'solved' and row['game'] not in sources:
+                sources[row['game']] = (dict(file=name, sha256=digest, row=f'{group}/{index}'), row['winner_sha256'])
+    return sources
 
 
 def result_text(row):
     if row['outcome'] == 'solved':
+        if row.get('backend') in BASELINES:
+            return f"{row['seconds']:.2f} s"
         return f"{tuple(row['final_pair'])}, {row['seconds']:.2f} s"
     if row['outcome'] == 'not measured':
         return 'beyond measured frontier'
@@ -642,12 +1198,19 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('command', choices=('worker', 'run', 'check'))
     parser.add_argument('--family', choices=('cabp', 'ladder', 'recursiveladder', 'nester'))
-    parser.add_argument('--build-dir', type=Path, default=Path('build'))
+    parser.add_argument('--build-dir', type=Path, default=DEFAULT_BUILD)
+    parser.add_argument('--plan-only', action='store_true', help='Print explicit fixed-pair decisions and exit')
+    parser.add_argument('--lace-deque', type=int, default=DEFAULT_DEQUE, help='Tasks in the single Lace worker deque')
     parser.add_argument('--output', type=Path)
     parser.add_argument('--seconds', type=float, default=60)
     parser.add_argument('--memory-gib', type=int, default=2)
-    parser.add_argument('--jobs', type=int, default=2)
+    parser.add_argument('--jobs', type=int, default=2, help='Concurrent cases (default 2, forced to 1 for Zielonka baselines)')
     parser.add_argument('--orders', choices=SUPPORTED_ORDERS, nargs='+', default=list(ORDERS))
+    parser.add_argument('--games', nargs='+', metavar='ID', help='Manifest game IDs')
+    parser.add_argument('--backends', choices=(*BACKENDS, *BASELINES), nargs='+')
+    parser.add_argument('--pairs-only', action='store_true', help='Measure only the given fixed pairs')
+    parser.add_argument('--pairs', type=parse_pair, nargs='+', metavar='K:T')
+    parser.add_argument('--oink', type=Path, default=DEFAULT_OINK, help='Oink executable for zielonka@oink')
     parser.add_argument('--no-fixed', action='store_true')
     args = parser.parse_args()
     if args.command == 'worker':
@@ -656,8 +1219,11 @@ def main():
         if args.family is None:
             parser.error('--family is required')
         if args.command == 'run':
+            if args.pairs_only != bool(args.pairs) or (args.pairs_only and args.no_fixed):
+                parser.error('Use --pairs-only with --pairs K:T ... and omit --no-fixed')
             run(args.family, args.build_dir, args.seconds, args.memory_gib, args.jobs, args.output,
-                orders=args.orders, fixed=not args.no_fixed)
+                orders=args.orders, fixed=not args.no_fixed, games=args.games, backends=args.backends,
+                pairs=args.pairs, oink=args.oink, lace_deque=args.lace_deque, plan_only=args.plan_only)
         else:
             recorded(args.family, args.output)
 

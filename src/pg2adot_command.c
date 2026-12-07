@@ -9,6 +9,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <time.h>
 #include <unistd.h>
 
 #include "ad_lift_solve.h"
@@ -43,7 +44,7 @@ typedef enum {
 static void usage(FILE *out, char *argv[]) {
   cli_usage(out, argv[0], " [FILE]");
   fprintf(out,
-          "  --format=dot|json                           default: dot\n"
+          "  --format=dot|json|winners                   default: dot\n"
           "  --player=both|even|odd                      default: both\n"
           "  --view=classic|tree-relative|jurdzinski     default: classic\n"
           "  --labels=counts|sets|none                   default: counts\n"
@@ -412,6 +413,7 @@ int pg2adot_command(int argc, char *argv[], CLIIO *io) {
   bool host_limit_given = false;
   bool print_stats = false;
   bool json = false;
+  bool winners = false;
   bool dot_options = false;
   char const *trace_path = nullptr;
   size_t trace_limit = 1000000;
@@ -426,7 +428,8 @@ int pg2adot_command(int argc, char *argv[], CLIIO *io) {
       usage(io->out, argv);
       return EXIT_SUCCESS;
     case OPTION_FORMAT:
-      if (strcmp(parser.argument, "json") == 0) {
+      winners = strcmp(parser.argument, "winners") == 0;
+      if (winners || strcmp(parser.argument, "json") == 0) {
         json = true;
       } else if (strcmp(parser.argument, "dot") == 0) {
         json = false;
@@ -599,6 +602,12 @@ int pg2adot_command(int argc, char *argv[], CLIIO *io) {
   if (argc - parser.index > 1) {
     return cli_error_to(io->err, argv[0],
                         "Unknown option or invalid argument; use --name=value");
+  }
+  if (winners && (algorithm != ALGORITHM_ZIELONKA || !verify ||
+                  player != AD_DOT_PLAYER_BOTH)) {
+    return cli_error_to(
+        io->err, argv[0],
+        "--format=winners requires verified Zielonka for both players");
   }
   if (json && dot_options) {
     return cli_error_to(
@@ -813,6 +822,7 @@ int pg2adot_command(int argc, char *argv[], CLIIO *io) {
                 preprocessed.shaved[PG_SHAVE_WCWC][1]);
   }
 
+  double solve_seconds = 0;
   ADLiftSolveStats lift_stats = {0};
   if (algorithm == ALGORITHM_ZIELONKA) {
     ZielonkaError solver_error = {0};
@@ -824,11 +834,24 @@ int pg2adot_command(int argc, char *argv[], CLIIO *io) {
         maximum = game.vertices[vertex].priority;
       }
     }
+    struct timespec begin, end;
+    if (winners && clock_gettime(CLOCK_MONOTONIC, &begin) != 0) {
+      status = EXIT_IO;
+      goto cleanup;
+    }
     if (!zielonka_decompose_trace(&game, domain, maximum, &result, &stats,
                                   &solver_error, trace)) {
       fprintf(io->err, "Solver failed: %s\n", solver_error.message);
       status = EXIT_SOLVER;
       goto cleanup;
+    }
+    if (winners) {
+      if (clock_gettime(CLOCK_MONOTONIC, &end) != 0) {
+        status = EXIT_IO;
+        goto cleanup;
+      }
+      solve_seconds = (double)(end.tv_sec - begin.tv_sec) +
+                      (double)(end.tv_nsec - begin.tv_nsec) / 1e9;
     }
     if (print_stats) {
       write_zielonka_stats(io, &result, pg_set_count(domain), &stats);
@@ -952,7 +975,19 @@ int pg2adot_command(int argc, char *argv[], CLIIO *io) {
                                          ? &preprocessed.priority_map
                                          : nullptr;
   bool wrote = false;
-  if (json) {
+  if (winners) {
+    JSONWriter const writer = {io->out, &game};
+    fprintf(io->out, "{\"solve_seconds\":%.9f,\"complete\":true,\"regions\":[",
+            solve_seconds);
+    json_set(&writer, result.region);
+    fputc(',', io->out);
+    json_set(&writer, result.region + 1);
+    fputs("],\"initial_won\":[", io->out);
+    json_set(&writer, preprocessed.won);
+    fputc(',', io->out);
+    json_set(&writer, preprocessed.won + 1);
+    wrote = fputs("]}\n", io->out) >= 0;
+  } else if (json) {
     fputc('{', io->out);
     json_header(io->out, "strahler-decomp/1",
                 STRAHLER_TREE_VERSION " (git " STRAHLER_TREE_GIT ")",

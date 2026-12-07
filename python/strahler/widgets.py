@@ -177,6 +177,10 @@ function tree(model, el) {
   };
   const [width,height] = root.extent[select.value];
   const svg = svgElement('svg', {viewBox:`0 0 ${width} ${height}`,role:'group','aria-label':select.value === 'squares' ? 'Nested squares. Squares Even, pentagons Odd.' : 'Ordered tree'},el);
+  if (root.counts) {
+    svg.style.minWidth = width + 'px';
+    if (select.value === 'squares') svg.setAttribute('aria-label', 'Nested H/T/S vertex counts');
+  }
   if (select.value === 'squares') {
     const visit = (n, parent) => {
       const outer = svgElement('g', {}, parent); hover(outer,n);
@@ -184,7 +188,7 @@ function tree(model, el) {
         const [x,y,w,h] = n.regions[part];
         svgElement('rect', {x,y,width:w,height:h,fill:root.colours[part],stroke:'#64748b',class:`part-${part}`},outer);
         const label = svgElement('text',{x:x+5,y:y+16,'pointer-events':'none'},outer);
-        label.textContent = part;
+        label.textContent = n.counts ? part + ' ' + n.counts[part] : part;
         svgElement('tspan',{'baseline-shift':'super','font-size':9},label).textContent = n.name;
       }
       for (const child of n.children) visit(child,outer);
@@ -195,7 +199,7 @@ function tree(model, el) {
     visit(root,svg);
     if (model.get('edges') && root.game.edges.length <= root.edge_limit) gameEdges(svg,root.game.vertices,root.game.edges,'arrow-'+model.model_id,'#94a3b8');
     for (const v of root.game.vertices) vertex(model,v,svg,painters);
-    svgElement('text',{x:5,y:height-8},svg).textContent = 'Square: Even · Pentagon: Odd';
+    if (!root.counts) svgElement('text',{x:5,y:height-8},svg).textContent = 'Square: Even · Pentagon: Odd';
   } else {
     const visit = n => {
       const [x,y] = n.xy;
@@ -206,7 +210,7 @@ function tree(model, el) {
       const g = svgElement('g',{},svg); hover(g,n);
       outline(g,n,{x:x-58,y:y-17,width:116,height:34,rx:5,fill:'#dbeafe'});
       svgElement('text',{x,y:y+4,'text-anchor':'middle','pointer-events':'none'},g).textContent = n.label;
-      svgElement('title',{},g).textContent = `${n.label}: ${n.vertices.join(', ')}` + violations(model,'path',n.path).map(([l,v])=>' · '+violationTitle(l,v)).join('');
+      svgElement('title',{},g).textContent = (n.counts ? n.label : `${n.label}: ${n.vertices.join(', ')}`) + violations(model,'path',n.path).map(([l,v])=>' · '+violationTitle(l,v)).join('');
     };
     visit(root);
   }
@@ -305,7 +309,7 @@ def _svg_colour(colour):
         r'#[\da-fA-F]{3,8}|[a-zA-Z]+|(?:rgb|hsl)a?\([\d.% ,+-]+\)', colour) else '#fff'
 
 
-def _tree_layout(tree, game=None):
+def _tree_layout(tree, game=None, aggregate=False):
     """Shared geometry for the live JS renderer and the static SVG fallback."""
     root = _tree_data(tree)
     if root is None:
@@ -314,6 +318,8 @@ def _tree_layout(tree, game=None):
 
     def region_size(n, part):
         count = len(n[part])
+        if aggregate:
+            return 28 + 7 * (len(str(count)) + len(n['name'])), 24
         columns = max(1, ceil(sqrt(count)))
         return max(48, len(n['name']) * 8 + 24, columns * 64 if count else 0), 24 + ceil(count / columns) * 64
 
@@ -327,6 +333,8 @@ def _tree_layout(tree, game=None):
             x = leaf * 130
         n['xy'] = [x, 35 + level * 85]
         depth = max(depth, level)
+        if aggregate:
+            n['counts'] = {p: len(n[p]) for p in 'HTS'}
         n['regions'] = {p: [0, 0, *region_size(n, p)] for p in 'HTS'}
         hw, hh = n['regions']['H'][2:]
         tw, th = n['regions']['T'][2:]
@@ -347,7 +355,7 @@ def _tree_layout(tree, game=None):
             th = height - hh
         n['regions'] = dict(H=[x, y, left, hh], T=[x, y+hh, left, th],
                             S=[x+left, y, sw, height])
-        for part in 'HTS':
+        for part in (() if aggregate else 'HTS'):
             rx, ry, rw, rh = n['regions'][part]
             columns = max(1, ceil(sqrt(len(n[part]))))
             for i, v in enumerate(n[part]):
@@ -576,21 +584,23 @@ class TreeView(_View):
 
     Decompositions with at most 40 vertices and depth 4 (root depth 0) default
     to ``squares``; other trees use ``tree``. Assign ``tree`` to refresh.
+    With ``aggregate=True``, each H/T/S block shows its vertex count.
     Pass a GameView or ``game=`` for vertex shapes, priorities, and game edges.
     ``edges=False`` hides arrows; squares omit them above 200 visible edges.
     ``link(other)`` shares hover and selection for two views of the same tree.
     ``selected`` and ``hovered_path`` are zero-based child-index paths.
     """
 
-    def __init__(self, tree=None, game_view=None, mode=None, *, game=None, edges=True, **kwargs):
+    def __init__(self, tree=None, game_view=None, mode=None, *, game=None, edges=True, aggregate=False, **kwargs):
         self.game_view = game_view
         self._game = game_view.game if game_view is not None else game
         if self._game is not None:
             _check_vertex_ids(self._game.vertices)
         self._auto_mode = mode is None
+        self._aggregate = aggregate
         self._choosing_mode = False
         self._links = []
-        data = _tree_layout(tree, self._game)
+        data = _tree_layout(tree, self._game, aggregate)
         super().__init__(kind='tree', data=data, edges=edges,
                          mode=mode or (data['default_mode'] if data else 'squares'), **kwargs)
         self.observe(self._hover, names='hovered')
@@ -617,7 +627,7 @@ class TreeView(_View):
     def tree(self, value):
         self.hovered_path = None
         self.hovered = []
-        self.data = _tree_layout(value, self._game)
+        self.data = _tree_layout(value, self._game, self._aggregate)
         if self._auto_mode:
             self._choosing_mode = True
             self.mode = self.data['default_mode'] if self.data else 'squares'
@@ -646,6 +656,11 @@ class TreeView(_View):
         else:
             svg = _svg_root(*self.data['extent'][self.mode],
                             'Nested squares. Squares Even, pentagons Odd.' if self.mode == 'squares' else 'Ordered tree')
+            aggregate = 'counts' in self.data
+            if aggregate:
+                svg.set('style', svg.get('style') + f";min-width:{svg.get('width')}px")
+                if self.mode == 'squares':
+                    svg.set('aria-label', 'Nested H/T/S vertex counts')
 
             def outline(group, n, attrs):
                 hot = self.hovered_path == n['path']
@@ -664,7 +679,8 @@ class TreeView(_View):
                         x, y, w, h = n['regions'][part]
                         _svg(group, 'rect', dict(x=x, y=y, width=w, height=h,
                             fill=_PART_COLOURS[part], stroke='#64748b', **{'class': f'part-{part}'}))
-                        label = _svg(group, 'text', {'x': x+5, 'y': y+16, 'pointer-events': 'none'}, part)
+                        text = f"{part} {n['counts'][part]}" if aggregate else part
+                        label = _svg(group, 'text', {'x': x+5, 'y': y+16, 'pointer-events': 'none'}, text)
                         _svg(label, 'tspan', {'baseline-shift': 'super', 'font-size': 9}, n['name'])
                     for child in n['children']:
                         visit(child, group)
@@ -680,7 +696,8 @@ class TreeView(_View):
                     group = _svg(svg, 'g', {'data-path': json.dumps(n['path'], separators=(',', ':'))})
                     outline(group, n, dict(x=x-58, y=y-17, width=116, height=34, rx=5, fill='#dbeafe'))
                     _svg(group, 'text', {'x': x, 'y': y+4, 'text-anchor': 'middle', 'pointer-events': 'none'}, n['label'])
-                    _svg(group, 'title', text=f"{n['label']}: {', '.join(map(str, n['vertices']))}" + ''.join(' · ' + _violation_title(l, v) for l, v in _violations(self, 'path', n['path'])))
+                    title = n['label'] if aggregate else f"{n['label']}: {', '.join(map(str, n['vertices']))}"
+                    _svg(group, 'title', text=title + ''.join(' · ' + _violation_title(l, v) for l, v in _violations(self, 'path', n['path'])))
 
             visit(self.data, svg)
             if self.mode == 'squares':
@@ -689,7 +706,8 @@ class TreeView(_View):
                     _svg_edges(svg, graph['vertices'], graph['edges'], 'strahler-arrow-squares', '#94a3b8')
                 for vertex in graph['vertices']:
                     _svg_vertex(svg, vertex, self)
-                _svg(svg, 'text', dict(x=5, y=self.data['extent']['squares'][1]-8), 'Square: Even · Pentagon: Odd')
+                if not aggregate:
+                    _svg(svg, 'text', dict(x=5, y=self.data['extent']['squares'][1]-8), 'Square: Even · Pentagon: Odd')
         return _ascii(ET.tostring(svg, encoding='unicode'))
 
 _PLAIN = [

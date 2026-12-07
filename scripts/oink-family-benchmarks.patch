@@ -1,0 +1,118 @@
+--- a/include/oink/oink.hpp
++++ b/include/oink/oink.hpp
+@@ -89,6 +89,7 @@
+      * Set the number of workers for parallel solvers (psi and zielonka).
+      * -1 for sequential code, 0 for autodetect.
+      */
++    size_t lace_deque = 0;
+     void setWorkers(int count) { workers = count; }
+
+     /**
+--- a/src/oink.cpp
++++ b/src/oink.cpp
+@@ -512,7 +512,7 @@
+     if (Solvers::isParallel(*solver)) {
+         if (workers >= 0) {
+             if (lace_worker_count() == 0) { // FIXME we should use lace_is_running or something like that, but it doesn't exist yet
+-                lace_start(workers, 0, 0);
++                lace_start(workers, lace_deque, 0);
+                 logger << "initialized Lace with " << lace_worker_count() << " workers" << std::endl;
+                 solve_loop(this);
+                 lace_stop();
+--- a/src/tools/solve.cpp
++++ b/src/tools/solve.cpp
+@@ -15,6 +15,8 @@
+  */
+
+ #include <csignal>
++#include <cstdlib>
++#include <new>
+ #include <iomanip>
+ #include <iostream>
+ #include <fstream>
+@@ -187,6 +189,7 @@
+
+ int main(int argc, char **argv)
+ {
++    std::set_new_handler([] { std::_Exit(71); });
+     t_start = wctime();
+
+     setsighandlers();
+@@ -213,6 +216,7 @@
+         ("s,solver", "Use given solver (--solvers for info)", cxxopts::value<std::string>())
+         ("solvers", "List available solvers")
+         ("c,configure", "Additional configuration options for the solver", cxxopts::value<std::string>())
++        ("lace-deque", "Tasks per Lace worker deque", cxxopts::value<size_t>())
+         ("w,workers", "Number of workers for parallel code", cxxopts::value<int>())
+         ("z,timeout", "Number of seconds for timeout", cxxopts::value<int>())
+         ;
+@@ -341,6 +345,7 @@
+
+     // solving options
+     if (options.count("scc")) en.setBottomSCC(true);
++    if (options.count("lace-deque")) en.lace_deque = options["lace-deque"].as<size_t>();
+     if (options.count("workers")) en.setWorkers(options["workers"].as<int>());
+
+     if (options.count("configure")) {
+--- a/src/game.cpp
++++ b/src/game.cpp
+@@ -130,12 +130,12 @@
+     _firstouts = (int*)malloc(sizeof(int[v_allocated]));
+     _outcount = (int*)malloc(sizeof(int[v_allocated]));
+     _outedges = (int*)malloc(sizeof(int[e_allocated]));
+-    if (_priority == (int*)0) abort();
+-    if (_label == (string**)0) abort();
+-    if (strategy == (int*)0) abort();
+-    if (_firstouts == (int*)0) abort();
+-    if (_outcount == (int*)0) abort();
+-    if (_outedges == (int*)0) abort();
++    if (_priority == (int*)0) std::_Exit(71);
++    if (_label == (string**)0) std::_Exit(71);
++    if (strategy == (int*)0) std::_Exit(71);
++    if (_firstouts == (int*)0) std::_Exit(71);
++    if (_outcount == (int*)0) std::_Exit(71);
++    if (_outedges == (int*)0) std::_Exit(71);
+
+     _outvec = NULL;
+     _inedges = NULL;
+@@ -809,7 +809,7 @@
+ {
+     e_allocated += e_allocated/2;
+     _outedges = (int*)realloc(_outedges, sizeof(int[e_allocated]));
+-    if (_outedges == NULL) abort();
++    if (_outedges == NULL) std::_Exit(71);
+ }
+
+ void
+@@ -822,11 +822,11 @@
+     _firstouts = (int*)realloc(_firstouts, sizeof(int[v_allocated]));
+     _outcount = (int*)realloc(_outcount, sizeof(int[v_allocated]));
+     _label = (string**)realloc(_label, sizeof(string*[v_allocated]));
+-    if (_priority == (int*)0) abort();
+-    if (strategy == (int*)0) abort();
+-    if (_firstouts == (int*)0) abort();
+-    if (_outcount == (int*)0) abort();
+-    if (_label == (string**)0) abort();
++    if (_priority == (int*)0) std::_Exit(71);
++    if (strategy == (int*)0) std::_Exit(71);
++    if (_firstouts == (int*)0) std::_Exit(71);
++    if (_outcount == (int*)0) std::_Exit(71);
++    if (_label == (string**)0) std::_Exit(71);
+     _owner.resize(v_allocated);
+     solved.resize(v_allocated);
+     winner.resize(v_allocated);
+--- a/src/solvers/zlk.cpp
++++ b/src/solvers/zlk.cpp
+@@ -450,7 +450,11 @@
+         // initialize Lace and also allocate space for pvec for each worker
+         const int W = lace_worker_count();
+         pvec = (par_helper**)malloc(sizeof(par_helper*[W]));
+-        for (int i=0; i<W; i++) pvec[i] = (par_helper*)malloc(sizeof(par_helper) + sizeof(int[nodecount()]));
++        if (!pvec) std::_Exit(71);
++        for (int i=0; i<W; i++) {
++            pvec[i] = (par_helper*)malloc(sizeof(par_helper) + sizeof(int[nodecount()]));
++            if (!pvec[i]) std::_Exit(71);
++        }
+     }
+
+     // initialize first level (i, r=0, phase=0)
