@@ -6,8 +6,58 @@ archive of Jeroen Keiren (2018), *Parity games*, figshare,
 The dataset is dedicated to the public domain under **CC0**.
 See [Benchmarks for Parity Games, FSEN 2015](https://arxiv.org/abs/1407.3121)
 and the [generator](https://github.com/jkeiren/paritygame-generator).
-MLSolver (Friedmann and Lange) generated the validity games for NesterSpec;
-`_compact` selects `--option comp`. The archive has n=1…7; requested n=8 is absent.
+The archive has n=1…7; requested n=8 is absent.
+
+**Provenance check.** Keiren passed the expanded `NesterSpec.form(n)` to
+`mlsolver -ve --validity lmmc -pg`, adding `--option comp` for compact games.
+MLSolver's stdout became the `.gm` file directly. All seven plain games and
+all four bundled compact games matched byte for byte, including the `bzip2 -9`
+files. Local Zielonka runs gave identical winning regions on both copies
+through n=5. In both formulas, the manifest's n is the number of binders
+in each copy of F in `F | ~F`, indexed from 1 through n. Keiren uses
+`nu` at odd indices and `mu` at even indices. MLSolver's shipped
+`#nester(n)` reverses them and has a different vertex count in all eleven cases. At n=1 the plain
+games have 22 vertices and 26 edges for Keiren, 13 and 15 for the macro.
+[Keiren's generator](https://github.com/jkeiren/paritygame-generator/blob/c3579ea8c2e04f569efeaf96a07108b166fe2ffe/cases/mlsolver/__init__.py#L23-L48) ·
+[NesterSpec](https://github.com/jkeiren/paritygame-generator/blob/c3579ea8c2e04f569efeaf96a07108b166fe2ffe/cases/mlsolver/formulas/__init__.py#L27-L49) ·
+[MLSolver definitions](https://github.com/tcsprojects/mlsolver/blob/ab507e346ff94a4eb7ba5c3c13f85a0651bdfecd/test/defs.txt#L13-L26).
+
+<details>
+<summary>Build fingerprints and reproduction</summary>
+
+Keiren's installer identifies MLSolver by tarball URL. The January 2013 archive
+identifies itself as MLSolver 1.2 and predates the first public source import
+(`ab507e3`, June 2013). Its `test/defs.txt` is byte-identical to that import's.
+The installer also fetches PGSolver 3.2 and copies its configuration into
+MLSolver. That leaves `PGSOLVER` unset, so the print-game build links only
+the bundled TCSlib.
+[Installer](https://github.com/jkeiren/paritygame-generator/blob/c3579ea8c2e04f569efeaf96a07108b166fe2ffe/install_prerequisites.sh#L94-L182).
+
+| Input or executable | SHA-256 |
+| --- | --- |
+| [mlsolver.tgz](https://dl.dropboxusercontent.com/s/ivxdpn6hqxduwuj/mlsolver.tgz) | `d92cf78567a6b261f5135edd0791f2f8d60b23c2eeade83eb379164f08af2f8b` |
+| [pgsolver.tgz](https://dl.dropboxusercontent.com/s/ce4xwo055t4ffqr/pgsolver.tgz) | `5f55823820c95196936bc2c62f062ce90a27e222ee2e2e7f3aa065d682a2b634` |
+| [ocaml-4.00.1.tar.gz](https://caml.inria.fr/pub/distrib/ocaml-4.00/ocaml-4.00.1.tar.gz) | `b48d5c7d3bf4a0cd6125f8fdfc1f654dd65586087399dc9f14716d7b9535e87a` |
+| Local MLSolver 1.2 | `0e20e640c49da302afa96c34e98bf9ca3d55469dd1851c78ba81073ba6ce84da` |
+| Local pg2adot (`93068610`, release build) | `97e0701938ab278240c024915cdf78c4d608aad9eea11c2cf66cd26d1e963f7f` |
+
+OCaml 4.00.1 was built locally on x86-64 with GCC 15.3.1. Its configure
+`-cc` argument was `gcc -std=gnu11 -fcommon -no-pie -Wno-error=implicit-int -Wno-error=implicit-function-declaration -Wno-error=incompatible-pointer-types`.
+For modern glibc, `asmrun/signals_asm.c` allocates the alternate signal stack
+with `caml_stat_alloc(SIGSTKSZ)` at initialization. After `make -j1 world.opt`
+and `make -j1 install`, the local compiler was placed on `PATH`. Following
+Keiren's installer, MLSolver used PGSolver's configuration with `OCAML_DIR`
+set to the local compiler's library, then `make -j1 all`.
+
+To repeat both formula expansions and the winner checks, run this from the repository root.
+
+```sh
+systemd-run --user --scope -q -p MemoryMax=2G nice -n 19 env OCAMLRUNPARAM=o=40 \
+  python3 scripts/check_nester_mlsolver.py \
+  .cache/mlsolver/mlsolver/bin/mlsolver .cache/mlsolver/repo-build/pg2adot
+```
+
+</details>
 
 `history.csv` is the Nester-only extract of the repository's `keiren/results.csv`,
 with every original column and row preserved. Its solver_build column records
