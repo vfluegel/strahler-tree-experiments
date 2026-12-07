@@ -1,0 +1,91 @@
+--- a/src/ad_tree.c
++++ b/src/ad_tree.c
+@@ -11,6 +11,10 @@
+   if (error != nullptr && error->condition == AD_VERIFY_OK) {
+     error->condition = condition;
+     error->vertex = vertex;
+-    (void)snprintf(error->message, sizeof(error->message), "%s", message);
++    char const *kind = condition == AD_VERIFY_MEMORY
++                           ? "verifier out of memory"
++                           : "certificate rejected";
++    (void)snprintf(error->message, sizeof(error->message), "%s: %s", kind,
++                   message);
+   }
+ }
+--- a/src/ad_lift_solve.c
++++ b/src/ad_lift_solve.c
+@@ -184,13 +184,15 @@
+       stream != nullptr &&
+       ordered_tree_parse_leaf_stream(stream, &base, &parse_error) &&
+       ad_lift_tree_build(base, player, shape->root_level, &host, &build_error);
++  char const *detail = stream == nullptr ? "failed to allocate host leaf stream"
++                       : parse_error.message[0] ? parse_error.message
++                                                : build_error.message;
+   free(stream);
+   ordered_tree_destroy(base);
+   if (!built) {
+     solve_error(
+-        solver->error, "failed to build the %s host U^%zu_{%zu,%zu}%s%s",
+-        player_name(player), k, t, height,
+-        build_error.message[0] == '\0' ? "" : ": ", build_error.message);
++        solver->error, "failed to build the %s host U^%zu_{%zu,%zu}: %s",
++        player_name(player), k, t, height, detail);
+     return HOST_FAILED;
+   }
+   bool const ran = run_on_host(solver, &host);
+--- a/src/ad_sym.c
++++ b/src/ad_sym.c
+@@ -678,6 +678,7 @@
+       !pg_set_init(&state.lower, game->vertex_count) ||
+       !pg_set_init(&state.checked, game->vertex_count) ||
+       !pg_set_clone(&result->unresolved, domain)) {
++    sym_error(error, "failed to allocate symmetric vertex sets");
+     goto failure;
+   }
+   for (size_t player = 0; player < 2; player++) {
+@@ -700,6 +701,7 @@
+       tree->node_count = host->node_count;
+       tree->nodes = malloc(tree->node_count * sizeof(tree->nodes[0]));
+       if (tree->nodes == nullptr) {
++        sym_error(error, "failed to allocate symmetric host copy");
+         goto failure;
+       }
+       memcpy(tree->nodes, host->nodes,
+@@ -709,6 +711,7 @@
+         calloc(game->vertex_count == 0 ? 1 : game->vertex_count, sizeof(Label));
+     if (state.labels[player] == nullptr ||
+         !pg_set_init(result->region + player, game->vertex_count)) {
++      sym_error(error, "failed to allocate symmetric labels or region");
+       goto failure;
+     }
+     AD_TRACE(trace, .kind = AD_TRACE_PHASE, .player = (PGPlayer)player,
+@@ -763,6 +766,7 @@
+                sizeof(labelling.labels[0]));
+     if (tree->positions == nullptr || labelling.labels == nullptr ||
+         !pg_set_init(&labelling.dominion, game->vertex_count)) {
++      sym_error(error, "failed to allocate symmetric positions or labelling");
+       ad_lift_labelling_destroy(&labelling);
+       goto failure;
+     }
+--- a/tests/test_ad_trace.c
++++ b/tests/test_ad_trace.c
+@@ -13,6 +13,6 @@
+   assert(error->vertex == vertex);
+   assert(error->path_length == (child ? 1 : 0));
+   assert(!child || error->path[0] == 0);
+-  assert(error->message[0] != '\0');
++  assert(strstr(error->message, "certificate rejected: ") == error->message);
+   seen[code] = true;
+ }
+--- a/tests/test_ad_trace_alloc.c
++++ b/tests/test_ad_trace_alloc.c
+@@ -77,6 +77,7 @@
+   assert(verification.condition == AD_VERIFY_MEMORY);
+   assert(verification.path_length == 1 && verification.path[0] == 0);
+   assert(verification.vertex == SIZE_MAX);
+-  assert(strcmp(verification.message, "failed to allocate restricted node") ==
+-         0);
++  assert(strcmp(verification.message,
++                "verifier out of memory: failed to allocate restricted node") ==
++         0);
+   fail_at = SIZE_MAX;

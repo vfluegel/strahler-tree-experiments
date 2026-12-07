@@ -116,6 +116,14 @@ def recorded_solves(directory, games):
     return found
 
 
+def memory_plan(game, backend, k, t, memory_gib):
+    size = host_bytes(game, backend, k, t)
+    decision = dict(estimated_host_bytes=size)
+    if size > memory_gib * 1024**3:
+        decision.update(outcome=MEMORY, memory_preflight=MEMORY)
+    return decision
+
+
 def pair_plan(directory, games, explicit, memory_gib):
     solves = recorded_solves(directory, games)
     plan = {}
@@ -125,10 +133,7 @@ def pair_plan(directory, games, explicit, memory_gib):
                 continue
             witness = solves.get((game_id, backend))
             for k, t in pairs:
-                size = host_bytes(game, backend, k, t)
-                decision = dict(estimated_host_bytes=size)
-                if size > memory_gib * 1024**3:
-                    decision.update(outcome=MEMORY, memory_preflight=MEMORY)
+                decision = memory_plan(game, backend, k, t, memory_gib)
                 if t == game['t_max'] and witness and witness['required_k'] <= k:
                     decision.update(outcome=DOMINATED, source=witness)
                 plan[game_id, backend, k, t] = decision

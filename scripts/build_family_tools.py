@@ -13,9 +13,10 @@ CACHE = ROOT / '.cache'
 PATCH = Path(__file__).with_name('oink-family-benchmarks.patch').resolve()
 
 
-def snapshot(repo, target):
-    commit = subprocess.check_output(['git', '-C', repo, 'rev-parse', 'HEAD'], text=True).strip()
-    subprocess.run(['git', 'clone', '--quiet', '--local', '--no-checkout', repo, target], check=True)
+def snapshot(repo, target, revision):
+    commit = subprocess.check_output(['git', '-C', repo, 'rev-parse', '--verify',
+                                      revision + '^{commit}'], text=True).strip()
+    subprocess.run(['git', 'clone', '--quiet', '--no-hardlinks', '--no-checkout', repo, target], check=True)
     subprocess.run(['git', '-C', target, 'checkout', '--quiet', '--detach', commit], check=True)
     return commit
 
@@ -23,31 +24,44 @@ def snapshot(repo, target):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('tool', choices=['local', 'oink'])
-    tool = parser.parse_args().tool
-    destination = CACHE / ('simd-oink/build-zlk' if tool == 'oink' else 'family-tools/local')
+    parser.add_argument('--revision', help='Build exactly this commit, ignoring working-tree changes')
+    parser.add_argument('--host-diagnostics', action='store_true',
+                        help='Apply the CABP host allocation diagnostics to a pinned native revision')
+    parser.add_argument('--destination', type=Path)
+    parser.add_argument('--oink-cache', type=Path, default=CACHE / 'simd-oink')
+    parser.add_argument('--lace-revision', default='HEAD')
+    args = parser.parse_args()
+    if args.host_diagnostics and (args.tool != 'local' or not args.revision):
+        parser.error('--host-diagnostics requires local --revision')
+    tool = args.tool
+    default_dir = 'simd-oink/build-zlk' if tool == 'oink' else 'family-tools/local'
+    destination = (args.destination or CACHE / default_dir).resolve()
     destination.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=destination) as tmp:
         tmp = Path(tmp)
         src, build = tmp / 'source', tmp / 'build'
         if tool == 'oink':
-            upstream = CACHE / 'simd-oink'
-            stamp = dict(source_commit=snapshot(upstream / 'oink', src),
-                         lace_commit=snapshot(upstream / 'lace', tmp / 'lace'))
+            upstream = args.oink_cache
+            stamp = dict(source_commit=snapshot(upstream / 'oink', src, args.revision or 'HEAD'),
+                         lace_commit=snapshot(upstream / 'lace', tmp / 'lace', args.lace_revision))
             patch = PATCH.read_bytes()
             configure = ['cmake', '-G', 'Ninja', '-S', src, '-B', build, '-DCMAKE_BUILD_TYPE=Release',
                          f'-DFETCHCONTENT_SOURCE_DIR_LACE={tmp / "lace"}', '-DCMAKE_DISABLE_FIND_PACKAGE_lace=ON']
             binaries, targets = ['oink'], ['solve']
         else:
-            stamp = dict(source_commit=snapshot(ROOT, src))
-            patch = subprocess.check_output(['git', '-C', ROOT, 'diff', '--binary', stamp['source_commit'],
-                                             '--', 'src', 'meson.build', 'meson_options.txt', 'ci'])
+            stamp = dict(source_commit=snapshot(ROOT, src, args.revision or 'HEAD'))
+            patch = b'' if args.revision else subprocess.check_output(
+                ['git', '-C', ROOT, 'diff', '--binary', stamp['source_commit'],
+                 '--', 'src', 'meson.build', 'meson_options.txt', 'ci'])
+            if args.host_diagnostics:
+                patch = PATCH.with_name('cabp-host-diagnostics.patch').read_bytes()
             configure = ['meson', 'setup', build, src, '--buildtype=release', '-Db_ndebug=true',
                          '-Dlenstree=disabled', '-Dpython=disabled']
             binaries = targets = ['pg2adot', 'pg2pmdot']
         if patch:
             subprocess.run(['git', '-C', src, 'apply', '-'], input=patch, check=True)
         stamp['patch_sha256'] = hashlib.sha256(patch).hexdigest()
-        cap = ['systemd-run', '--user', '--scope', '-p', 'MemoryMax=4G']
+        cap = ['systemd-run', '--user', '--scope', '-p', 'MemoryMax=3G']
         subprocess.run([*cap, *configure], check=True)
         subprocess.run([*cap, 'ninja', '-C', build, '-j1', *targets], check=True)
         for name in binaries:

@@ -3,7 +3,7 @@
 import argparse
 import bz2
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
 from datetime import datetime, timezone
 import errno
 import fcntl
@@ -23,9 +23,9 @@ import subprocess
 import sys
 import tempfile
 import threading
-from time import perf_counter
+from time import perf_counter, sleep
 
-from family_pair_plan import DOMINATED, MEMORY, pair_plan
+from family_pair_plan import DOMINATED, MEMORY, memory_plan, pair_plan
 from fixed_pair_maps import grid_svg, legend_svg, pareto
 from lexicographic_nester import BACKENDS, bounds, winner_digest
 
@@ -421,6 +421,14 @@ def solver_command(request, plain):
 
 def failure_outcome(code, detail, oink):
     detail = detail.lower()
+    # These certificate failures take precedence over the CLI's trailing errno diagnostic.
+    if not oink and any(reason in detail for reason in (
+            'certificate rejected:', 'symmetric separator violates its certificate bounds',
+            'the even and odd dominions overlap', 'the universal hosts left vertices unresolved',
+            'a nonempty c+ fibre has an empty child core')):
+        return 'error'
+    if not oink and 'verification failed:' in detail:
+        detail = detail.split('verification failed:', 1)[1].partition('\n')[0]
     if code == -signal.SIGXFSZ or 'file too large' in detail:
         return 'output limit'
     if oink:
@@ -442,6 +450,17 @@ class Cancellation:
     def check(self):
         if self.requested:
             raise KeyboardInterrupt
+
+    @contextmanager
+    def handle_signals(self):
+        with ExitStack() as handlers:
+            if threading.current_thread() is threading.main_thread():
+                for sig in (signal.SIGINT, signal.SIGTERM):
+                    previous = signal.signal(sig, self.request)
+                    handlers.callback(signal.signal, sig, previous)
+            self.check()
+            yield
+            self.check()
 
 
 def worker(request):
@@ -609,41 +628,102 @@ def print_plan(plan, saved=()):
     print(f"{pending} of {len(plan)} cases to measure", flush=True)
 
 
-def run(family, build_dir, seconds=60, memory_gib=2, jobs=2, output=None, *,
+CABP_HEAD = '4936190fc865ad61db35fc3f9ed65bdbc5d11774'
+CABP_PARENT = '3f7b033a642664935978692575c859938041e6d7'
+HOST_DIAGNOSTICS = '0e5a0314aba5fa8dfe3cf07af065f6feacaf3cde3d024187338cc8a9490c4b3a'
+
+
+def pm_kernel(stamp):
+    # These audited commits pin both scalar and SIMD. The optional patch changes AD diagnostics only.
+    if stamp.get('patch_sha256') in (hashlib.sha256(b'').hexdigest(), HOST_DIAGNOSTICS,
+                                     '94a07510d2347b1763169f5fc5f8b6bcb883a46ad32c7cc0e7b68921291e2f16',
+                                     '05861362ec966f4a7b9ae759d19036db2e58a104cfaa597f6cbda021af67a064'):
+        return {CABP_HEAD: 'canonical-prefix', CABP_PARENT: 'pre-canonical-prefix'}.get(
+            stamp.get('source_commit'), 'unspecified')
+    return 'unspecified'
+
+
+def least_t(probe, t_max, monotone):
+    """Report only bounds established by a verified solve or partial."""
+    lower, upper = 0, None
+    pending = list(range(t_max + 1))
+    t = min(7, t_max) if monotone else 0
+    while pending:
+        pending.remove(t)
+        outcome = probe(t)
+        if outcome == 'solved':
+            upper = t
+            pending = [i for i in pending if i < t]
+        elif outcome == 'unsolved':
+            if monotone or t == lower:
+                lower = t + 1
+            if monotone:
+                pending = [i for i in pending if i > t]
+        else:
+            require(outcome in (*RESOURCE_LIMITS, MEMORY), f'Invalid probe outcome: {outcome}')
+            if monotone and upper is None and pending and pending[-1] > t:
+                # A limit cannot discard the solving side. Look above it before refining below.
+                t = next(i for i in pending if i > t)
+                continue
+        if pending:
+            t = pending[len(pending) // 2] if monotone else pending[0]
+    status = 'none' if lower > t_max else 'exact' if lower == upper else 'interval'
+    return dict(status=status, lower=lower, upper=upper)
+
+
+def min_t_cases(games, backends):
+    for game in games:
+        for backend in backends:
+            caps = game['PM_k_max' if backend.startswith('PM') else 'AD_k_max']
+            for k in range(1, max(caps) + 1):
+                yield game, backend, k
+
+
+def run(family, build_dir, seconds=None, memory_gib=2, jobs=2, output=None, *,
         orders=ORDERS, fixed=True, games=None, backends=None, pairs=None, oink=DEFAULT_OINK,
-        lace_deque=DEFAULT_DEQUE, plan_only=False):
+        lace_deque=DEFAULT_DEQUE, plan_only=False, min_t=False, first_solve=False, expected_build=None,
+        cancellation=None):
     """Resume independent order/method/relation frontiers and declared fixed maps."""
+    if seconds is None:
+        seconds = 600 if family == 'cabp' else 60
     if backends is None:
-        backends = FIXED_BACKENDS if pairs is not None else BACKENDS
-    prefix = 'pairs' if pairs is not None else 'zielonka' if set(backends) <= set(BASELINES) else 'results'
+        backends = FIXED_BACKENDS if pairs is not None or min_t else BACKENDS
+    prefix = 'zielonka' if set(backends) <= set(BASELINES) else 'results'
+    if min_t or pairs is not None:
+        prefix = 'min-t' if min_t else 'pairs'
     output = (Path(output) if output else HERE / family / f'{prefix}-{seconds:g}s.json').resolve()
     output.parent.mkdir(parents=True, exist_ok=True)
     # Keep the lock inode stable across atomic checkpoint replacements and waiting collectors.
-    with output.with_name(output.name + '.lock').open('a') as lock, ExitStack() as handlers:
-        fcntl.flock(lock, fcntl.LOCK_EX)
-        cancellation = Cancellation()
-        if threading.current_thread() is threading.main_thread():
-            for sig in (signal.SIGINT, signal.SIGTERM):
-                previous = signal.signal(sig, cancellation.request)
-                handlers.callback(signal.signal, sig, previous)
+    cancellation = cancellation or Cancellation()
+    with output.with_name(output.name + '.lock').open('a') as lock, cancellation.handle_signals():
+        while True:
+            cancellation.check()
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except BlockingIOError:
+                sleep(0.1)
         return _run_locked(family, build_dir, seconds, memory_gib, jobs, output, orders, fixed,
-                           games, backends, pairs, oink, lace_deque, plan_only, cancellation)
+                           games, backends, pairs, oink, lace_deque, plan_only, cancellation, min_t, first_solve, expected_build)
 
 
 def _run_locked(family, build_dir, seconds, memory_gib, jobs, output, orders, fixed,
-                games, backends, pairs, oink, lace_deque, plan_only, cancellation):
+                games, backends, pairs, oink, lace_deque, plan_only, cancellation, min_t, first_solve, expected_build):
     import ijson
 
     if not math.isfinite(seconds) or seconds <= 0 or memory_gib < 1 or jobs < 1 or not 1 <= lace_deque <= 2**31 - 1:
         raise ValueError('Use positive time, memory and worker limits')
-    allowed = FIXED_BACKENDS if pairs is not None else (*BACKENDS, *BASELINES)
+    if min_t and (pairs is not None or not fixed or plan_only):
+        raise ValueError('--min-t is a separate fixed-pair search')
+    only_fixed = min_t or pairs is not None
+    allowed = FIXED_BACKENDS if only_fixed else (*BACKENDS, *BASELINES)
     if not backends or len(set(backends)) != len(backends) or not set(backends) <= set(allowed):
         raise ValueError(f'Choose distinct backends from {allowed}')
     if pairs is not None and not pairs:
         raise ValueError('Specify at least one fixed pair')
     info = select_games(manifest(family), games)
     fixed_backends = [b for b in backends if b in FIXED_BACKENDS and (fixed or pairs is not None)]
-    adaptive = [b for b in backends if b in BACKENDS and pairs is None]
+    adaptive = [b for b in backends if b in BACKENDS and not only_fixed]
     baselines = [b for b in backends if b in BASELINES]
     if baselines:
         jobs = 1
@@ -653,9 +733,11 @@ def _run_locked(family, build_dir, seconds, memory_gib, jobs, output, orders, fi
         raise ValueError('Choose distinct supported search orders')
     explicit = {(g['id'], b): requested_pairs(g, b, pairs)
                 for g in info['games'] for b in fixed_backends if pairs is not None}
+    if first_solve:
+        require(pairs and len(explicit) == 1 and not plan_only, 'First-solve scan needs one game/backend')
     directory = HERE / family
     cache = (HERE.parent / '.cache/family-benchmarks').resolve()
-    plan = pair_plan(directory, info['games'], explicit, memory_gib) if pairs is not None else {}
+    plan = pair_plan(directory, info['games'], explicit, memory_gib) if pairs is not None and not first_solve else {}
     if plan_only:
         require(pairs is not None, '--plan-only requires explicit pairs')
         if not output.exists():
@@ -677,6 +759,9 @@ def _run_locked(family, build_dir, seconds, memory_gib, jobs, output, orders, fi
     binaries, stamps = {}, {}
     for name, path in tools.items():
         binaries[name], stamps[name] = pin_binary(path, cache / 'bin', name)
+    if expected_build is not None:
+        require(all(stamp == expected_build[name] for name, stamp in stamps.items()),
+                'Pinned build changed since preflight')
     check_capabilities(binaries, backends, orders, fixed_backends, algorithm)
     metadata = dict(family=family, timeout_seconds=seconds, memory_gib=memory_gib, jobs=jobs,
                     reference_algorithm=algorithm, reference_timeout_seconds=seconds,
@@ -696,7 +781,11 @@ def _run_locked(family, build_dir, seconds, memory_gib, jobs, output, orders, fi
                     timing='End-to-end worker including decompression, solve, verification, output and winner checks. Local Zielonka uses verified winner-only JSON. local_solve_seconds times the decomposition before verification.',
                     games=[g['id'] for g in info['games']], orders=list(orders), backends=list(backends),
                     fixed_backends=fixed_backends, pairs=[list(p) for p in pairs] if pairs is not None else None,
-                    strpm_kernel='canonical-prefix')
+                    strpm_kernel=pm_kernel(stamps.get('pg2pmdot', {})))
+    if min_t:
+        metadata.update(min_t=True, min_t_search='threshold-7')
+    if first_solve:
+        metadata['first_solve'] = True
     if baselines:
         metadata['baseline_concurrency'] = BASELINE_CONCURRENCY
     digests = {}
@@ -706,6 +795,8 @@ def _run_locked(family, build_dir, seconds, memory_gib, jobs, output, orders, fi
         digests = bundled_winner_digests(family)
     if output.exists():
         document = json.loads(output.read_text())
+        require(bool(document.get('first_solve')) == first_solve, 'Resume mismatch: first_solve')
+        require(bool(document.get('min_t')) == min_t, 'Resume mismatch: min_t')
         for key, value in metadata.items():
             require(key in document and document[key] == value, f'Resume mismatch: {key}')
         validate_document(info, document, directory, plan, digests)
@@ -771,7 +862,10 @@ def _run_locked(family, build_dir, seconds, memory_gib, jobs, output, orders, fi
         target = followups if followup else rows if pair is None else fixed
         if key not in target:
             reference = references.get(game['id'], {})
-            if backend == 'zielonka@oink':
+            decision = memory_plan(game, backend, *pair, memory_gib) if min_t or first_solve else plan.get(key, {})
+            if decision.get('outcome') == MEMORY:
+                summary = dict(timeout_seconds=seconds, memory_gib=memory_gib)
+            elif backend == 'zielonka@oink':
                 # The verified, timed Oink reference is also its baseline measurement.
                 summary = {k: v for k, v in reference.items() if k not in ('game', 'bitset_file', 'bitset_sha256')}
             else:
@@ -785,14 +879,15 @@ def _run_locked(family, build_dir, seconds, memory_gib, jobs, output, orders, fi
                     summary['winner_check_source'] = 'zielonka@oink'
             result = dict(game=game['id'], backend=backend, order=order, **summary)
             if pair is not None:
-                result.update(k=pair[0], t=pair[1], **plan.get(key, {}))
-                validate_fixed_row(result, game, rectangle=pairs is None and not followup)
+                result.update(k=pair[0], t=pair[1], **decision)
+                validate_fixed_row(result, game, rectangle=not only_fixed and not followup)
             with _lock:
                 target[key] = result
                 document.setdefault('followup_rows' if followup else 'rows' if pair is None else 'fixed_rows', []).append(result)
                 checkpoint()
             suffix = f' {order or pair}' if order or pair else ''
-            print(f"{game['id']} {backend}{suffix}: {result['outcome']}, {result['seconds']:.2f} s", flush=True)
+            print(f"{game['id']} {backend}{suffix}: {result['outcome']}" +
+                  (f", {result['seconds']:.2f} s" if 'seconds' in result else ''), flush=True)
         return target[key]
 
     def frontier(series, backend, order):
@@ -824,6 +919,12 @@ def _run_locked(family, build_dir, seconds, memory_gib, jobs, output, orders, fi
                 future.cancel()
             raise
 
+    def search(game, backend, k):
+        bounds = least_t(lambda t: measured(game, backend, pair=(k, t))['outcome'], game['t_max'],
+                         not backend.startswith('PM') or metadata['strpm_kernel'] == 'canonical-prefix')
+        print(f"{game['id']} {backend} k={k}: {bounds}", flush=True)
+        return dict(game=game['id'], backend=backend, k=k, **bounds)
+
     with ThreadPoolExecutor(jobs) as pool:
         futures = [pool.submit(frontier, series, backend, order)
                    for order in orders for series in sorted({g['series'] for g in info['games']})
@@ -833,9 +934,17 @@ def _run_locked(family, build_dir, seconds, memory_gib, jobs, output, orders, fi
         finish(futures)
         futures = []
         for game in info['games']:
+            if min_t:
+                futures.extend(pool.submit(search, *case) for case in min_t_cases([game], fixed_backends))
+                continue
             if pairs is None and not game.get('fixed_map'):
                 continue
             for backend in fixed_backends:
+                if first_solve:
+                    for pair in explicit[game['id'], backend]:
+                        if measured(game, backend, pair=pair)['outcome'] == 'solved':
+                            break
+                    continue
                 if pairs is not None:
                     futures.extend(pool.submit(measured, game, backend, pair=pair)
                                    for pair in explicit[game['id'], backend])
@@ -847,10 +956,12 @@ def _run_locked(family, build_dir, seconds, memory_gib, jobs, output, orders, fi
                                            lambda k, t, g=game, b=backend: measured(g, b, pair=(k, t)),
                                            k_max, t_max))
         finish(futures)
+        if min_t:
+            document['min_t_bounds'] = [f.result() for f in futures]
         # A small declared box may contain no plain-PM solve. A separate
         # targeted rerun supplies fixed-host evidence without claiming minima.
         for game in info['games']:
-            if pairs is not None or 'PM' not in fixed_backends or not game.get('fixed_map') or any(r['game'] == game['id'] and r['backend'] == 'PM' and
+            if only_fixed or 'PM' not in fixed_backends or not game.get('fixed_map') or any(r['game'] == game['id'] and r['backend'] == 'PM' and
                                                r['outcome'] == 'solved' for r in fixed.values()):
                 continue
             candidates = [r for r in rows.values() if (r['game'], r['backend'], r['outcome']) ==
@@ -858,7 +969,7 @@ def _run_locked(family, build_dir, seconds, memory_gib, jobs, output, orders, fi
             if candidates:
                 candidate = min(candidates, key=lambda r: r['seconds'])
                 measured(game, 'PM', pair=tuple(candidate['final_pair']), followup=True)
-        if pairs is None and 'PM' in fixed_backends:
+        if not only_fixed and 'PM' in fixed_backends:
             document['followup_policy'] = 'Freshly repeat the fastest successful plain-PM adaptive pair for each mapped case without a fixed solve; these probes do not establish Pareto minimality.'
     cancellation.check()
     document['complete'] = True
@@ -968,7 +1079,8 @@ def validate_document(info, doc, directory, plan, digests):
             and doc['jobs'] >= 1, 'Invalid recording limits')
     orders, backends = doc.get('orders', ORDERS), doc.get('backends', BACKENDS)
     fixed, pairs = doc.get('fixed_backends', FIXED_BACKENDS), doc.get('pairs')
-    adaptive = [b for b in backends if b in BACKENDS and pairs is None]
+    min_t = doc.get('min_t', False)
+    adaptive = [b for b in backends if b in BACKENDS and pairs is None and not min_t]
     baselines = set(backends) & set(BASELINES)
     require(backends and len(set(backends)) == len(backends) and set(backends) <= set((*BACKENDS, *BASELINES))
             and set(fixed) <= set(FIXED_BACKENDS) & set(backends) and len(set(fixed)) == len(fixed)
@@ -1010,8 +1122,41 @@ def validate_document(info, doc, directory, plan, digests):
     if pairs is not None:
         expected = {(gid, b, k, t) for gid, game in games.items() for b in fixed
                     for k, t in requested_pairs(game, b, pairs)}
+        if doc.get('first_solve'):
+            require(len(games) == len(backends) == 1, 'Invalid first-solve scan')
+            ordered = sorted(expected)
+            seen = sorted(cells)
+            require(seen == ordered[:len(seen)] and all(cells[key]['outcome'] != 'solved' for key in seen[:-1]),
+                    'Out-of-order first-solve scan')
+            if seen and cells[seen[-1]]['outcome'] == 'solved':
+                expected = set(seen)
         require(pairs and set(backends) == set(fixed) and not followups and set(cells) <= expected and
                 (not complete or set(cells) == expected), 'Unexpected or missing requested pair')
+    if min_t:
+        require(min_t is True and pairs is None and set(backends) == set(fixed) and not followups,
+                'Invalid min-t configuration')
+        require(doc.get('min_t_search', 'threshold-7') == 'threshold-7', 'Unknown min-t search policy')
+        pm_stamp = doc['build_provenance'].get('pg2pmdot', {})
+        require(doc['strpm_kernel'] == pm_kernel(pm_stamp),
+                'Min-t kernel disagrees with build provenance')
+        visited, summaries = set(), []
+        for game, backend, k in min_t_cases(games.values(), fixed):
+            def replay(t):
+                key = (game['id'], backend, k, t)
+                # Round-one recordings used a different probe order. Check their evidence directly.
+                if 'min_t_search' not in doc and key not in cells:
+                    return 'timeout'
+                visited.add(key)
+                return cells[key]['outcome']
+            try:
+                result = least_t(replay, game['t_max'],
+                                 not backend.startswith('PM') or doc['strpm_kernel'] == 'canonical-prefix')
+            except KeyError:
+                require(not complete, 'Missing min-t probe')
+            else:
+                summaries.append(dict(game=game['id'], backend=backend, k=k, **result))
+        require(('min_t_search' not in doc or visited == set(cells)) and (not complete or summaries == doc.get('min_t_bounds')),
+                'Unexpected min-t probe or interval')
 
     for (gid,), row in refs.items():
         game = games[gid]
@@ -1034,9 +1179,10 @@ def validate_document(info, doc, directory, plan, digests):
         for key, row in group.items():
             gid, backend, k, t = key
             require(gid in games and backend in fixed, 'Unrequested fixed case')
-            validate_fixed_row(row, games[gid], rectangle=pairs is None and not followup,
+            validate_fixed_row(row, games[gid], rectangle=pairs is None and not min_t and not followup,
                                require_progress=bundled or (modern and row['outcome'] == 'unsolved'))
-            decision = plan.get(key, {})
+            decision = (memory_plan(games[gid], backend, k, t, doc['memory_gib'])
+                        if doc.get('min_t_search') or doc.get('first_solve') else plan.get(key, {}))
             if followup:
                 require(backend == 'PM' and games[gid].get('fixed_map') and any(
                     r['game'] == gid and r['backend'] == backend and r.get('final_pair') == [k, t]
@@ -1104,7 +1250,7 @@ def validate_document(info, doc, directory, plan, digests):
                             (row['outcome'] == 'not measured') == bool(stopped), 'Invalid adaptive frontier')
                     if stopped is None and row['outcome'] != 'solved':
                         stopped = game['id']
-    if complete and pairs is None:
+    if complete and pairs is None and not min_t:
         for gid, game in games.items():
             for backend in fixed if game.get('fixed_map') else ():
                 k_max = min(max(game['PM_k_max' if backend.startswith('PM') else 'AD_k_max']),
@@ -1126,7 +1272,7 @@ def recorded(family, path=None):
     require(doc['complete'] is True and doc['family'] == family, 'Incomplete or wrong-family recording')
     info = select_games(manifest(family), doc.get('games'))
     plan = {}
-    if doc.get('pairs') and 'pair_plan_sha256' in doc:
+    if doc.get('pairs') and not doc.get('first_solve') and 'pair_plan_sha256' in doc:
         explicit = {(g['id'], b): requested_pairs(g, b, doc['pairs']) for g in info['games'] for b in doc['backends']}
         plan = pair_plan(directory, info['games'], explicit, doc['memory_gib'])
     digests = bundled_winner_digests(family) if doc.get('reference_algorithm') == 'zielonka@oink' else {}
@@ -1202,13 +1348,15 @@ def main():
     parser.add_argument('--plan-only', action='store_true', help='Print explicit fixed-pair decisions and exit')
     parser.add_argument('--lace-deque', type=int, default=DEFAULT_DEQUE, help='Tasks in the single Lace worker deque')
     parser.add_argument('--output', type=Path)
-    parser.add_argument('--seconds', type=float, default=60)
+    parser.add_argument('--seconds', type=float, help='Deadline per case (default 600 for CABP, 60 elsewhere)')
     parser.add_argument('--memory-gib', type=int, default=2)
     parser.add_argument('--jobs', type=int, default=2, help='Concurrent cases (default 2, forced to 1 for Zielonka baselines)')
     parser.add_argument('--orders', choices=SUPPORTED_ORDERS, nargs='+', default=list(ORDERS))
     parser.add_argument('--games', nargs='+', metavar='ID', help='Manifest game IDs')
     parser.add_argument('--backends', choices=(*BACKENDS, *BASELINES), nargs='+')
-    parser.add_argument('--pairs-only', action='store_true', help='Measure only the given fixed pairs')
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--pairs-only', action='store_true', help='Measure only the given fixed pairs')
+    mode.add_argument('--min-t', action='store_true', help='Find the least solving fixed t at each admissible k')
     parser.add_argument('--pairs', type=parse_pair, nargs='+', metavar='K:T')
     parser.add_argument('--oink', type=Path, default=DEFAULT_OINK, help='Oink executable for zielonka@oink')
     parser.add_argument('--no-fixed', action='store_true')
@@ -1223,7 +1371,8 @@ def main():
                 parser.error('Use --pairs-only with --pairs K:T ... and omit --no-fixed')
             run(args.family, args.build_dir, args.seconds, args.memory_gib, args.jobs, args.output,
                 orders=args.orders, fixed=not args.no_fixed, games=args.games, backends=args.backends,
-                pairs=args.pairs, oink=args.oink, lace_deque=args.lace_deque, plan_only=args.plan_only)
+                pairs=args.pairs, oink=args.oink, lace_deque=args.lace_deque, plan_only=args.plan_only,
+                min_t=args.min_t)
         else:
             recorded(args.family, args.output)
 

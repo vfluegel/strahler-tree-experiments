@@ -46,7 +46,7 @@ references without rerunning sweeps.
 From the repository root, prepare the release CLIs once in the checkout venv.
 The builder uses fresh source snapshots, stamps each executable with its
 SHA-256, source commit and applied patch hash, and runs Ninja with one job
-inside a 4 GiB systemd scope. For Oink it also stamps the Lace commit.
+inside a 3 GiB systemd scope. For Oink it also stamps the Lace commit.
 
 ```sh
 python scripts/build_family_tools.py local

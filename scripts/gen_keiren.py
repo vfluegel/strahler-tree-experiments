@@ -285,9 +285,11 @@ class ProcessResult:
     timed_out: bool = False
 
 
-def execute(command, game, stdout, stderr, deadline, memory):
+def execute(command, game, stdout, stderr, deadline, memory, *, check_cancelled=None):
     """Reap this PID with wait4; Popen.wait would lose its individual rusage."""
     wrapper = [sys.executable, SCRIPT, "_exec", str(memory), *map(str, command)]
+    if check_cancelled:
+        check_cancelled()
     with game.open("rb") as source, stdout.open("wb") as out, stderr.open("wb") as err:
         child = subprocess.Popen(wrapper, stdin=source, stdout=out, stderr=err,
                                  start_new_session=True, cwd=decomp.ROOT,
@@ -302,6 +304,8 @@ def execute(command, game, stdout, stderr, deadline, memory):
                 pass
         try:
             while True:
+                if check_cancelled:
+                    check_cancelled()
                 pid, status, usage = os.wait4(child.pid, os.WNOHANG)
                 if pid:
                     break

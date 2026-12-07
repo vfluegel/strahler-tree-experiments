@@ -18,6 +18,345 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'jupyter-examples'))
 import family_benchmarks as family
 import fixed_pair_maps as fixed
+import cabp_sweep as cabp
+
+
+def test_min_t_binary_boundaries():
+    for cap in range(22):
+        for threshold in range(cap + 2):
+            probes = []
+
+            def probe(t):
+                probes.append(t)
+                return 'solved' if t >= threshold else 'unsolved'
+
+            result = family.least_t(probe, cap, monotone=True)
+            assert probes[0] == min(7, cap)
+            assert len(set(probes)) == len(probes) <= 1 + max(min(cap, 7), cap - 7).bit_length()
+            assert min(probes) >= 0 and max(probes) <= cap
+            assert result == (dict(status='exact', lower=threshold, upper=threshold) if threshold <= cap
+                              else dict(status='none', lower=cap + 1, upper=None))
+
+
+@pytest.mark.parametrize('limit', (*family.RESOURCE_LIMITS, family.MEMORY))
+def test_min_t_keeps_unresolved_bounds(limit):
+    results = ['unsolved', limit, 'solved', 'solved']
+    assert family.least_t(results.__getitem__, 3, True) == dict(status='interval', lower=1, upper=2)
+    assert family.least_t([limit].__getitem__, 0, False) == dict(status='interval', lower=0, upper=None)
+
+
+def test_min_t_checks_skipped_pre_fix_budgets():
+    results = ['unsolved', 'solved', 'unsolved', 'unsolved', 'solved']
+    assert family.least_t(results.__getitem__, 4, False) == dict(status='exact', lower=1, upper=1)
+
+
+def test_min_t_finds_witness_above_limited_probe():
+    for cap, mid in ((4, 2), (21, 7), (21, 15)):
+        results = ['unsolved'] * mid + ['timeout'] + ['solved'] * (cap - mid)
+        assert family.least_t(results.__getitem__, cap, True) == dict(status='interval', lower=mid, upper=mid + 1)
+
+
+def test_cabp_memory_and_kernel_preflight():
+    game = next(g for g in family.manifest('cabp')['games'] if g['id'] == cabp.BRANCH4)
+    decision = family.memory_plan(game, 'AD-sym', 2, 21, 2)
+    assert decision['outcome'] == family.MEMORY and decision['estimated_host_bytes'] > 2 * 1024**3
+    stamp = dict(source_commit=family.CABP_HEAD, patch_sha256=family.HOST_DIAGNOSTICS)
+    assert family.pm_kernel(stamp) == 'canonical-prefix'
+    assert family.pm_kernel(dict(stamp, source_commit=family.CABP_PARENT)) == 'pre-canonical-prefix'
+    assert family.pm_kernel(dict(stamp, patch_sha256='0' * 64, strpm_kernel='canonical-prefix')) == 'unspecified'
+    assert family.sha256(ROOT / 'scripts/cabp-host-diagnostics.patch') == family.HOST_DIAGNOSTICS
+
+
+@pytest.mark.parametrize('build', ['old', 'new'])
+def test_cabp_symmetric_allocation_diagnostics(build, tmp_path):
+    binary = cabp.CACHE / f'native-{build}' / 'pg2adot'
+    if not binary.exists() or not shutil.which('prlimit'):
+        pytest.skip('requires stamped CABP tools and Linux prlimit')
+    game = tmp_path / 'game.pg'
+    game.write_text(''.join(f'{v} {v % 4} 0 {v};\n' for v in range(32768)))
+    missing = {'symmetric host copy', 'symmetric labels or region', 'symmetric positions or labelling'}
+    # Leave successively more address space for the host copy, vertex labels and positions.
+    for kib in range(8 * 1024, 40 * 1024, 256):
+        run = subprocess.run(['prlimit', f'--as={kib * 1024}', '--', binary, '--algorithm=lifting-sym',
+                              '--kary=255', game], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True,
+                             timeout=5)
+        detail = run.stderr.partition('\n')[0]
+        if detail.startswith('Solver failed: failed to allocate symmetric'):
+            assert family.failure_outcome(run.returncode, run.stderr, False) == 'memory'
+            missing.discard(detail.removeprefix('Solver failed: failed to allocate '))
+        if not missing or run.returncode == 0:
+            break
+    assert not missing
+
+
+@pytest.mark.parametrize('prefix', [
+    'Solver failed: Even labelling verification failed: ', 'Solver failed: ',
+    'Solver failed: Odd materialized tree verification failed: ',
+    'Solver failed: round verification failed: ', 'Verification failed: ', 'Tree-relative verification failed: ',
+])
+@pytest.mark.parametrize(('diagnostic', 'expected'), [
+    ('verifier out of memory: failed to compute a lazy attractor', 'memory'),
+    ('certificate rejected: a lazy reach-through-safe condition fails', 'error'),
+])
+def test_cabp_verification_stderr(prefix, diagnostic, expected):
+    stderr = f'{prefix}{diagnostic}\n'
+    assert family.failure_outcome(4, stderr, False) == expected
+    assert family.failure_outcome(4, stderr + 'Failed to allocate memory\n', False) == expected
+
+
+@pytest.mark.parametrize(('reason', 'expected'), [
+    ('Solver failed: symmetric separator violates its certificate bounds', 'error'),
+    ('Solver failed: the Even and Odd dominions overlap', 'error'),
+    ('Solver failed: the universal hosts left vertices unresolved', 'error'),
+    ('Solver failed: Even materialization failed: a nonempty c+ fibre has an empty child core', 'error'),
+    ('Verification failed: invalid shaved regions', 'error'),
+    ('Verification failed: failed to allocate verifier sets', 'memory'),
+    ('Solver failed: failed to allocate symmetric positions or labelling', 'memory'),
+])
+def test_cabp_native_errno_trailer(reason, expected):
+    assert family.failure_outcome(4, f'{reason}\nFailed to allocate memory\n', False) == expected
+
+
+def test_cabp_oink_records_require_one_verified_endpoint():
+    verified = '[    1.00] solution verified (10 strategies).'
+    pair = '[    0.90] Solved with k = 2, t = 1\n'
+    fallback = ('strpm-simd exhausted representable parameters (k <= 2, t <= 7) with '
+                '5 vertices unsolved; falling back to tangle learning.\n')
+    outcome = lambda log: cabp.oink_outcome('strpm-simd', 0, False, log)
+    assert outcome(pair + verified) == ('solved', [2, 1])
+    assert outcome(fallback + verified) == ('verified fallback', None)
+    for log in (pair, pair + pair + verified, pair + fallback + verified, pair.rstrip() + 'x\n' + verified):
+        assert outcome(log) == ('error', None)
+    assert cabp.oink_outcome('strpm', 0, False, fallback + verified) == ('error', None)
+    assert cabp.oink_outcome('strpm', -9, True, '') == ('timeout', None)
+    assert cabp.oink_outcome('strpm', -9, False, '') == ('error', None)
+    assert cabp.oink_outcome('strpm', -6, False, 'std::bad_alloc') == ('memory', None)
+    exhausted = '[    0.00] verification error: not every vertex is won'
+    assert cabp.oink_outcome('strpm', 255, False, exhausted) == ('search exhausted', None)
+    for solver, code, log in [('strpm-simd', 255, exhausted), ('strpm', 1, exhausted),
+                              ('strpm', 255, pair + exhausted), ('strpm', 255, exhausted + ' correctly'),
+                              ('strpm', 255, exhausted + '\nverification error: invalid strategy'),
+                              ('strpm', 0, pair + verified + '\n' + exhausted)]:
+        assert cabp.oink_outcome(solver, code, False, log) == ('error', None)
+
+
+def test_cabp_oink_resume_requires_matching_finished_record(tmp_path, monkeypatch):
+    calls = []
+
+    def execute(command, game, out, err, *args, **kwargs):
+        calls.append(command)
+        out.write_text('verification error: not every vertex is won\n')
+        err.write_text('')
+        return SimpleNamespace(code=255, timed_out=False, peak_rss_mib=1)
+
+    monkeypatch.setattr(cabp, 'CACHE', tmp_path)
+    monkeypatch.setattr(cabp, 'execute', execute)
+    args = ('new', ('oink', {'sha256': 'binary'}), dict(id='g', file='g.pg', sha256='game'), 'g.pg', 'strpm')
+    assert cabp.oink_case(args) == 'search exhausted'
+    path, = tmp_path.glob('*/*.json')
+    record = json.loads(path.read_bytes())
+    assert record['returncode'] == 255 and record['final_pair'] is None
+    assert cabp.oink_case(args) == 'search exhausted' and len(calls) == 1
+    for key in ('build_provenance', 'fixture_sha256', 'command', 'timeout_seconds', 'memory_gib', 'final_pair',
+                'returncode', 'stdout', 'seconds'):
+        path.write_text(json.dumps(dict(record, **{key: 'stale'})))
+        calls.clear()
+        assert cabp.oink_case(args) == 'search exhausted' and len(calls) == 1
+
+
+@pytest.mark.parametrize(('stage', 'expected'), [
+    (None, ['threshold', 'oink', 'compare', 'adaptive-data2', 'adaptive-data4']),
+    ('all', ['threshold', 'oink', 'compare', 'adaptive-data2', 'adaptive-data4']),
+    ('target', ['threshold']), ('oink', ['oink']), ('compare', ['compare']),
+    ('adaptive', ['adaptive-data2', 'adaptive-data4']), ('min-t', ['min-t-new', 'min-t-old'])])
+def test_cabp_launcher_stages(monkeypatch, stage, expected):
+    calls = []
+
+    def native(builds, build, label, **options):
+        calls.append(label)
+        if label == 'threshold':
+            assert options == dict(games=[cabp.BRANCH4], backends=['PM'], pairs=[(1, 0), (2, 7), (3, 7)])
+        if label == 'min-t-old':
+            assert options['backends'] == ['PM', 'PM+iter']
+        return {'fixed_rows': []}
+
+    monkeypatch.setattr(sys, 'argv', ['cabp'] + ([stage] if stage else []))
+    monkeypatch.setattr(cabp, 'preflight', lambda: ({}, {}))
+    monkeypatch.setattr(family, 'manifest', lambda _: {'games': []})
+    monkeypatch.setattr(cabp, 'native_run', native)
+    monkeypatch.setattr(cabp, 'compare', lambda *args: calls.append('compare'))
+    monkeypatch.setattr(cabp, 'run_oink', lambda *args: calls.append('oink'))
+    cabp.main()
+    assert calls == expected
+
+
+def test_cabp_old_scan_requires_every_partial():
+    head = dict(t=2)
+    rows = [dict(t=t, outcome='unsolved') for t in range(3)]
+    assert cabp.comparison_result(head, rows) == 'strict decrease'
+    assert cabp.comparison_result(head, rows[1:]).startswith('open')
+    rows[0]['outcome'] = 'timeout'
+    assert cabp.comparison_result(head, rows).startswith('open')
+    rows[2]['outcome'] = 'solved'
+    assert cabp.comparison_result(head, rows).startswith('open')
+    rows[0]['outcome'] = 'unsolved'
+    assert cabp.comparison_result(head, rows).startswith('old also solves')
+
+
+def test_cabp_compare_scans_only_through_a_fixed_head_witness(tmp_path, monkeypatch):
+    calls = []
+
+    def native(builds, build, label, *, backends, pairs, **options):
+        calls.append((build, backends, pairs))
+        return {'fixed_rows': [dict(k=k, t=t, outcome='timeout' if build == 'new' else 'unsolved') for k, t in pairs]}
+
+    monkeypatch.setattr(cabp, 'CABP', tmp_path)
+    monkeypatch.setattr(cabp, 'native_run', native)
+    target = {'fixed_rows': [dict(game=cabp.BRANCH4, backend='PM', k=2, t=7, outcome='solved')]}
+    cabp.compare({}, [dict(id=cabp.BRANCH4, t_max=21)], target)
+    assert sorted(calls) == [('new', ['PM+iter'], [(3, 1)]), ('old', ['PM'], [(2, t) for t in range(8)])]
+
+
+@pytest.mark.parametrize('stage', ['oink', 'compare'])
+@pytest.mark.parametrize('sig', [signal.SIGINT, signal.SIGTERM])
+def test_cabp_pool_interrupt_reaps_active_cases(tmp_path, stage, sig):
+    pytest.importorskip('ijson')
+    directory = tmp_path / 'examples/cabp'
+    directory.mkdir(parents=True)
+    fixture = directory / 'small.pg'
+    fixture.write_bytes((ROOT / 'tests/games/oink_search_limit.pg').read_bytes())
+    games = [dict(g, file=fixture.name, sha256=family.sha256(fixture)) for g in family.manifest('cabp')['games']]
+    (directory / 'manifest.json').write_text(json.dumps({'games': games}))
+    build = tmp_path / 'native-new'
+    build.mkdir()
+    for name in ('pg2adot', 'pg2pmdot'):
+        solver = build / name
+        solver.write_text('#!/bin/sh\ncase "$1" in --help|--version) '
+                          'echo "json --stats --no-verify zielonka strahler --k= --t= --repeat-fixed --iter-shave"; '
+                          'exit 0;; esac\necho "$$" >> "$TEST_PIDS"\nexec sleep 12\n')
+        solver.chmod(0o755)
+        stamp = dict(sha256=family.sha256(solver), source_commit='a' * 40, patch_sha256='b' * 64)
+        solver.with_suffix('.provenance.json').write_text(json.dumps(stamp))
+    runner = """
+import cabp_sweep as c, json, os
+from pathlib import Path
+c.CACHE = Path(os.environ['TEST_PIDS']).parent
+c.PINS = c.CACHE / 'pins'
+c.family.HERE = c.CACHE / 'examples'
+c.CABP = c.family.HERE / 'cabp'
+build = c.CACHE / 'native-new'
+stamps = {p.stem.split('.')[0]: json.loads(p.read_bytes()) for p in build.glob('*.json')}
+c.preflight = lambda: ({'new': stamps}, {'new': (build / 'pg2adot', stamps['pg2adot'])})
+c.main()
+"""
+    pidfile = tmp_path / 'pids'
+    env = dict(os.environ, TEST_PIDS=str(pidfile),
+               PYTHONPATH=os.pathsep.join([str(family.HERE), os.environ.get('PYTHONPATH', '')]))
+    with subprocess.Popen([sys.executable, '-c', runner, stage], env=env) as launcher:
+        deadline = time.monotonic() + 8
+        while launcher.poll() is None and time.monotonic() < deadline:
+            if pidfile.exists() and len(pidfile.read_text().split()) == 2:
+                break
+            time.sleep(0.02)
+        else:
+            pytest.fail('Two active solves did not start')
+        launcher.send_signal(sig)
+        assert launcher.wait(timeout=3) != 0
+    active = pidfile.read_text().split()
+    assert len(active) == 2
+    for pid in active:
+        with pytest.raises(ProcessLookupError):
+            os.kill(int(pid), 0)
+    assert not list(tmp_path.rglob('*-600s/*.json')) and not list(directory.glob('*-600s.json'))
+
+
+@pytest.fixture
+def pilot_tools(tmp_path, monkeypatch):
+    cache = tmp_path / '.cache/cabp-generator'
+    cache.mkdir(parents=True)
+
+    def stub(path, body):
+        path.write_text('#!/bin/sh\nset -eu\n' + body)
+        path.chmod(0o755)
+
+    stub(tmp_path / 'git', 'echo c3579ea8c2e04f569efeaf96a07108b166fe2ffe')
+    stub(tmp_path / 'sha256sum', 'exit 0')
+    stub(tmp_path / 'docker', """
+case "$1" in
+run)
+    test "$2" = --name
+    echo "$3" > container
+    echo "${3##*-}" >> stages
+    if [ "${3##*-}" = "$STALL" ]; then exec sleep 15; fi ;;
+rm)
+    test "$2" = -f && test "$3" = "$(cat container)"
+    rm container ;;
+*) exit 1 ;;
+esac
+""")
+    stub(tmp_path / 'python3', 'if [ "$1" = -c ]; then echo pg2hoa >> stages; '
+                               'if [ "$STALL" = pg2hoa ]; then exec sleep 15; fi; '
+                               'elif [ "$2" != "$PWD/.cache/cabp-generator/generator" ]; then exec "$PYTHON" "$@"; fi')
+    stub(tmp_path / 'systemd-run', 'while [ "$1" != /usr/bin/time ]; do shift; done\nexec "$@"')
+    monkeypatch.setenv('PYTHON', sys.executable)
+    monkeypatch.setenv('PATH', f"{tmp_path}:{os.environ['PATH']}")
+    monkeypatch.setenv('STALL', '')
+    return stub
+
+
+@pytest.mark.skipif(sys.platform != 'linux', reason='the generator pilot uses Linux and GNU coreutils')
+@pytest.mark.parametrize(('stage', 'limit'), [('pbes', 'PBES_SECONDS'), ('instantiate', 'INSTANTIATE_SECONDS'),
+                                               ('pg2hoa', 'PG2HOA_SECONDS'), ('knor', 'KNOR_SECONDS')])
+def test_cabp_pilot_stops_at_stage_deadline(tmp_path, pilot_tools, stage, limit):
+    pilot_tools(tmp_path / '.cache/cabp-generator/knor', 'echo knor >> stages\nexec sleep 15')
+    script = cabp.CABP / 'generator-pilot.sh'
+    env = dict(os.environ, STALL=stage, **{limit: '1'})
+    run = subprocess.run(['bash', script, 'strong-bisim', '2'], env=env, cwd=tmp_path, timeout=6)
+    assert run.returncode == 124
+    stages = ['pbes', 'instantiate', 'pg2hoa', 'knor']
+    assert (tmp_path / 'stages').read_text().split() == stages[:stages.index(stage) + 1]
+    assert not (tmp_path / 'container').exists()
+
+
+@pytest.mark.skipif(sys.platform != 'linux', reason='the generator pilot uses Linux and GNU coreutils')
+@pytest.mark.parametrize(('rel', 'data', 'window', 'accepted'), [
+    ('branching-bisim', 5, 1, 0), ('strong-bisim', 5, 1, 1), ('strong-bisim', 2, 2, 3),
+])
+def test_cabp_pilot_gates_new_cases(tmp_path, pilot_tools, rel, data, window, accepted):
+    # Replay split games and winner logs through the pilot's real acceptance check.
+    for directory in ('scripts', 'jupyter-examples'):
+        (tmp_path / directory).symlink_to(ROOT / directory)
+    if rel == 'strong-bisim':
+        for d in (2, 4):
+            (tmp_path / f'data{d}-window1-{rel}.pg.bz2').symlink_to(cabp.CABP / f'cabp-data{d}-{rel}.pg.bz2')
+    pilot_tools(tmp_path / '.cache/cabp-generator/knor', """
+job=$(basename "$(dirname "$2")")
+fixture=${job%.*}.pg.bz2
+if [ -f "$fixture" ]; then exec bzip2 -dc "$fixture"; fi
+echo '0 1 1 0;'
+""")
+    binary = tmp_path / '.cache/cabp/native-new/pg2adot'
+    binary.parent.mkdir(parents=True)
+    (tmp_path / 'data4.winner').write_text('even' if accepted == 1 else 'odd')
+    pilot_tools(binary, """
+case "$4" in
+    *data4-window1-*) winner=$(cat data4.winner) ;;
+    *) winner=odd ;;
+esac
+echo "start: vertex=0 winner=$winner" >&2
+""")
+    run = subprocess.run(['bash', cabp.CABP / 'generator-pilot.sh', rel, str(data), str(window)],
+                         cwd=tmp_path, capture_output=True, text=True, timeout=30)
+    jobs = [Path(line.removeprefix('Pilot directory ')) for line in run.stdout.splitlines()
+            if line.startswith('Pilot directory ')]
+    expected = [f'data2-window1-{rel}', f'data4-window1-{rel}', f'data{data}-window{window}-{rel}']
+    assert [job.name.split('.')[0] for job in jobs] == expected[:accepted + 1]
+    if accepted < 2:
+        assert run.returncode != 0 and 'Anchor mismatch' in run.stderr
+        assert not (jobs[-1] / 'accepted.json').exists()
+    else:
+        assert run.returncode == 0, run.stderr
+    assert all((job / 'accepted.json').is_file() for job in jobs[:accepted])
 
 
 def test_fixed_reference_is_capped_cached_and_separate(monkeypatch):
