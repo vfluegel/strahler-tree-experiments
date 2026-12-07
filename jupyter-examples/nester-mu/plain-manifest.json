@@ -1,0 +1,345 @@
+{
+  "provenance": {
+    "generator": "MLSolver 1.2",
+    "tarball": "mlsolver.tgz",
+    "tarball_sha256": "d92cf78567a6b261f5135edd0791f2f8d60b23c2eeade83eb379164f08af2f8b",
+    "binary_sha256": "0e20e640c49da302afa96c34e98bf9ca3d55469dd1851c78ba81073ba6ce84da",
+    "defs_sha256": "36f15e16a3ce60a1518b781da18de6d05924f9e59ffdc75a379d3bd8d3e50586",
+    "ocaml_version": "4.00.1",
+    "command": ".cache/mlsolver/mlsolver/bin/mlsolver -ve -env .cache/mlsolver/mlsolver/test/defs.txt --validity lmmc -pg '#nester({n})'",
+    "compression": "bzip2 -9 of MLSolver stdout",
+    "small_reference_command": ".cache/mlsolver/repo-build/pg2adot --algorithm=zielonka --format=winners",
+    "small_reference_binary_sha256": "97e0701938ab278240c024915cdf78c4d608aad9eea11c2cf66cd26d1e963f7f"
+  },
+  "games": [
+    {
+      "n": 1,
+      "file": "Nester-mu-n=1.gm.bz2",
+      "formula": "#nester(1)",
+      "sha256": "21b3879a788db7d12d9e6b502b78cc5feedfdeed10404400d2d132d8ab4789c4",
+      "priorities": 4,
+      "vertices": 13,
+      "edges": 15,
+      "raw_priorities": [
+        0,
+        1,
+        36,
+        37
+      ],
+      "normalized_maximum": 3,
+      "pg_sha256": "cc8a6e3971a80d92873ef6cf8cdcc9d5701a0851bffb909b79fa533765de9bf0",
+      "file_bytes": 109,
+      "t_max": 3,
+      "AD_height": [
+        3,
+        2
+      ],
+      "PM_depth": [
+        2,
+        2
+      ],
+      "AD_k_max": [
+        3,
+        2
+      ],
+      "PM_k_max": [
+        3,
+        3
+      ],
+      "bitset_file": "references/83926ffb41c6e2a4565d8fa77a5852ca084601e273b4d362faf437534c050f0d.winners.gz",
+      "bitset_sha256": "83926ffb41c6e2a4565d8fa77a5852ca084601e273b4d362faf437534c050f0d",
+      "won_even_odd": [
+        13,
+        0
+      ]
+    },
+    {
+      "n": 2,
+      "file": "Nester-mu-n=2.gm.bz2",
+      "formula": "#nester(2)",
+      "sha256": "d840f4fd37b028158dc2782e6ad04802f98770a3bc8e41e9de08f9e826f8ebbf",
+      "priorities": 10,
+      "vertices": 435,
+      "edges": 584,
+      "raw_priorities": [
+        0,
+        1,
+        145,
+        147,
+        148,
+        149,
+        150,
+        151,
+        152,
+        153
+      ],
+      "normalized_maximum": 11,
+      "pg_sha256": "7fe6d7097f60d84a37098f81918192e397149772d9345379bebc131b9e0df73b",
+      "file_bytes": 1805,
+      "t_max": 8,
+      "AD_height": [
+        7,
+        6
+      ],
+      "PM_depth": [
+        6,
+        6
+      ],
+      "AD_k_max": [
+        7,
+        6
+      ],
+      "PM_k_max": [
+        7,
+        7
+      ],
+      "bitset_file": "references/56f9b1a1cef878cf2b0bdc64960751025c275468b5abe75e7fd2e7dd782b58a7.winners.gz",
+      "bitset_sha256": "56f9b1a1cef878cf2b0bdc64960751025c275468b5abe75e7fd2e7dd782b58a7",
+      "won_even_odd": [
+        381,
+        54
+      ]
+    },
+    {
+      "n": 3,
+      "file": "Nester-mu-n=3.gm.bz2",
+      "formula": "#nester(3)",
+      "sha256": "ff6b13b9004107697f8be99e4de112e905408996cc032aed4228e31bc86baf81",
+      "priorities": 12,
+      "vertices": 2677,
+      "edges": 3530,
+      "raw_priorities": [
+        0,
+        1,
+        339,
+        341,
+        342,
+        343,
+        344,
+        345,
+        346,
+        347,
+        348,
+        349
+      ],
+      "normalized_maximum": 13,
+      "pg_sha256": "e01ac3424e2702d1a79acd73f40e554dc1e033b33a225c17c81c0ad83e196bae",
+      "file_bytes": 12055,
+      "t_max": 11,
+      "AD_height": [
+        8,
+        7
+      ],
+      "PM_depth": [
+        7,
+        7
+      ],
+      "AD_k_max": [
+        8,
+        7
+      ],
+      "PM_k_max": [
+        8,
+        8
+      ],
+      "bitset_file": "references/847a388e14e6309e7eca267534ce6d2d91b27d39331c0792d1b07a461f92d9a0.winners.gz",
+      "bitset_sha256": "847a388e14e6309e7eca267534ce6d2d91b27d39331c0792d1b07a461f92d9a0",
+      "won_even_odd": [
+        1860,
+        817
+      ]
+    },
+    {
+      "n": 4,
+      "file": "Nester-mu-n=4.gm.bz2",
+      "formula": "#nester(4)",
+      "sha256": "9e93f185efc21590f88160279461ccd4891786f5a7ac1fc6d6c7d1508ae41b8b",
+      "priorities": 14,
+      "vertices": 13815,
+      "edges": 18330,
+      "raw_priorities": [
+        0,
+        1,
+        613,
+        615,
+        616,
+        617,
+        618,
+        619,
+        620,
+        621,
+        622,
+        623,
+        624,
+        625
+      ],
+      "normalized_maximum": 15,
+      "pg_sha256": "b9d1699b34621dc2c9f3dec8547b395db0b69bf0b74979729ea97bf7d5f2d12c",
+      "file_bytes": 69934,
+      "t_max": 13,
+      "AD_height": [
+        9,
+        8
+      ],
+      "PM_depth": [
+        8,
+        8
+      ],
+      "AD_k_max": [
+        9,
+        8
+      ],
+      "PM_k_max": [
+        9,
+        9
+      ]
+    },
+    {
+      "n": 5,
+      "file": "Nester-mu-n=5.gm.bz2",
+      "formula": "#nester(5)",
+      "sha256": "37087a88d7ac476faea9e9c0ccabf9eb0aa613d05436fe8e65f2eb8bf3ad6ef1",
+      "priorities": 16,
+      "vertices": 60674,
+      "edges": 79591,
+      "raw_priorities": [
+        0,
+        1,
+        967,
+        969,
+        970,
+        971,
+        972,
+        973,
+        974,
+        975,
+        976,
+        977,
+        978,
+        979,
+        980,
+        981
+      ],
+      "normalized_maximum": 17,
+      "pg_sha256": "3d512ad4bf2b42776942dd5fdefd8ee3cd805cb34200f529f764e5938098118a",
+      "file_bytes": 328755,
+      "t_max": 15,
+      "AD_height": [
+        10,
+        9
+      ],
+      "PM_depth": [
+        9,
+        9
+      ],
+      "AD_k_max": [
+        10,
+        9
+      ],
+      "PM_k_max": [
+        10,
+        10
+      ]
+    },
+    {
+      "n": 6,
+      "file": "Nester-mu-n=6.gm.bz2",
+      "formula": "#nester(6)",
+      "sha256": "da25b67988a5795866f8406183feac3db4a6122c09900eafb148af26b8aae68a",
+      "priorities": 18,
+      "vertices": 259170,
+      "edges": 340982,
+      "raw_priorities": [
+        0,
+        1,
+        1401,
+        1403,
+        1404,
+        1405,
+        1406,
+        1407,
+        1408,
+        1409,
+        1410,
+        1411,
+        1412,
+        1413,
+        1414,
+        1415,
+        1416,
+        1417
+      ],
+      "normalized_maximum": 19,
+      "pg_sha256": "48acd61e49604c252bcb189b29428192e072944157afeae7e34337d3e9b6bacf",
+      "file_bytes": 1456732,
+      "t_max": 17,
+      "AD_height": [
+        11,
+        10
+      ],
+      "PM_depth": [
+        10,
+        10
+      ],
+      "AD_k_max": [
+        11,
+        10
+      ],
+      "PM_k_max": [
+        11,
+        11
+      ]
+    },
+    {
+      "n": 7,
+      "file": "Nester-mu-n=7.gm.bz2",
+      "formula": "#nester(7)",
+      "sha256": "06021b9170ea46ce58aea23211f9d73619c5cdd917eb90286285b3c6aca37cae",
+      "priorities": 20,
+      "vertices": 1011979,
+      "edges": 1316640,
+      "raw_priorities": [
+        0,
+        1,
+        1915,
+        1917,
+        1918,
+        1919,
+        1920,
+        1921,
+        1922,
+        1923,
+        1924,
+        1925,
+        1926,
+        1927,
+        1928,
+        1929,
+        1930,
+        1931,
+        1932,
+        1933
+      ],
+      "normalized_maximum": 21,
+      "pg_sha256": "04a1d4fdebbb2ab6a42020685ee0ab8aed008e7d3a26da70266b716d51d8ecbc",
+      "file_bytes": 5661688,
+      "t_max": 19,
+      "AD_height": [
+        12,
+        11
+      ],
+      "PM_depth": [
+        11,
+        11
+      ],
+      "AD_k_max": [
+        12,
+        11
+      ],
+      "PM_k_max": [
+        12,
+        12
+      ]
+    }
+  ]
+}

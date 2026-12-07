@@ -38,9 +38,9 @@ def size(game):
     return vertices, vertices + game.count(b",")
 
 
-def winners(pg2adot, game):
+def winners(pg2adot, game, timeout=None):
     result = json.loads(subprocess.check_output(
-        [pg2adot, "--algorithm=zielonka", "--format=winners"], input=game))
+        [pg2adot, "--algorithm=zielonka", "--format=winners"], input=game, timeout=timeout))
     even, odd = result["regions"]
     if not result["complete"] or sorted(even + odd) != list(range(size(game)[0])):
         raise ValueError("Incomplete Zielonka partition")

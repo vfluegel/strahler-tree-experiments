@@ -116,8 +116,10 @@ def test_freeze_rejects_errors_and_volatile_output(executor):
             executor.freeze_outputs(notebook, {})
 
 
-def test_eleven_notebooks_and_version_mismatch(monkeypatch, capsys):
-    assert len(NOTEBOOKS) == 11
+def test_notebook_index_and_version_mismatch(monkeypatch, capsys):
+    index = (EXAMPLES / 'README.md').read_text()
+    assert re.findall(r'^\| \[.*?\]\(([^()]+\.ipynb)\)', index, re.M) == [p.name for p in NOTEBOOKS]
+    assert len(NOTEBOOKS) == 12
     import importlib.metadata
     from types import SimpleNamespace
     monkeypatch.setitem(sys.modules, 'strahler', SimpleNamespace(version=lambda: '0.0.1'))
@@ -126,6 +128,22 @@ def test_eleven_notebooks_and_version_mismatch(monkeypatch, capsys):
     with pytest.raises(RuntimeError, match='version mismatch'):
         exec(compile(setup, str(NOTEBOOKS[0]), 'exec'), {})
     assert not capsys.readouterr().out
+
+
+def test_nester_mu_followup_is_separate_from_map_minima():
+    from family_benchmarks import fixed_maps
+    document = json.loads((EXAMPLES / '08b-nester-mu.ipynb').read_bytes())
+    cell = next(c for c in document['cells'] if c['id'] == 'fixed-maps')
+    game = dict(id='Nester-mu-4', label='Nester-mu-4', fixed_map=True,
+                PM_k_max=[3, 3], AD_k_max=[3, 2], t_max=3)
+    followup = dict(game=game['id'], backend='PM', k=3, t=3, outcome='solved', seconds=0.25)
+    sweep = dict(fixed_rows=[], followup_rows=[followup])
+    tables = []
+    exec(''.join(cell['source']), dict(minute=({'games': [game]}, sweep), fixed_maps=fixed_maps,
+         HTML=str, display=lambda html: None, table=lambda headers, rows: tables.append((headers, rows))))
+    minima, followups = tables
+    assert all(not row[2] and not row[3] for row in minima[1])
+    assert followups[1] == [['Nester-mu-4', (3, 3), 'solved', 0.25]]
 
 
 @pytest.mark.parametrize('path', NOTEBOOKS, ids=lambda path: path.name)

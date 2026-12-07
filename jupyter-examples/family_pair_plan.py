@@ -63,23 +63,37 @@ def table_schedule(order, height, k_max, t_max):
 def required_k(row, pair, game, fixed, search):
     if fixed or not row['backend'].endswith('+iter'):
         stages = [pair]
-    elif row.get('round_pairs'):
-        stages = [*row['round_pairs'], pair]
-    elif search in ('lexicographic', 'boundary'):
-        # k never decreases during the lexicographic traversal.
-        return pair[0]
     elif search in ('table', 'monotone-tab'):
         pm = row['backend'].startswith('PM')
         height = max(game['PM_depth']) + 1 if pm else max(game['AD_height'])
         cap = max(game['PM_k_max'] if pm else game['AD_k_max'])
         schedule = table_schedule(search, height, cap, game['t_max'])
         stages = schedule[:schedule.index(tuple(pair)) + 1]
+    elif row.get('round_pairs'):
+        stages = [*row['round_pairs'], pair]
+    elif search in ('lexicographic', 'boundary'):
+        # k never decreases during the lexicographic traversal.
+        return pair[0]
     else:
         return None  # Adaptive shaving without a recorded or reconstructible history.
     return max(k if t else 1 for k, t in stages)
 
 
-def recorded_solves(directory, games):
+MU_RECORDINGS = ('results-60s.json', 'adaptive-3600s.json')
+
+
+def mu_witness_sources(directory):
+    sources = {}
+    for name in MU_RECORDINGS:
+        path = directory / name
+        if path.is_file():
+            raw = path.read_bytes()
+            if json.loads(raw)['complete']:
+                sources[name] = hashlib.sha256(raw).hexdigest()
+    return sources
+
+
+def recorded_solves(directory, games, source_hashes=None):
     """Index shipped evidence by fixture hash, backend and exact shaving policy."""
     nester = directory.name == 'nester'
     sources = [('table-orders-canonical-60s.json' if nester else 'results-60s.json', None)]
@@ -87,13 +101,32 @@ def recorded_solves(directory, games):
         sources.extend([('fixed-pair-maps-600s.json', 'fixed'), ('fixed-pair-pm-600s.json', 'fixed'),
                         ('boundary-results-1800s.json', 'boundary'), ('lexicographic-simd-600s.json', 'lexicographic'),
                         ('ratio-results-600s.json', 'ratio')])
+    mu = directory.name == 'nester-mu'
+    if mu:
+        if source_hashes is None:
+            source_hashes = mu_witness_sources(directory)
+        if not isinstance(source_hashes, dict) or not set(source_hashes) <= set(MU_RECORDINGS):
+            raise ValueError('Unknown Nester-mu witness recording')
+        sources = [(name, None) for name in MU_RECORDINGS if name in source_hashes]
     games = {g['id']: g for g in games}
     found = {}
     for filename, search in sources:
         raw = (directory / filename).read_bytes()
         doc = json.loads(raw)
         digest = hashlib.sha256(raw).hexdigest()
-        for group in ('fixed_rows', 'followup_rows', 'rows', 'validation_rows'):
+        if source_hashes is not None and (digest != source_hashes[filename] or
+                doc['complete'] is not True or doc['family'] != directory.name):
+            raise ValueError(f'Witness recording mismatch: {filename}')
+        groups = ('fixed_rows', 'followup_rows', 'rows')
+        if mu:
+            # Validate the same bytes whose hash will identify each witness.
+            from family_benchmarks import manifest, validate_document
+            if doc['pairs'] is not None or not doc['orders'] or not set(doc['orders']) <= {'table', 'monotone-tab'}:
+                raise ValueError(f'Expected an adaptive table recording: {filename}')
+            validate_document(manifest(directory.name, doc['games']), doc, directory, {}, {})
+        else:
+            groups += ('validation_rows',)  # Keiren's separate fixed validation probes.
+        for group in groups:
             for i, row in enumerate(doc.get(group, [])):
                 game = games.get(row.get('game', f"Nester-{row.get('n')}"))
                 if not game or row['outcome'] not in ('solved', 'complete'):
@@ -124,8 +157,8 @@ def memory_plan(game, backend, k, t, memory_gib):
     return decision
 
 
-def pair_plan(directory, games, explicit, memory_gib):
-    solves = recorded_solves(directory, games)
+def pair_plan(directory, games, explicit, memory_gib, source_hashes=None):
+    solves = recorded_solves(directory, games, source_hashes)
     plan = {}
     for game in games:
         for (game_id, backend), pairs in explicit.items():

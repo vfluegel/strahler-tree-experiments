@@ -570,6 +570,7 @@ def test_shipped_threshold_resumes_original_worker(case_request, cabp_workspace,
     bundle = saved['worker_bundle_sha256']
     original = directory.parents[1] / '.cache/family-benchmarks/workers' / bundle
     monkeypatch.setattr(family, 'SHIPPED_CABP_WORKER', (bundle, saved['worker_sha256']))
+    monkeypatch.setattr(family, 'SHIPPED_CABP_PLAN', saved['pair_plan_sha256'])
     with (worker_checkout / family.WORKER_FILES[0]).open('a') as source:
         source.write('\n# Collector upgrade\n')
     measured = []
@@ -905,6 +906,124 @@ def test_alternate_budget_cannot_delete_a_published_reference(case_request, tmp_
     saved.unlink()
     with pytest.raises(FileNotFoundError):
         family.run('cabp', case_request['build_dir'], seconds=60)
+
+
+def test_nester_mu_manifest_and_maps():
+    keiren = family.manifest('nester')['games']
+    games = family.manifest('nester-mu')['games']
+    assert [g['id'] for g in games] == [f'Nester-mu-{n}' for n in range(1, 8)]
+    assert [g['formula'] for g in games] == [f'#nester({n})' for n in range(1, 8)]
+    assert all(g['series'] == 'nester-mu' and g['vertices'] != k['vertices'] and g['sha256'] != k['sha256']
+               for g, k in zip(games, keiren))
+    assert [(g['n'], g['fixed_k_max'], g['fixed_t_max']) for g in games if g['fixed_map']] == [(4, 6, 6), (5, 6, 6)]
+    assert [g['n'] for g in games if 'bitset_file' in g] == [1, 2, 3]
+
+
+def test_nester_mu_small_fixed_map(case_request):
+    game, = family.manifest('nester-mu', ['Nester-mu-2'])['games']
+    directory = family.HERE / 'nester-mu'
+    request = dict(case_request, game=game, backend='PM+iter', path=str(directory / game['file']),
+                   reference=str(directory / game['bitset_file']))
+    rows = []
+
+    def probe(k, t):
+        row = dict(k=k, t=t, **family.measure(dict(request, pair=(k, t)), 2))
+        assert row['independent_winner_check']
+        rows.append(row)
+        return row
+
+    family.measured_grid(probe, 2, 1)
+    assert 'Nester-mu-2' in fixed.grid_svg(game['label'], rows, 2, 1)
+
+
+@pytest.fixture
+def nester_mu_workspace(tmp_path, monkeypatch):
+    source = family.HERE / 'nester-mu'
+    directory = tmp_path / 'jupyter-examples/nester-mu'
+    directory.mkdir(parents=True)
+    info = json.loads((source / 'plain-manifest.json').read_bytes())
+    game = info['games'][0]
+    (directory / 'plain-manifest.json').write_text(json.dumps(dict(info, games=[game])))
+    (directory / game['file']).symlink_to(source / game['file'])
+    (directory / 'references').mkdir()
+    (directory / game['bitset_file']).symlink_to(source / game['bitset_file'])
+    monkeypatch.setattr(family, 'HERE', directory.parent)
+    return directory
+
+
+def test_nester_mu_exclusion_keeps_original_witnesses(nester_mu_workspace, case_request):
+    directory = nester_mu_workspace
+    args = ('nester-mu', case_request['build_dir'])
+    limits = dict(seconds=2, jobs=1, backends=['AD-sym'])
+    pairs = [(3, 'tmax')]
+    first = directory / 'standalone.json'
+    original = family.run(*args, **limits, pairs=pairs, output=first)
+    assert original['witness_recording_sha256'] == {} and original['fixed_rows'][0]['outcome'] == 'solved'
+    minute = directory / 'results-60s.json'
+    family.run(*args, **limits, orders=['table'], fixed=False, output=minute)
+    assert family.recorded('nester-mu', first)[1] == original
+    plan = family.run(*args, **limits, pairs=pairs, plan_only=True, output=directory / 'next.json')
+    decision, = plan.values()
+    assert decision['outcome'] == family.DOMINATED and decision['source']['sha256'] == family.sha256(minute)
+    next_run = directory / 'next.json'
+    dominated = family.run(*args, **limits, pairs=pairs, output=next_run)
+    assert family.recorded('nester-mu', next_run)[1] == dominated
+    assert family.run(*args, **limits, pairs=pairs, output=next_run) == dominated
+
+    # Even a matching pin cannot turn an invalid recording into solve evidence.
+    valid = minute.read_bytes()
+    for field, error in [('native_verification', 'verification'), ('unresolved', 'unresolved'),
+                         ('winner_sha256', 'Winner mismatch')]:
+        changed = json.loads(valid)
+        row, = changed['rows']
+        if field == 'winner_sha256':
+            row[field] = ['0' * 64] * 2
+        else:
+            del row[field]
+        minute.write_text(json.dumps(changed))
+        with pytest.raises(ValueError, match=error):
+            family.run(*args, **limits, pairs=pairs, plan_only=True, output=directory / 'plan.json')
+        with pytest.raises(ValueError, match='Witness recording mismatch'):
+            family.recorded('nester-mu', next_run)
+        repinned = json.loads(json.dumps(dominated))
+        digest = family.sha256(minute)
+        repinned['witness_recording_sha256'][minute.name] = digest
+        repinned['fixed_rows'][0]['source']['sha256'] = digest
+        bad = directory / 'repinned.json'
+        bad.write_text(json.dumps(repinned))
+        with pytest.raises(ValueError, match=error):
+            family.recorded('nester-mu', bad)
+
+
+def test_nester_mu_pm_exclusion_build(case_request, nester_mu_workspace):
+    build = Path(case_request['build_dir'])
+    output = nester_mu_workspace / 'fixed-tmax.json'
+    options = dict(games=['Nester-mu-1'], backends=['PM'], pairs=[(2, 'tmax')],
+                   seconds=2, jobs=1, output=output)
+    stamp = json.loads((build / 'pg2pmdot.provenance.json').read_bytes())
+    if family.pm_kernel(stamp) != 'canonical-prefix':
+        with pytest.raises(ValueError, match='audited canonical-prefix'):
+            family.run('nester-mu', build, **options)
+        assert not output.exists()
+        return
+    doc = family.run('nester-mu', build, **options)
+    assert family.recorded('nester-mu', output)[1] == doc
+    doc['build_provenance']['pg2pmdot']['source_commit'] = family.CABP_PARENT
+    for label in ('pre-canonical-prefix', 'canonical-prefix'):
+        doc['strpm_kernel'] = label
+        output.write_text(json.dumps(doc))
+        with pytest.raises(ValueError, match='audited canonical-prefix'):
+            family.recorded('nester-mu', output)
+
+
+def test_optional_nester_mu_recording(tmp_path):
+    path = tmp_path / 'checkpoint.json'
+    assert family.recorded('nester-mu', path, optional=True) is None
+    path.write_text('{"complete": false}')
+    assert family.recorded('nester-mu', path, optional=True) is None
+    path.write_text('{"complete": true, "family": "nester"}')
+    with pytest.raises(ValueError, match='wrong-family'):
+        family.recorded('nester-mu', path, optional=True)
 
 
 def test_nester_exclusion_plan_accounts_for_every_case():

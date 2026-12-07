@@ -33,7 +33,8 @@ shared = ('keiren/results.csv', 'KEIREN.md', 'HOST-ORDER.md', 'docs/incremental-
           'examples/strpm-nonstrict-tail.pg')
 with ZipFile(archive, 'w', compression=ZIP_DEFLATED) as bundle:
     for path in sorted(notebooks.rglob('*')):
-        if path.is_file() and path != notebooks / 'requirements.txt':
+        if (path.is_file() and path != notebooks / 'requirements.txt' and
+                '__pycache__' not in path.parts and not path.name.endswith('.json.lock')):
             destination = f'{name}/{path.relative_to(notebooks)}'
             if path.suffix == '.ipynb':
                 document = json.loads(path.read_text(encoding='utf-8'))
@@ -56,6 +57,8 @@ with ZipFile(archive, 'w', compression=ZIP_DEFLATED) as bundle:
             bundle.write(path, destination)
     for path in shared:
         bundle.write(root / path, f'{name}/{path}')
+    # Offline fixed-pair validation imports this module to replay adaptive shaving.
+    bundle.write(root / 'scripts/gen_host_order.py', f'{name}/gen_host_order.py')
     bundle.writestr(f'{name}/requirements.txt',
                     f'--find-links ./wheels\n--only-binary strahler\n'
                     f'strahler=={version}\n{requirements}')

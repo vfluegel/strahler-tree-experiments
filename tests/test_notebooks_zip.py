@@ -19,12 +19,22 @@ class NotebooksZip(unittest.TestCase):
             notebooks = root / 'jupyter-examples'
             (notebooks / 'data').mkdir(parents=True)
             (notebooks / 'nester').mkdir()
+            (notebooks / 'nester-mu/references').mkdir(parents=True)
+            (notebooks / 'nester-mu/fixed-tmax-3600s.json.lock').touch()
             (notebooks / 'cabp').mkdir()
             (notebooks / 'ladder').mkdir()
             (notebooks / 'recursiveladder').mkdir()
             files = {'README.md': '# Notebooks\n', 'requirements.txt': 'jupyterlab\n',
                      'example.ipynb': '{}', '07-symmetric-lifting-kary-nester.ipynb': '{}',
                      '08-lexicographic-adaptive-nester.ipynb': '{}',
+                     '08b-nester-mu.ipynb': '{}',
+                     'nester-mu/Nester-mu-n=1.gm.bz2': 'mu-first fixture',
+                     'nester-mu/plain-manifest.json': '{}',
+                     'nester-mu/references/reference.winners.gz': 'winner bits',
+                     'nester-mu/adaptive-3600s.json': '{}',
+                     'nester-mu/README.md': '# Generation',
+                     'nester-mu/run.sh': '# Collector',
+                     'family_pair_plan.py': '# Witnesses',
                      '09-adaptive-cabp-swp.ipynb': json.dumps({'cells': [
                          {'cell_type': 'markdown', 'source': ['See [host sizes](../HOST-ORDER.md).\n',
                              '[Proof](../docs/host-monotonicity.md#constructing-the-embedding).\n',
@@ -78,6 +88,8 @@ class NotebooksZip(unittest.TestCase):
                 target = root / name
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_text(content)
+            host_order = Path(__file__).resolve().parents[1] / 'scripts/gen_host_order.py'
+            shutil.copyfile(host_order, root / 'scripts/gen_host_order.py')
             wheels = root / 'wheels'
             wheels.mkdir()
             names = [f'strahler-0.4-py3-none-{platform}.whl' for platform in
@@ -90,7 +102,8 @@ class NotebooksZip(unittest.TestCase):
             with ZipFile(root / 'out/strahler-notebooks-0.4.zip') as bundle:
                 self.assertEqual(set(bundle.namelist()),
                                  {prefix + name for name in files.keys() | data.keys()} |
-                                 {prefix + 'wheels/' + name for name in names})
+                                 {prefix + 'gen_host_order.py'} | {prefix + 'wheels/' + name for name in names})
+                self.assertEqual(bundle.read(prefix + 'gen_host_order.py'), host_order.read_bytes())
                 for name, content in files.items():
                     if name == '09-adaptive-cabp-swp.ipynb':
                         packaged = json.loads(bundle.read(prefix + name))

@@ -25,7 +25,7 @@ import tempfile
 import threading
 from time import perf_counter, sleep
 
-from family_pair_plan import DOMINATED, MEMORY, memory_plan, pair_plan
+from family_pair_plan import DOMINATED, MEMORY, memory_plan, mu_witness_sources, pair_plan
 from fixed_pair_maps import grid_svg, legend_svg, pareto
 from lexicographic_nester import BACKENDS, bounds, winner_digest
 
@@ -43,6 +43,9 @@ WORKER_FILES = ('jupyter-examples/family_benchmarks.py', 'jupyter-examples/famil
 SHIPPED_CABP_REVISION = '186d25a78eba25c6998ce92826e9c3199eb35a9b'
 SHIPPED_CABP_WORKER = ('9f255ac1ad92d0210653a12d368be8346850a329cebac631483c948770a4620b',
                        '6e98bbf25c3e1d4d0ce89f7864a133272ba4c96c63b92fe49083cf87f389bdf4')
+SHIPPED_CABP_PLAN = '144dc661b4958dcd235d14b2c3f588dcccb8e6ebdb5d300cc1d697fd1d3d4a61'
+CABP_SWEEP_REVISION = '93068610bb69144d6f2a3168309c10fdf0434792'
+CABP_SWEEP_BUNDLE = 'cc936b4c0f62617379cdb1759d6499cc41acef91f9af6f6c43bb3d11acbb79ac'
 CABP_ANCHORS = {size: f'adaptive-data{size}-600s.json' for size in (2, 4)}
 DEFAULT_BUILD = ROOT / '.cache/family-tools/local'
 DEFAULT_OINK = ROOT / '.cache/simd-oink/build-zlk/oink'
@@ -68,7 +71,8 @@ def sha256(path):
 
 
 def manifest(family, ids=None, *, include_generated=False):
-    name = 'plain-manifest.json' if family == 'nester' else 'manifest.json'
+    nester = family in ('nester', 'nester-mu')
+    name = 'plain-manifest.json' if nester else 'manifest.json'
     directory = HERE / family
     document = json.loads((directory / name).read_text())
     if family == 'cabp' and (include_generated or ids and set(ids).difference(g['id'] for g in document['games'])):
@@ -77,9 +81,10 @@ def manifest(family, ids=None, *, include_generated=False):
             document['games'].append(dict(g, id=f'cabp-{series}-data{size}', label=f'{series}, data={size}',
                                           parameter=size, dense_ids=True, generated=True, file='generated/' + g['file'],
                                           bitset_file=f"references/{g['bitset_sha256']}.winners.gz"))
-    if family == 'nester':
-        document['games'] = [dict(g, id=f"Nester-{g['n']}", label=f"Nester-{g['n']}",
-                                  series='nester', parameter=g['n'], dense_ids=True,
+    if nester:
+        label = family.capitalize()
+        document['games'] = [dict(g, id=f"{label}-{g['n']}", label=f"{label}-{g['n']}",
+                                  series=family, parameter=g['n'], dense_ids=True,
                                   fixed_map=g['n'] in (4, 5), fixed_t_max=min(6, g['t_max']),
                                   fixed_k_max=6) for g in document['games']]
     for game in document['games']:
@@ -666,6 +671,14 @@ def pm_kernel(stamp):
     return 'unspecified'
 
 
+def check_exclusion_kernel(doc):
+    if (doc['family'] == 'nester-mu' and any(t == 'tmax' for _, t in doc.get('pairs') or []) and
+            any(b.startswith('PM') for b in doc['backends'])):
+        stamp = doc.get('build_provenance', {}).get('pg2pmdot', {})
+        require(pm_kernel(stamp) == doc.get('strpm_kernel') == 'canonical-prefix',
+                'Nester-mu PM exclusions require the audited canonical-prefix build')
+
+
 def least_t(probe, t_max, monotone):
     """Report only bounds established by a verified solve or partial."""
     lower, upper = 0, None
@@ -762,7 +775,19 @@ def _run_locked(family, build_dir, seconds, memory_gib, jobs, output, orders, fi
         require(pairs and len(explicit) == 1 and not plan_only, 'First-solve scan needs one game/backend')
     directory = HERE / family
     cache = (HERE.parent / '.cache/family-benchmarks').resolve()
-    plan = pair_plan(directory, info['games'], explicit, memory_gib) if pairs is not None and not first_solve else {}
+    document = None
+    if output.exists():
+        document = json.loads(output.read_text())
+        require(isinstance(document, dict), 'Invalid checkpoint')
+    source_hashes = None
+    plan = {}
+    if pairs is not None and not first_solve:
+        if family == 'nester-mu':
+            # Later completed sweeps must not retroactively change an exclusion checkpoint.
+            source_hashes = (document['witness_recording_sha256'] if document is not None else
+                             mu_witness_sources(directory))
+            require(isinstance(source_hashes, dict), 'Invalid witness recording hashes')
+        plan = pair_plan(directory, info['games'], explicit, memory_gib, source_hashes)
     if plan_only:
         require(pairs is not None, '--plan-only requires explicit pairs')
         if not output.exists():
@@ -772,7 +797,10 @@ def _run_locked(family, build_dir, seconds, memory_gib, jobs, output, orders, fi
     cache.mkdir(parents=True, exist_ok=True)
     fixtures = {g['id']: pin_file(directory / g['file'], cache / 'fixtures' / g['sha256'] / Path(g['file']).name,
                                   g['sha256'], 0o444) for g in info['games']}
-    runner, bundle_hash = pin_worker(cache / 'workers')
+    # The queued CABP sweep pins its native builds and must keep its matching workers and anchors.
+    pinned_sweep = ((family == 'cabp' and expected_build is not None) or
+                    (document is not None and document.get('worker_bundle_sha256') == CABP_SWEEP_BUNDLE))
+    runner, bundle_hash = pin_worker(cache / 'workers', CABP_SWEEP_REVISION if pinned_sweep else None)
     oink = Path(oink)
     use_oink = 'zielonka@oink' in baselines or ('zielonka' in baselines and oink.is_file())
     algorithm = ('zielonka@oink' if use_oink else None if baselines and not (adaptive or fixed_backends)
@@ -807,9 +835,12 @@ def _run_locked(family, build_dir, seconds, memory_gib, jobs, output, orders, fi
                     games=[g['id'] for g in info['games']], orders=list(orders), backends=list(backends),
                     fixed_backends=fixed_backends, pairs=[list(p) for p in pairs] if pairs is not None else None,
                     strpm_kernel=pm_kernel(stamps.get('pg2pmdot', {})))
+    check_exclusion_kernel(metadata)
     bundled_references = {g['id']: g['bitset_sha256'] for g in info['games'] if 'bitset_file' in g}
     if bundled_references:
         metadata['bundled_reference_sha256'] = bundled_references
+    if source_hashes is not None:
+        metadata['witness_recording_sha256'] = source_hashes
     if cabp_anchors:
         metadata['frontier_anchor_sha256'] = {CABP_ANCHORS[size]: sha256(directory / CABP_ANCHORS[size])
                                              for size in cabp_anchors}
@@ -825,11 +856,11 @@ def _run_locked(family, build_dir, seconds, memory_gib, jobs, output, orders, fi
         metadata.update(oink_git_commit=stamps['oink']['source_commit'], oink_lace_commit=stamps['oink']['lace_commit'],
                         oink_flags=[*OINK_FLAGS, '--lace-deque', str(lace_deque)])
         digests = bundled_winner_digests(family)
-    if output.exists():
-        document = json.loads(output.read_text())
+    if document is not None:
         if (family == 'cabp' and not any(g.get('generated') for g in info['games'])
                 and document.get('worker_bundle_sha256') == SHIPPED_CABP_WORKER[0]):
             metadata['worker_bundle_sha256'], metadata['worker_sha256'] = SHIPPED_CABP_WORKER
+            metadata['pair_plan_sha256'] = SHIPPED_CABP_PLAN
         require(bool(document.get('first_solve')) == first_solve, 'Resume mismatch: first_solve')
         require(bool(document.get('min_t')) == min_t, 'Resume mismatch: min_t')
         require(document.get('frontier_anchor_sha256') == metadata.get('frontier_anchor_sha256'),
@@ -1061,11 +1092,11 @@ def validate_result(row, game, allowed, reference_backend=None):
         require('rounds' not in row, 'Unexpected Oink round count')
     else:
         require(type(row.get('rounds')) is int and row['rounds'] > 0, 'Invalid round count')
-    won, left = row['won'], row['unresolved']
-    require(len(won) == 2 and all(type(n) is int and n >= 0 for n in [*won, left])
+    won, left = row.get('won'), row.get('unresolved')
+    require(isinstance(won, list) and len(won) == 2 and all(type(n) is int and n >= 0 for n in [*won, left])
             and sum(won) + left == game['vertices'] and (left == 0) == (outcome == 'solved'),
             'Winner counts disagree with the outcome or unresolved count')
-    require(row['native_verification'] is True and type(row['independent_winner_check']) is bool,
+    require(row.get('native_verification') is True and type(row.get('independent_winner_check')) is bool,
             'Invalid verification fields')
     digest = row['winner_sha256']
     require((outcome == 'unsolved' and digest is None) or
@@ -1176,6 +1207,7 @@ def validate_document(info, doc, directory, plan, digests, stops=None):
         require(re.fullmatch('[a-f0-9]{64}', doc['worker_bundle_sha256']), 'Invalid worker bundle hash')
         require(not baselines or (doc['jobs'] == 1 and doc['baseline_concurrency'] == BASELINE_CONCURRENCY),
                 'Invalid baseline concurrency policy')
+    check_exclusion_kernel(doc)
     if modern:
         stamps = doc['build_provenance']
         require({name: stamp['sha256'] for name, stamp in stamps.items()} == doc['binary_sha256'] and
@@ -1356,15 +1388,27 @@ def validate_document(info, doc, directory, plan, digests, stops=None):
         require(len(winners) <= 1, 'Solvers disagree')
 
 
-def recorded(family, path=None):
+def recorded(family, path=None, *, optional=False):
     directory = HERE / family
-    doc = json.loads((Path(path) if path else directory / 'results-60s.json').read_text())
+    source = Path(path) if path else directory / 'results-60s.json'
+    try:
+        doc = json.loads(source.read_bytes())
+    except FileNotFoundError:
+        if optional:
+            return None
+        raise
+    if optional and doc['complete'] is False:
+        return None
     require(doc['complete'] is True and doc['family'] == family, 'Incomplete or wrong-family recording')
     info = manifest(family, doc.get('games'))
     plan = {}
-    if doc.get('pairs') and not doc.get('first_solve') and 'pair_plan_sha256' in doc:
+    if doc.get('pairs') and not doc.get('first_solve') and ('pair_plan_sha256' in doc or family == 'nester-mu'):
         explicit = {(g['id'], b): requested_pairs(g, b, doc['pairs']) for g in info['games'] for b in doc['backends']}
-        plan = pair_plan(directory, info['games'], explicit, doc['memory_gib'])
+        sources = None
+        if family == 'nester-mu':
+            sources = doc['witness_recording_sha256']
+            require(isinstance(sources, dict), 'Invalid witness recording hashes')
+        plan = pair_plan(directory, info['games'], explicit, doc['memory_gib'], sources)
     digests = bundled_winner_digests(family) if doc.get('reference_algorithm') == 'zielonka@oink' else {}
     validate_document(info, doc, directory, plan, digests, anchor_stops(info, doc, directory))
     return info, doc
@@ -1372,6 +1416,9 @@ def recorded(family, path=None):
 
 def bundled_winner_digests(family):
     """Use a fixture-checked, verified row and identify its immutable recording."""
+    if family == 'nester-mu':
+        # This family starts with fixture-bound bitsets and collects fresh references on launch.
+        return {}
     name = 'table-orders-canonical-60s.json' if family == 'nester' else 'results-60s.json'
     path = HERE / family / name
     _, checked = recorded(family, path)
@@ -1400,7 +1447,7 @@ def result_text(row):
     return f"{row['outcome']} ({row['timeout_seconds']:g} s cap)"
 
 
-def fixed_maps(info, document):
+def fixed_maps(info, document, *, full_caps=False):
     grids, summary = [], []
     for game in info['games']:
         if not game.get('fixed_map'):
@@ -1408,9 +1455,10 @@ def fixed_maps(info, document):
         for backend in FIXED_BACKENDS:
             rows = [r for r in document['fixed_rows'] if (r['game'], r['backend']) == (game['id'], backend)]
             k_max = max(game['PM_k_max'] if backend.startswith('PM') else game['AD_k_max'])
+            t_max = game['t_max'] if full_caps else game['fixed_t_max']
             grids.append('<figure style="margin:0"><figcaption>' +
                          escape(game['label']) + '</figcaption>' +
-                         grid_svg(backend, rows, k_max, game['fixed_t_max']) + '</figure>')
+                         grid_svg(backend, rows, k_max, t_max) + '</figure>')
             candidates, confirmed, _ = pareto(rows)
             summary.append([game['label'], backend, confirmed, candidates,
                             [(r['k'], r['t']) for r in rows if r['outcome'] in ('timeout', 'memory', 'output limit')]])
@@ -1433,7 +1481,7 @@ def shape_html(shape):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('command', choices=('worker', 'run', 'check'))
-    parser.add_argument('--family', choices=('cabp', 'ladder', 'recursiveladder', 'nester'))
+    parser.add_argument('--family', choices=('cabp', 'ladder', 'recursiveladder', 'nester', 'nester-mu'))
     parser.add_argument('--build-dir', type=Path, default=DEFAULT_BUILD)
     parser.add_argument('--plan-only', action='store_true', help='Print explicit fixed-pair decisions and exit')
     parser.add_argument('--lace-deque', type=int, default=DEFAULT_DEQUE, help='Tasks in the single Lace worker deque')
