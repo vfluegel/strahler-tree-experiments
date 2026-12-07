@@ -17,7 +17,7 @@ for Jupyter and the optional Python dependencies.
 | [06-check-your-own-tree](06-check-your-own-tree.ipynb) | Handwritten trees, violation outlines, repair |
 | [07-symmetric-lifting-kary-nester](07-symmetric-lifting-kary-nester.ipynb) | Binary/ternary lifting event counts, bounded Nester runs and historical parameters |
 | [08-lexicographic-adaptive-nester](08-lexicographic-adaptive-nester.ipynb) | Nester search orders, host trees, linked AD tree/block views and fixed-pair (k,t) maps |
-| [09-adaptive-cabp-swp](09-adaptive-cabp-swp.ipynb) | CABP data sizes 2/4, branching/strong bisimulation, search orders and fixed SIMD STRPM/AD maps |
+| [09-adaptive-cabp-swp](09-adaptive-cabp-swp.ipynb) | CABP data sizes 2/4, branching/strong bisimulation, search orders and fixed STRPM/AD maps |
 | [10-adaptive-ladder](10-adaptive-ladder.ipynb) | Nine ordinary ladder sizes, search orders, endpoint fixed maps and a small live STRPM check |
 | [11-adaptive-recursiveladder](11-adaptive-recursiveladder.ipynb) | Recursive ladders n=2…300, growing priority depth, search orders and fixed AD/STRPM maps |
 
@@ -31,15 +31,17 @@ columns print their definitions; `notebook_support.won_vertices(result, player)`
 combines all wins.
 Notebook 07 labels Strahler numbers as tree metrics; progress-measure rows
 describe occupied measure trees, and AD rows describe dominion decompositions.
-Notebook 08 retains the earlier ten-minute Nester sweeps. Notebooks 08–11
-also compare `table` and `monotone-tab` with the corrected STRPM kernel,
-**60 seconds and 2 GiB per case**, and fresh fixed-pair maps. The monotone
-prefix is generated offline; both orders use ordinary ratio fallback.
+Table-order and fixed-pair runs in notebooks 08–11 request SIMD for
+canonical-prefix STRPM (60 seconds, 2 GiB each). Build differences prevent
+direct PM timing comparisons with each family's lexicographic and ratio sweeps.
+Nester allows ten minutes per [lexicographic](nester/lexicographic-results-simd-600s.json)
+or [ratio](nester/ratio-results-600s.json) case.
+After its precomputed prefix, `monotone-tab` uses `table`'s positive-`t` ratio fallback.
 
 CABP keeps branching and strong bisimulation as separate series. Ordinary
 ladders cover every published rung count from 100 to 50,000; recursive ladders
 grow through n=300. The notebooks read bundled measurements and winner
-references. Running their cells does not repeat the benchmark sweeps.
+references without rerunning sweeps.
 
 To collect a new comparison from the repository root:
 
