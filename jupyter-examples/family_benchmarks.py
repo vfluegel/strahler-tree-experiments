@@ -39,6 +39,11 @@ ROOT = HERE.parent
 WORKER_FILES = ('jupyter-examples/family_benchmarks.py', 'jupyter-examples/family_pair_plan.py',
                 'jupyter-examples/fixed_pair_maps.py', 'jupyter-examples/lexicographic_nester.py',
                 'scripts/gen_host_order.py')
+# Worker bundle and entry point used by the shipped CABP launcher.
+SHIPPED_CABP_REVISION = '186d25a78eba25c6998ce92826e9c3199eb35a9b'
+SHIPPED_CABP_WORKER = ('9f255ac1ad92d0210653a12d368be8346850a329cebac631483c948770a4620b',
+                       '6e98bbf25c3e1d4d0ce89f7864a133272ba4c96c63b92fe49083cf87f389bdf4')
+CABP_ANCHORS = {size: f'adaptive-data{size}-600s.json' for size in (2, 4)}
 DEFAULT_BUILD = ROOT / '.cache/family-tools/local'
 DEFAULT_OINK = ROOT / '.cache/simd-oink/build-zlk/oink'
 DEFAULT_DEQUE = 1_000_000
@@ -62,20 +67,33 @@ def sha256(path):
     return digest.hexdigest()
 
 
-def manifest(family):
+def manifest(family, ids=None, *, include_generated=False):
     name = 'plain-manifest.json' if family == 'nester' else 'manifest.json'
-    document = json.loads((HERE / family / name).read_text())
+    directory = HERE / family
+    document = json.loads((directory / name).read_text())
+    if family == 'cabp' and (include_generated or ids and set(ids).difference(g['id'] for g in document['games'])):
+        for g in json.loads((directory / 'generated/manifest.json').read_bytes())['games']:
+            size, series = g['data_size'], g['series']
+            document['games'].append(dict(g, id=f'cabp-{series}-data{size}', label=f'{series}, data={size}',
+                                          parameter=size, dense_ids=True, generated=True, file='generated/' + g['file'],
+                                          bitset_file=f"references/{g['bitset_sha256']}.winners.gz"))
     if family == 'nester':
         document['games'] = [dict(g, id=f"Nester-{g['n']}", label=f"Nester-{g['n']}",
                                   series='nester', parameter=g['n'], dense_ids=True,
                                   fixed_map=g['n'] in (4, 5), fixed_t_max=min(6, g['t_max']),
                                   fixed_k_max=6) for g in document['games']]
     for game in document['games']:
-        require(sha256(HERE / family / game['file']) == game['sha256'], f"Fixture checksum: {game['file']}")
+        require(sha256(directory / game['file']) == game['sha256'], f"Fixture checksum: {game['file']}")
         expected = bounds(game['vertices'], game['normalized_maximum'])
         require(all(game[key] == value for key, value in expected.items()), 'Invalid manifest bounds')
         require(game['dense_ids'], 'Winner bitsets require IDs 0..N-1')
-    return document
+        if 'bitset_file' in game:
+            path = directory / game['bitset_file']
+            require(sha256(path) == game['bitset_sha256'], f'Reference checksum: {path}')
+            won = load_winners(path, game)
+            check_partition(won, bytes(len(won[0])), game['vertices'])
+            require([sum(map(int.bit_count, side)) for side in won] == game['won_even_odd'], 'Invalid reference counts')
+    return select_games(document, ids)
 
 
 def select_games(info, ids):
@@ -136,26 +154,31 @@ def pin_binary(binary, directory, name):
     return pin_file(binary, directory / digest / name, digest, 0o555), stamp
 
 
-def pin_worker(directory):
+def worker_digest(root):
+    hashes = {name: sha256(root / name) for name in WORKER_FILES}
+    return hashlib.sha256(json.dumps(hashes, sort_keys=True).encode()).hexdigest()
+
+
+def pin_worker(directory, revision=None):
     directory.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=directory) as tmp:
         staged = Path(tmp) / 'bundle'
-        hashes = {}
         for name in WORKER_FILES:
             path = staged / name
             path.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(ROOT / name, path)
+            if revision is None:
+                shutil.copyfile(ROOT / name, path)
+            else:
+                path.write_bytes(subprocess.check_output(['git', 'show', f'{revision}:{name}'], cwd=ROOT))
             path.chmod(0o444)
-            hashes[name] = sha256(path)
-        digest = hashlib.sha256(json.dumps(hashes, sort_keys=True).encode()).hexdigest()
+        digest = worker_digest(staged)
         target = directory / digest
         try:
             staged.rename(target)
         except OSError as error:
             if error.errno not in (errno.ENOTEMPTY, errno.EEXIST):
                 raise
-            require(all(sha256(target / name) == value for name, value in hashes.items()),
-                    f'Corrupt pinned worker bundle: {target}')
+            require(worker_digest(target) == digest, f'Corrupt pinned worker bundle: {target}')
     return target / WORKER_FILES[0], digest
 
 
@@ -682,7 +705,7 @@ def min_t_cases(games, backends):
 def run(family, build_dir, seconds=None, memory_gib=2, jobs=2, output=None, *,
         orders=ORDERS, fixed=True, games=None, backends=None, pairs=None, oink=DEFAULT_OINK,
         lace_deque=DEFAULT_DEQUE, plan_only=False, min_t=False, first_solve=False, expected_build=None,
-        cancellation=None):
+        cancellation=None, cabp_anchors=()):
     """Resume independent order/method/relation frontiers and declared fixed maps."""
     if seconds is None:
         seconds = 600 if family == 'cabp' else 60
@@ -704,11 +727,13 @@ def run(family, build_dir, seconds=None, memory_gib=2, jobs=2, output=None, *,
             except BlockingIOError:
                 sleep(0.1)
         return _run_locked(family, build_dir, seconds, memory_gib, jobs, output, orders, fixed,
-                           games, backends, pairs, oink, lace_deque, plan_only, cancellation, min_t, first_solve, expected_build)
+                           games, backends, pairs, oink, lace_deque, plan_only, cancellation, min_t, first_solve,
+                           expected_build, cabp_anchors)
 
 
 def _run_locked(family, build_dir, seconds, memory_gib, jobs, output, orders, fixed,
-                games, backends, pairs, oink, lace_deque, plan_only, cancellation, min_t, first_solve, expected_build):
+                games, backends, pairs, oink, lace_deque, plan_only, cancellation, min_t, first_solve, expected_build,
+                cabp_anchors):
     import ijson
 
     if not math.isfinite(seconds) or seconds <= 0 or memory_gib < 1 or jobs < 1 or not 1 <= lace_deque <= 2**31 - 1:
@@ -721,7 +746,7 @@ def _run_locked(family, build_dir, seconds, memory_gib, jobs, output, orders, fi
         raise ValueError(f'Choose distinct backends from {allowed}')
     if pairs is not None and not pairs:
         raise ValueError('Specify at least one fixed pair')
-    info = select_games(manifest(family), games)
+    info = manifest(family, games)
     fixed_backends = [b for b in backends if b in FIXED_BACKENDS and (fixed or pairs is not None)]
     adaptive = [b for b in backends if b in BACKENDS and not only_fixed]
     baselines = [b for b in backends if b in BASELINES]
@@ -782,6 +807,13 @@ def _run_locked(family, build_dir, seconds, memory_gib, jobs, output, orders, fi
                     games=[g['id'] for g in info['games']], orders=list(orders), backends=list(backends),
                     fixed_backends=fixed_backends, pairs=[list(p) for p in pairs] if pairs is not None else None,
                     strpm_kernel=pm_kernel(stamps.get('pg2pmdot', {})))
+    bundled_references = {g['id']: g['bitset_sha256'] for g in info['games'] if 'bitset_file' in g}
+    if bundled_references:
+        metadata['bundled_reference_sha256'] = bundled_references
+    if cabp_anchors:
+        metadata['frontier_anchor_sha256'] = {CABP_ANCHORS[size]: sha256(directory / CABP_ANCHORS[size])
+                                             for size in cabp_anchors}
+    stops = anchor_stops(info, metadata, directory)
     if min_t:
         metadata.update(min_t=True, min_t_search='threshold-7')
     if first_solve:
@@ -795,11 +827,16 @@ def _run_locked(family, build_dir, seconds, memory_gib, jobs, output, orders, fi
         digests = bundled_winner_digests(family)
     if output.exists():
         document = json.loads(output.read_text())
+        if (family == 'cabp' and not any(g.get('generated') for g in info['games'])
+                and document.get('worker_bundle_sha256') == SHIPPED_CABP_WORKER[0]):
+            metadata['worker_bundle_sha256'], metadata['worker_sha256'] = SHIPPED_CABP_WORKER
         require(bool(document.get('first_solve')) == first_solve, 'Resume mismatch: first_solve')
         require(bool(document.get('min_t')) == min_t, 'Resume mismatch: min_t')
+        require(document.get('frontier_anchor_sha256') == metadata.get('frontier_anchor_sha256'),
+                'Resume mismatch: frontier anchors')
         for key, value in metadata.items():
             require(key in document and document[key] == value, f'Resume mismatch: {key}')
-        validate_document(info, document, directory, plan, digests)
+        validate_document(info, document, directory, plan, digests, stops)
     else:
         document = dict(metadata, recorded_utc=datetime.now(timezone.utc).isoformat(timespec='seconds'),
                         complete=False, references=[], rows=[], fixed_rows=[], followup_rows=[])
@@ -810,6 +847,12 @@ def _run_locked(family, build_dir, seconds, memory_gib, jobs, output, orders, fi
         return plan
     if document['complete']:
         return document
+    if metadata['worker_bundle_sha256'] != bundle_hash:
+        original = cache / 'workers' / metadata['worker_bundle_sha256']
+        if not original.is_dir():
+            pin_worker(original.parent, SHIPPED_CABP_REVISION)
+        require(worker_digest(original) == original.name, f'Corrupt pinned worker bundle: {original}')
+        runner = original / WORKER_FILES[0]
 
     def checkpoint():
         with tempfile.TemporaryDirectory(dir=output.parent) as tmp:
@@ -840,6 +883,8 @@ def _run_locked(family, build_dir, seconds, memory_gib, jobs, output, orders, fi
                            lace_deque=lace_deque, memory_gib=memory_gib,
                            reference_algorithm=metadata['reference_algorithm'],
                            cache=str(cache), worker_path=str(runner), save_reference=str(pending))
+            if 'bitset_file' in game:
+                request['reference'] = str(directory / game['bitset_file'])
             if use_oink and game['id'] in digests:
                 citation, digest = digests[game['id']]
                 request.update(winner_check_recording=citation, expected_winner_sha256=digest)
@@ -869,14 +914,15 @@ def _run_locked(family, build_dir, seconds, memory_gib, jobs, output, orders, fi
                 # The verified, timed Oink reference is also its baseline measurement.
                 summary = {k: v for k, v in reference.items() if k not in ('game', 'bitset_file', 'bitset_sha256')}
             else:
-                cross_check = reference.get('outcome') == 'solved' and (backend != 'zielonka' or use_oink)
+                live = reference.get('outcome') == 'solved' and (backend != 'zielonka' or use_oink)
+                truth = reference['bitset_file'] if live else game.get('bitset_file')
                 request = dict(game=game, path=fixtures[game['id']], backend=backend,
                                order=order, pair=pair, binaries=binaries, memory_gib=memory_gib, cache=str(cache),
                                worker_path=str(runner),
-                               reference=str(directory / reference['bitset_file']) if cross_check else None)
+                               reference=str(directory / truth) if truth else None)
                 summary = measure(request, seconds, cancellation)
-                if cross_check and backend == 'zielonka' and summary['outcome'] == 'solved':
-                    summary['winner_check_source'] = 'zielonka@oink'
+                if truth and backend == 'zielonka' and summary['outcome'] == 'solved':
+                    summary['winner_check_source'] = 'zielonka@oink' if live else truth
             result = dict(game=game['id'], backend=backend, order=order, **summary)
             if pair is not None:
                 result.update(k=pair[0], t=pair[1], **decision)
@@ -891,7 +937,7 @@ def _run_locked(family, build_dir, seconds, memory_gib, jobs, output, orders, fi
         return target[key]
 
     def frontier(series, backend, order):
-        stopped = None
+        stopped = stops.get((backend, order))
         for game in sorted((g for g in info['games'] if g['series'] == series), key=lambda g: g['parameter']):
             cancellation.check()
             key = game['id'], backend, order
@@ -973,7 +1019,7 @@ def _run_locked(family, build_dir, seconds, memory_gib, jobs, output, orders, fi
             document['followup_policy'] = 'Freshly repeat the fastest successful plain-PM adaptive pair for each mapped case without a fixed solve; these probes do not establish Pareto minimality.'
     cancellation.check()
     document['complete'] = True
-    validate_document(info, document, directory, plan, digests)
+    validate_document(info, document, directory, plan, digests, stops)
     checkpoint()
     return document
 
@@ -1070,11 +1116,46 @@ def indexed(rows, fields):
     return result
 
 
-def validate_document(info, doc, directory, plan, digests):
+def anchor_stops(info, doc, directory):
+    sources = doc.get('frontier_anchor_sha256')
+    if sources is None:
+        return {}
+    require(doc['family'] == 'cabp' and sources and set(sources) <= set(CABP_ANCHORS.values()) and
+            all(g.get('generated') and g['series'] == 'strong-bisim' for g in info['games']),
+            'Invalid CABP frontier anchors')
+    shipped = manifest('cabp')
+    stops = {}
+    for size, name in CABP_ANCHORS.items():
+        if name not in sources:
+            continue
+        raw = (directory / name).read_bytes()
+        require(hashlib.sha256(raw).hexdigest() == sources[name], f'Frontier anchor checksum mismatch: {name}')
+        anchor = json.loads(raw)
+        games = [g for g in shipped['games'] if g['data_size'] == size]
+        require(anchor['complete'] is True and anchor['games'] == [g['id'] for g in games]
+                and anchor['fixed_backends'] == [] and anchor['pairs'] is None
+                and (anchor['worker_bundle_sha256'], anchor['worker_sha256']) in (
+                    (doc['worker_bundle_sha256'], doc['worker_sha256']), SHIPPED_CABP_WORKER)
+                and all(anchor[key] == doc[key] for key in (
+                    'family', 'build_provenance', 'orders', 'backends', 'timeout_seconds', 'memory_gib', 'jobs',
+                    'lifting_backends', 'reference_algorithm', 'reference_timeout_seconds', 'memory_cap_enforced',
+                    'report_size_cap_gib', 'pair_plan_sha256', 'machine', 'ijson_version', 'python_version')),
+                f'Incompatible frontier anchor: {name}')
+        validate_document(dict(shipped, games=games), anchor, directory, {}, {})
+        strong, = (g['id'] for g in games if g['series'] == 'strong-bisim')
+        for row in anchor['rows']:
+            if row['game'] == strong and row['outcome'] != 'solved':
+                stops.setdefault((row['backend'], row['order']), strong)
+    return stops
+
+
+def validate_document(info, doc, directory, plan, digests, stops=None):
     games = {g['id']: g for g in info['games']}
     complete = doc['complete']
     require(type(complete) is bool and doc['pm_algorithm'] == 'strahler' and
             doc['fixture_sha256'] == {g['id']: g['sha256'] for g in games.values()}, 'Invalid recording metadata')
+    require(doc.get('bundled_reference_sha256', {}) ==
+            {gid: g['bitset_sha256'] for gid, g in games.items() if 'bitset_file' in g}, 'Bundled reference SHA mismatch')
     require(math.isfinite(doc['timeout_seconds']) and doc['timeout_seconds'] > 0 and doc['memory_gib'] >= 1
             and doc['jobs'] >= 1, 'Invalid recording limits')
     orders, backends = doc.get('orders', ORDERS), doc.get('backends', BACKENDS)
@@ -1171,7 +1252,9 @@ def validate_document(info, doc, directory, plan, digests):
             require([sum(b.bit_count() for b in side) for side in won] == row['won'] and
                     [winner_digest(bit_vertices(side)) for side in won] == row['winner_sha256'], 'Reference bitset mismatch')
             oracle = digests.get(gid) if algorithm == 'zielonka@oink' else None
-            require(row['independent_winner_check'] == bool(oracle) and
+            if 'bitset_file' in game:
+                require(won == load_winners(directory / game['bitset_file'], game), 'Bundled reference mismatch')
+            require(row['independent_winner_check'] == bool(oracle or game.get('bitset_file')) and
                     (not oracle or (row['winner_check_recording'], row['winner_sha256']) == oracle),
                     'Incorrect reference winner check')
 
@@ -1211,6 +1294,11 @@ def validate_document(info, doc, directory, plan, digests):
             local = row.get('local_solve_seconds')
             require(valid_time(local) and local <= row['native_cli_seconds'] + 0.0005, 'Invalid local solver time')
 
+    fallback = {}
+    for gid, game in games.items():
+        if 'bitset_file' in game and refs.get((gid,), {}).get('outcome') != 'solved':
+            won = load_winners(directory / game['bitset_file'], game)
+            fallback[gid] = dict(won=game['won_even_odd'], winner_sha256=[winner_digest(bit_vertices(s)) for s in won])
     for group in (refs, rows, cells, followups):
         for row in group.values():
             gid = row['game']
@@ -1222,24 +1310,26 @@ def validate_document(info, doc, directory, plan, digests):
             if row['outcome'] not in ('solved', 'unsolved'):
                 continue
             ref = refs.get((gid,), {})
-            verified = ref.get('outcome') == 'solved'
-            if verified:
-                require(all(count <= truth for count, truth in zip(row['won'], ref['won'])),
+            live = ref.get('outcome') == 'solved'
+            truth = ref if live else fallback.get(gid)
+            if truth:
+                require(all(count <= count_limit for count, count_limit in zip(row['won'], truth['won'])),
                         'Certified win count exceeds the reference')
-            if verified and row['outcome'] == 'solved':
-                require(row['winner_sha256'] == ref['winner_sha256'] and row['won'] == ref['won'], 'Winner mismatch')
+                if row['outcome'] == 'solved':
+                    require(row['winner_sha256'] == truth['winner_sha256'] and row['won'] == truth['won'], 'Winner mismatch')
             if algorithm == 'zielonka@oink' and row['backend'] == 'zielonka@oink':
                 continue
+            verified = bool(truth)
             if row['backend'] == 'zielonka':
-                verified = verified and algorithm == 'zielonka@oink'
-                require(row.get('winner_check_source') == ('zielonka@oink' if verified else None),
-                        'Incorrect local Zielonka oracle')
+                source = 'zielonka@oink' if live and algorithm == 'zielonka@oink' else games[gid].get('bitset_file')
+                require(row.get('winner_check_source') == source, 'Incorrect local Zielonka oracle')
+                verified = bool(source)
             require(row['independent_winner_check'] is verified, 'Incorrect independent winner check')
 
     for order in orders:
         for backend in adaptive:
             for series in {g['series'] for g in games.values()}:
-                stopped = None
+                stopped = (stops or {}).get((backend, order))
                 gap = False
                 for game in sorted((g for g in games.values() if g['series'] == series), key=lambda g: g['parameter']):
                     row = rows.get((game['id'], backend, order))
@@ -1270,13 +1360,13 @@ def recorded(family, path=None):
     directory = HERE / family
     doc = json.loads((Path(path) if path else directory / 'results-60s.json').read_text())
     require(doc['complete'] is True and doc['family'] == family, 'Incomplete or wrong-family recording')
-    info = select_games(manifest(family), doc.get('games'))
+    info = manifest(family, doc.get('games'))
     plan = {}
     if doc.get('pairs') and not doc.get('first_solve') and 'pair_plan_sha256' in doc:
         explicit = {(g['id'], b): requested_pairs(g, b, doc['pairs']) for g in info['games'] for b in doc['backends']}
         plan = pair_plan(directory, info['games'], explicit, doc['memory_gib'])
     digests = bundled_winner_digests(family) if doc.get('reference_algorithm') == 'zielonka@oink' else {}
-    validate_document(info, doc, directory, plan, digests)
+    validate_document(info, doc, directory, plan, digests, anchor_stops(info, doc, directory))
     return info, doc
 
 

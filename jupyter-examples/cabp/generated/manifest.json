@@ -541,7 +541,8 @@
         480104
       ],
       "solve_seconds": 0.065789979,
-      "outcome": "verified"
+      "outcome": "verified",
+      "bitset_sha256": "57d56743bc8035441c5ae9ea96a15fb3e37384417e74ddfd744d79ac63206c62"
     },
     {
       "series": "strong-bisim",
@@ -664,7 +665,8 @@
         643084
       ],
       "solve_seconds": 0.088094945,
-      "outcome": "verified"
+      "outcome": "verified",
+      "bitset_sha256": "abc831471352f1000bddc7200fa9f7cbed644a3bd6617482fc4bcc4d9daa9cec"
     },
     {
       "series": "strong-bisim",
@@ -787,7 +789,8 @@
         1036004
       ],
       "solve_seconds": 0.147089476,
-      "outcome": "verified"
+      "outcome": "verified",
+      "bitset_sha256": "ce0d076184db3363e659c17cefac7de427583075bc092066469be27398879fbc"
     }
   ],
   "limits_reached": [

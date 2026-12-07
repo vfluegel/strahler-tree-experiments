@@ -70,8 +70,9 @@ def threshold(builds):
 def comparison_result(head, old):
     if head is None:
         return 'open: no fixed HEAD witness'
-    if any(row['outcome'] == 'solved' for row in old):
-        if any(row['outcome'] not in ('solved', 'unsolved') for row in old):
+    old_solve = next((row for row in old if row['outcome'] == 'solved'), None)
+    if old_solve is not None:
+        if any(row['outcome'] != 'unsolved' for row in old if row['t'] < old_solve['t']):
             return 'open: old solve with a smaller old budget unresolved'
         return 'old also solves at or below the HEAD witness'
     if [r['t'] for r in old] == list(range(head['t'] + 1)) and all(r['outcome'] == 'unsolved' for r in old):
@@ -241,7 +242,7 @@ def oink_case(args, seconds_limit=600, *, cancellation=None):
 
 
 def run_oink(oink, games):
-    fixtures = {g['id']: family.pin_file(CABP / g['file'], PINS / 'fixtures' / g['sha256'] / g['file'],
+    fixtures = {g['id']: family.pin_file(CABP / g['file'], PINS / 'fixtures' / g['sha256'] / Path(g['file']).name,
                                           g['sha256'], 0o444) for g in games}
     tasks = [(build, oink[build], g, fixtures[g['id']], solver)
              for build, g, solver in product(oink, games, ('strpm', 'strpm-simd'))]
@@ -249,16 +250,44 @@ def run_oink(oink, games):
         raise SystemExit('Oink errors recorded. Inspect the per-case JSON.')
 
 
+def decisive(builds, games):
+    ids = [g['id'] for g in games]
+    native_run(builds, 'new', 'decisive-ad-sym', games=ids, backends=['AD-sym'], pairs=[(1, 0)])
+    head = native_run(builds, 'new', 'decisive-pm-iter-new', games=ids, backends=['PM+iter'], pairs=[(2, 1)])
+    old = native_run(builds, 'old', 'decisive-pm-iter-old', games=ids, backends=['PM+iter'], pairs=[(2, 0), (2, 1)])
+    for row in head['fixed_rows']:
+        prior = sorted((r for r in old['fixed_rows'] if r['game'] == row['game']), key=lambda r: r['t'])
+        print(row['game'], 'PM+iter at k=2:', comparison_result(row if row['outcome'] == 'solved' else None, prior))
+
+
+def generated(builds, oink, games):
+    ids = [g['id'] for g in games]
+    anchors = [size for size, name in family.CABP_ANCHORS.items()
+               if (CABP / name).is_file() and json.loads((CABP / name).read_bytes())['complete']]
+    # Standalone frontiers with fewer anchors keep separate checkpoints.
+    label = 'generated-adaptive-' + ('after-' + '-'.join(map(str, anchors)) if anchors else 'from-5')
+    native_run(builds, 'new', label, games=ids, orders=family.SUPPORTED_ORDERS, fixed=False, cabp_anchors=anchors)
+    run_oink(oink, games)
+    baseline_build = dict(builds['new'], oink=oink['new'][1])
+    native_run({'new': baseline_build}, 'new', 'generated-zielonka-serial', jobs=1, games=ids,
+               backends=family.BASELINES, oink=CACHE / 'oink-new/oink')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('stage', nargs='?', default='all',
-                        choices=('all', 'default', 'preflight', 'target', 'oink', 'compare', 'adaptive', 'min-t'))
+                        choices=('all', 'default', 'preflight', 'decisive', 'target', 'generated', 'oink', 'compare',
+                                 'adaptive', 'min-t'))
     stage = parser.parse_args().stage
     builds, oink = preflight()
-    games = family.manifest('cabp')['games']
-    if stage == 'preflight':
-        print('Validated both native and both Oink builds and four CABP fixtures.')
     all_stages = stage in ('all', 'default')
+    catalog = family.manifest('cabp', include_generated=all_stages or stage in ('preflight', 'decisive', 'generated'))['games']
+    games = [g for g in catalog if not g.get('generated')]
+    new = [g for g in catalog if g.get('generated') and g['series'] == 'strong-bisim']
+    if stage == 'preflight':
+        print(f'Validated both native and both Oink builds and {len(catalog)} CABP fixtures.')
+    if all_stages or stage == 'decisive':
+        decisive(builds, new)
     target = threshold(builds) if all_stages or stage == 'target' else None
     if all_stages or stage == 'oink':
         run_oink(oink, games)
@@ -268,6 +297,8 @@ def main():
         for size in (2, 4):
             native_run(builds, 'new', f'adaptive-data{size}', games=[g['id'] for g in games if g['data_size'] == size],
                        orders=family.SUPPORTED_ORDERS, fixed=False)
+    if all_stages or stage == 'generated':
+        generated(builds, oink, new)
     if stage == 'min-t':
         for build in ('new', 'old'):
             native_run(builds, build, 'min-t-' + build, min_t=True,

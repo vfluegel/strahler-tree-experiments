@@ -1,0 +1,639 @@
+{
+ "family": "cabp",
+ "timeout_seconds": 600,
+ "memory_gib": 2,
+ "jobs": 2,
+ "reference_algorithm": "zielonka",
+ "reference_timeout_seconds": 600,
+ "memory_cap_enforced": true,
+ "report_size_cap_gib": 2,
+ "python_version": "3.14.10",
+ "source_commit": "3f7b033a642664935978692575c859938041e6d7",
+ "worker_bundle_sha256": "cc936b4c0f62617379cdb1759d6499cc41acef91f9af6f6c43bb3d11acbb79ac",
+ "worker_sha256": "c5fae9de0f67a998315992778a76ac371a29aeea017e3274bcde79121d81bcd6",
+ "pair_plan_sha256": "144dc661b4958dcd235d14b2c3f588dcccb8e6ebdb5d300cc1d697fd1d3d4a61",
+ "ijson_version": "3.6.0",
+ "machine": "Linux x86_64, 4 CPUs",
+ "fixture_sha256": {
+  "cabp-strong-bisim-data5": "72d065a6e43e9441208fdc76c0e3f43af1d93b43eb44ba3230704fe3dfb4e563",
+  "cabp-strong-bisim-data6": "844bd3e026f31a0370d0b2124c0dd7267d2d9bab3d02539227b0843aaf57ee36",
+  "cabp-strong-bisim-data8": "26add1f32d69e7b0d77375882c56d00891df5773ed82627edbabb50aed7df14c"
+ },
+ "pinned_fixtures": {
+  "cabp-strong-bisim-data5": "fixtures/72d065a6e43e9441208fdc76c0e3f43af1d93b43eb44ba3230704fe3dfb4e563/cabp-data5-strong-bisim.pg.bz2",
+  "cabp-strong-bisim-data6": "fixtures/844bd3e026f31a0370d0b2124c0dd7267d2d9bab3d02539227b0843aaf57ee36/cabp-data6-strong-bisim.pg.bz2",
+  "cabp-strong-bisim-data8": "fixtures/26add1f32d69e7b0d77375882c56d00891df5773ed82627edbabb50aed7df14c/cabp-data8-strong-bisim.pg.bz2"
+ },
+ "build_provenance": {
+  "pg2adot": {
+   "source_commit": "3f7b033a642664935978692575c859938041e6d7",
+   "patch_sha256": "0e5a0314aba5fa8dfe3cf07af065f6feacaf3cde3d024187338cc8a9490c4b3a",
+   "sha256": "463e7dd458f92fd9e24987143fca3f219b500aaefa0e91d0b7c92162dfef0f7c"
+  },
+  "pg2pmdot": {
+   "source_commit": "3f7b033a642664935978692575c859938041e6d7",
+   "patch_sha256": "0e5a0314aba5fa8dfe3cf07af065f6feacaf3cde3d024187338cc8a9490c4b3a",
+   "sha256": "0daecc3a0d4e69e145b97d922dc3af1123bc64328f8d67cf3324c4be928becb8"
+  }
+ },
+ "binary_sha256": {
+  "pg2adot": "463e7dd458f92fd9e24987143fca3f219b500aaefa0e91d0b7c92162dfef0f7c",
+  "pg2pmdot": "0daecc3a0d4e69e145b97d922dc3af1123bc64328f8d67cf3324c4be928becb8"
+ },
+ "version": "pg2adot 0.4.2.dev54+g3f7b033.dirty (git v0.4.1-54-g3f7b033-dirty)",
+ "pm_algorithm": "strahler",
+ "requested_pm_backend": "simd",
+ "lifting_backends": {
+  "STRAHLER_AD_BACKEND": "auto",
+  "STRAHLER_PM_BACKEND": "simd"
+ },
+ "timing": "End-to-end worker including decompression, solve, verification, output and winner checks. Local Zielonka uses verified winner-only JSON. local_solve_seconds times the decomposition before verification.",
+ "games": [
+  "cabp-strong-bisim-data5",
+  "cabp-strong-bisim-data6",
+  "cabp-strong-bisim-data8"
+ ],
+ "orders": [],
+ "backends": [
+  "PM+iter"
+ ],
+ "fixed_backends": [
+  "PM+iter"
+ ],
+ "pairs": [
+  [
+   2,
+   0
+  ],
+  [
+   2,
+   1
+  ]
+ ],
+ "strpm_kernel": "pre-canonical-prefix",
+ "bundled_reference_sha256": {
+  "cabp-strong-bisim-data5": "57d56743bc8035441c5ae9ea96a15fb3e37384417e74ddfd744d79ac63206c62",
+  "cabp-strong-bisim-data6": "abc831471352f1000bddc7200fa9f7cbed644a3bd6617482fc4bcc4d9daa9cec",
+  "cabp-strong-bisim-data8": "ce0d076184db3363e659c17cefac7de427583075bc092066469be27398879fbc"
+ },
+ "recorded_utc": "2026-12-07T15:58:59+00:00",
+ "complete": true,
+ "references": [
+  {
+   "game": "cabp-strong-bisim-data5",
+   "seconds": 1.802,
+   "timeout_seconds": 600,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": null,
+   "parameters": [
+    {},
+    {}
+   ],
+   "unresolved": 0,
+   "won": [
+    0,
+    480104
+   ],
+   "winner_sha256": [
+    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "837564b0760a6d3c047f91cec70855cf92e97310241cfeddb1c123dfaa365dc0"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": [
+    null,
+    {
+     "h": 3,
+     "H": 0,
+     "T": 0,
+     "S": 0,
+     "children": [
+      {
+       "h": 1,
+       "H": 1,
+       "T": 9242,
+       "S": 470861,
+       "children": []
+      }
+     ]
+    }
+   ],
+   "metrics": {
+    "trees": [
+     {
+      "nodes": 0,
+      "leaves": 0,
+      "internal_nodes": 0,
+      "height": 0,
+      "width": 0,
+      "max_arity": 0,
+      "mean_internal_arity": 0.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 0,
+      "mean_leaf_depth": 0.0,
+      "strahler": 0
+     },
+     {
+      "nodes": 2,
+      "leaves": 1,
+      "internal_nodes": 1,
+      "height": 2,
+      "width": 1,
+      "max_arity": 1,
+      "mean_internal_arity": 1.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 2,
+      "mean_leaf_depth": 2.0,
+      "strahler": 1
+     }
+    ],
+    "shaves": []
+   },
+   "native_cli_seconds": 0.489,
+   "report_bytes": 6500227,
+   "peak_rss_mib": 73.49,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation",
+   "bitset_file": "references/57d56743bc8035441c5ae9ea96a15fb3e37384417e74ddfd744d79ac63206c62.winners.gz",
+   "bitset_sha256": "57d56743bc8035441c5ae9ea96a15fb3e37384417e74ddfd744d79ac63206c62"
+  },
+  {
+   "game": "cabp-strong-bisim-data6",
+   "seconds": 2.356,
+   "timeout_seconds": 600,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": null,
+   "parameters": [
+    {},
+    {}
+   ],
+   "unresolved": 0,
+   "won": [
+    0,
+    643084
+   ],
+   "winner_sha256": [
+    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "cf4855a68c9e4e4024332d0e4b93a022265c07ce9a436d46803890ac3bab3565"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": [
+    null,
+    {
+     "h": 3,
+     "H": 0,
+     "T": 0,
+     "S": 0,
+     "children": [
+      {
+       "h": 1,
+       "H": 1,
+       "T": 12098,
+       "S": 630985,
+       "children": []
+      }
+     ]
+    }
+   ],
+   "metrics": {
+    "trees": [
+     {
+      "nodes": 0,
+      "leaves": 0,
+      "internal_nodes": 0,
+      "height": 0,
+      "width": 0,
+      "max_arity": 0,
+      "mean_internal_arity": 0.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 0,
+      "mean_leaf_depth": 0.0,
+      "strahler": 0
+     },
+     {
+      "nodes": 2,
+      "leaves": 1,
+      "internal_nodes": 1,
+      "height": 2,
+      "width": 1,
+      "max_arity": 1,
+      "mean_internal_arity": 1.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 2,
+      "mean_leaf_depth": 2.0,
+      "strahler": 1
+     }
+    ],
+    "shaves": []
+   },
+   "native_cli_seconds": 0.654,
+   "report_bytes": 8781948,
+   "peak_rss_mib": 98.0,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation",
+   "bitset_file": "references/abc831471352f1000bddc7200fa9f7cbed644a3bd6617482fc4bcc4d9daa9cec.winners.gz",
+   "bitset_sha256": "abc831471352f1000bddc7200fa9f7cbed644a3bd6617482fc4bcc4d9daa9cec"
+  },
+  {
+   "game": "cabp-strong-bisim-data8",
+   "seconds": 3.729,
+   "timeout_seconds": 600,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": null,
+   "parameters": [
+    {},
+    {}
+   ],
+   "unresolved": 0,
+   "won": [
+    0,
+    1036004
+   ],
+   "winner_sha256": [
+    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "67bc73d947f06bd0b64dc738f7aac56b46cecb61efc3e676ca43da3b0cb34c5b"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": [
+    null,
+    {
+     "h": 3,
+     "H": 0,
+     "T": 0,
+     "S": 0,
+     "children": [
+      {
+       "h": 1,
+       "H": 1,
+       "T": 18818,
+       "S": 1017185,
+       "children": []
+      }
+     ]
+    }
+   ],
+   "metrics": {
+    "trees": [
+     {
+      "nodes": 0,
+      "leaves": 0,
+      "internal_nodes": 0,
+      "height": 0,
+      "width": 0,
+      "max_arity": 0,
+      "mean_internal_arity": 0.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 0,
+      "mean_leaf_depth": 0.0,
+      "strahler": 0
+     },
+     {
+      "nodes": 2,
+      "leaves": 1,
+      "internal_nodes": 1,
+      "height": 2,
+      "width": 1,
+      "max_arity": 1,
+      "mean_internal_arity": 1.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 2,
+      "mean_leaf_depth": 2.0,
+      "strahler": 1
+     }
+    ],
+    "shaves": []
+   },
+   "native_cli_seconds": 1.065,
+   "report_bytes": 14354837,
+   "peak_rss_mib": 156.73,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation",
+   "bitset_file": "references/ce0d076184db3363e659c17cefac7de427583075bc092066469be27398879fbc.winners.gz",
+   "bitset_sha256": "ce0d076184db3363e659c17cefac7de427583075bc092066469be27398879fbc"
+  }
+ ],
+ "rows": [],
+ "fixed_rows": [
+  {
+   "game": "cabp-strong-bisim-data5",
+   "backend": "PM+iter",
+   "order": null,
+   "seconds": 1.486,
+   "timeout_seconds": 600,
+   "memory_gib": 2,
+   "outcome": "unsolved",
+   "rounds": 1,
+   "final_pair": [
+    2,
+    0
+   ],
+   "parameters": [
+    {
+     "k": 2,
+     "t": 0,
+     "bits": 0,
+     "depth": 1
+    },
+    {
+     "k": 2,
+     "t": 0,
+     "bits": 0,
+     "depth": 2
+    }
+   ],
+   "unresolved": 480104,
+   "won": [
+    0,
+    0
+   ],
+   "winner_sha256": null,
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": null,
+   "round_progress": [
+    0
+   ],
+   "native_cli_seconds": 0.645,
+   "report_bytes": 3250270,
+   "peak_rss_mib": 123.2,
+   "dispatch": {
+    "simd": 2,
+    "scalar": 0
+   },
+   "stage": "solution reduction and winner validation",
+   "k": 2,
+   "t": 0,
+   "estimated_host_bytes": 2400530
+  },
+  {
+   "game": "cabp-strong-bisim-data5",
+   "backend": "PM+iter",
+   "order": null,
+   "seconds": 1.708,
+   "timeout_seconds": 600,
+   "memory_gib": 2,
+   "outcome": "unsolved",
+   "rounds": 1,
+   "final_pair": [
+    2,
+    1
+   ],
+   "parameters": [
+    {
+     "k": 2,
+     "t": 1,
+     "bits": 0,
+     "depth": 1
+    },
+    {
+     "k": 2,
+     "t": 1,
+     "bits": 0,
+     "depth": 2
+    }
+   ],
+   "unresolved": 480104,
+   "won": [
+    0,
+    0
+   ],
+   "winner_sha256": null,
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": null,
+   "round_progress": [
+    0
+   ],
+   "native_cli_seconds": 0.87,
+   "report_bytes": 3250270,
+   "peak_rss_mib": 123.29,
+   "dispatch": {
+    "simd": 2,
+    "scalar": 0
+   },
+   "stage": "solution reduction and winner validation",
+   "k": 2,
+   "t": 1,
+   "estimated_host_bytes": 4801060
+  },
+  {
+   "game": "cabp-strong-bisim-data6",
+   "backend": "PM+iter",
+   "order": null,
+   "seconds": 1.911,
+   "timeout_seconds": 600,
+   "memory_gib": 2,
+   "outcome": "unsolved",
+   "rounds": 1,
+   "final_pair": [
+    2,
+    0
+   ],
+   "parameters": [
+    {
+     "k": 2,
+     "t": 0,
+     "bits": 0,
+     "depth": 1
+    },
+    {
+     "k": 2,
+     "t": 0,
+     "bits": 0,
+     "depth": 2
+    }
+   ],
+   "unresolved": 643084,
+   "won": [
+    0,
+    0
+   ],
+   "winner_sha256": null,
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": null,
+   "round_progress": [
+    0
+   ],
+   "native_cli_seconds": 0.864,
+   "report_bytes": 4391131,
+   "peak_rss_mib": 172.07,
+   "dispatch": {
+    "simd": 2,
+    "scalar": 0
+   },
+   "stage": "solution reduction and winner validation",
+   "k": 2,
+   "t": 0,
+   "estimated_host_bytes": 3215430
+  },
+  {
+   "game": "cabp-strong-bisim-data6",
+   "backend": "PM+iter",
+   "order": null,
+   "seconds": 2.219,
+   "timeout_seconds": 600,
+   "memory_gib": 2,
+   "outcome": "unsolved",
+   "rounds": 1,
+   "final_pair": [
+    2,
+    1
+   ],
+   "parameters": [
+    {
+     "k": 2,
+     "t": 1,
+     "bits": 0,
+     "depth": 1
+    },
+    {
+     "k": 2,
+     "t": 1,
+     "bits": 0,
+     "depth": 2
+    }
+   ],
+   "unresolved": 643084,
+   "won": [
+    0,
+    0
+   ],
+   "winner_sha256": null,
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": null,
+   "round_progress": [
+    0
+   ],
+   "native_cli_seconds": 1.178,
+   "report_bytes": 4391131,
+   "peak_rss_mib": 173.93,
+   "dispatch": {
+    "simd": 2,
+    "scalar": 0
+   },
+   "stage": "solution reduction and winner validation",
+   "k": 2,
+   "t": 1,
+   "estimated_host_bytes": 6430860
+  },
+  {
+   "game": "cabp-strong-bisim-data8",
+   "backend": "PM+iter",
+   "order": null,
+   "seconds": 3.018,
+   "timeout_seconds": 600,
+   "memory_gib": 2,
+   "outcome": "unsolved",
+   "rounds": 1,
+   "final_pair": [
+    2,
+    0
+   ],
+   "parameters": [
+    {
+     "k": 2,
+     "t": 0,
+     "bits": 0,
+     "depth": 1
+    },
+    {
+     "k": 2,
+     "t": 0,
+     "bits": 0,
+     "depth": 2
+    }
+   ],
+   "unresolved": 1036004,
+   "won": [
+    0,
+    0
+   ],
+   "winner_sha256": null,
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": null,
+   "round_progress": [
+    0
+   ],
+   "native_cli_seconds": 1.413,
+   "report_bytes": 7177576,
+   "peak_rss_mib": 276.09,
+   "dispatch": {
+    "simd": 2,
+    "scalar": 0
+   },
+   "stage": "solution reduction and winner validation",
+   "k": 2,
+   "t": 0,
+   "estimated_host_bytes": 5180030
+  },
+  {
+   "game": "cabp-strong-bisim-data8",
+   "backend": "PM+iter",
+   "order": null,
+   "seconds": 3.497,
+   "timeout_seconds": 600,
+   "memory_gib": 2,
+   "outcome": "unsolved",
+   "rounds": 1,
+   "final_pair": [
+    2,
+    1
+   ],
+   "parameters": [
+    {
+     "k": 2,
+     "t": 1,
+     "bits": 0,
+     "depth": 1
+    },
+    {
+     "k": 2,
+     "t": 1,
+     "bits": 0,
+     "depth": 2
+    }
+   ],
+   "unresolved": 1036004,
+   "won": [
+    0,
+    0
+   ],
+   "winner_sha256": null,
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": null,
+   "round_progress": [
+    0
+   ],
+   "native_cli_seconds": 1.889,
+   "report_bytes": 7177576,
+   "peak_rss_mib": 279.02,
+   "dispatch": {
+    "simd": 2,
+    "scalar": 0
+   },
+   "stage": "solution reduction and winner validation",
+   "k": 2,
+   "t": 1,
+   "estimated_host_bytes": 10360060
+  }
+ ],
+ "followup_rows": []
+}

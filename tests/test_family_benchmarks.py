@@ -165,12 +165,15 @@ def test_cabp_oink_resume_requires_matching_finished_record(tmp_path, monkeypatc
 
 
 @pytest.mark.parametrize(('stage', 'expected'), [
-    (None, ['threshold', 'oink', 'compare', 'adaptive-data2', 'adaptive-data4']),
-    ('all', ['threshold', 'oink', 'compare', 'adaptive-data2', 'adaptive-data4']),
-    ('target', ['threshold']), ('oink', ['oink']), ('compare', ['compare']),
+    (stage, ['decisive', 'threshold', 'oink', 'compare', 'adaptive-data2', 'adaptive-data4', 'generated'])
+    for stage in (None, 'all', 'default')
+] + [
+    ('decisive', ['decisive']),
+    ('target', ['threshold']), ('generated', ['generated']), ('oink', ['oink']), ('compare', ['compare']),
     ('adaptive', ['adaptive-data2', 'adaptive-data4']), ('min-t', ['min-t-new', 'min-t-old'])])
 def test_cabp_launcher_stages(monkeypatch, stage, expected):
     calls = []
+    shipped = family.manifest('cabp')['games']
 
     def native(builds, build, label, **options):
         calls.append(label)
@@ -178,16 +181,77 @@ def test_cabp_launcher_stages(monkeypatch, stage, expected):
             assert options == dict(games=[cabp.BRANCH4], backends=['PM'], pairs=[(1, 0), (2, 7), (3, 7)])
         if label == 'min-t-old':
             assert options['backends'] == ['PM', 'PM+iter']
+        if label.startswith('adaptive-data'):
+            size = int(label.removeprefix('adaptive-data'))
+            assert options['games'] == [g['id'] for g in shipped if g['data_size'] == size]
         return {'fixed_rows': []}
+
+    def shipped_stage(label, games):
+        assert games == shipped
+        calls.append(label)
+
+    def generated_stage(label, games):
+        assert [g['data_size'] for g in games] == [5, 6, 8]
+        assert all(g['generated'] and g['series'] == 'strong-bisim' for g in games)
+        calls.append(label)
 
     monkeypatch.setattr(sys, 'argv', ['cabp'] + ([stage] if stage else []))
     monkeypatch.setattr(cabp, 'preflight', lambda: ({}, {}))
-    monkeypatch.setattr(family, 'manifest', lambda _: {'games': []})
     monkeypatch.setattr(cabp, 'native_run', native)
-    monkeypatch.setattr(cabp, 'compare', lambda *args: calls.append('compare'))
-    monkeypatch.setattr(cabp, 'run_oink', lambda *args: calls.append('oink'))
+    monkeypatch.setattr(cabp, 'decisive', lambda builds, games: generated_stage('decisive', games))
+    monkeypatch.setattr(cabp, 'generated', lambda builds, oink, games: generated_stage('generated', games))
+    monkeypatch.setattr(cabp, 'compare', lambda builds, games, target: shipped_stage('compare', games))
+    monkeypatch.setattr(cabp, 'run_oink', lambda oink, games: shipped_stage('oink', games))
     cabp.main()
     assert calls == expected
+
+
+@pytest.mark.parametrize('anchors', [[], [2], [2, 4]])
+def test_generated_cabp_stage(monkeypatch, tmp_path, anchors):
+    catalog = family.manifest('cabp', include_generated=True)['games']
+    new = [g for g in catalog if g.get('generated')]
+    ids = [g['id'] for g in new]
+    assert [g['data_size'] for g in new] == [5, 6, 8]
+    assert family.manifest('cabp', ids)['games'] == new
+    records, oink_tasks = {}, []
+
+    def collect(name, build, *, output, seconds, memory_gib, **options):
+        assert name == 'cabp' and (seconds, memory_gib) == (600, 2)
+        assert build == cabp.CACHE / ('native-' + options['expected_build']['revision'])
+        records[output.name] = options
+        return {'fixed_rows': []}
+
+    for size, name in family.CABP_ANCHORS.items():
+        (tmp_path / name).write_text(json.dumps(dict(complete=size in anchors)))
+    (tmp_path / 'generated').symlink_to(cabp.CABP / 'generated')
+    monkeypatch.setattr(cabp, 'CABP', tmp_path)
+    monkeypatch.setattr(family, 'run', collect)
+    monkeypatch.setattr(cabp, 'PINS', tmp_path)
+    monkeypatch.setattr(cabp, 'run_cases', lambda fn, tasks: oink_tasks.extend(tasks) or [])
+    tools = {b: ('oink-' + b, {'build': b}) for b in ('old', 'new')}
+    builds = {revision: dict(revision=revision) for revision in ('old', 'new')}
+    cabp.decisive(builds, new)
+    for label, build, backend, pairs in [('ad-sym', 'new', 'AD-sym', [(1, 0)]),
+                                         ('pm-iter-new', 'new', 'PM+iter', [(2, 1)]),
+                                         ('pm-iter-old', 'old', 'PM+iter', [(2, 0), (2, 1)])]:
+        assert records.pop(f'decisive-{label}-600s.json') == dict(
+            games=ids, backends=[backend], pairs=pairs, jobs=2, expected_build=builds[build])
+
+    cabp.generated(builds, tools, new)
+    suffix = 'after-' + '-'.join(map(str, anchors)) if anchors else 'from-5'
+    adaptive = records.pop(f'generated-adaptive-{suffix}-600s.json')
+    assert adaptive['games'] == ids and adaptive['cabp_anchors'] == anchors
+    assert adaptive['orders'] == family.SUPPORTED_ORDERS and not adaptive['fixed']
+    assert adaptive.get('backends', family.BACKENDS) == family.BACKENDS and adaptive['jobs'] == 2
+    serial = records.pop('generated-zielonka-serial-600s.json')
+    assert serial['games'] == ids and serial['jobs'] == 1 and set(serial['backends']) == set(family.BASELINES)
+    assert serial['oink'] == cabp.CACHE / 'oink-new/oink' and serial['expected_build']['oink'] == tools['new'][1]
+    assert not records
+    assert {(b, g['id'], s) for b, _, g, _, s in oink_tasks} == {
+        (b, gid, s) for b in tools for gid in ids for s in ('strpm', 'strpm-simd')}
+    for build, tool, g, path, _ in oink_tasks:
+        assert tool == tools[build] and Path(path).parent == tmp_path / 'fixtures' / g['sha256']
+        assert family.sha256(path) == g['sha256']
 
 
 def test_cabp_old_scan_requires_every_partial():
@@ -200,6 +264,8 @@ def test_cabp_old_scan_requires_every_partial():
     rows[2]['outcome'] = 'solved'
     assert cabp.comparison_result(head, rows).startswith('open')
     rows[0]['outcome'] = 'unsolved'
+    assert cabp.comparison_result(head, rows).startswith('old also solves')
+    rows[0]['outcome'], rows[2]['outcome'] = 'solved', 'timeout'
     assert cabp.comparison_result(head, rows).startswith('old also solves')
 
 
@@ -472,6 +538,123 @@ def nester_workspace(tmp_path, monkeypatch):
     monkeypatch.setattr(family, 'HERE', directory.parent)
 
 
+@pytest.fixture
+def cabp_workspace(tmp_path, monkeypatch):
+    toy = family.manifest('nester')['games'][1]
+    directory = tmp_path / 'jupyter-examples/cabp'
+    directory.mkdir(parents=True)
+    (directory / toy['file']).symlink_to(family.HERE / 'nester' / toy['file'])
+    (directory / 'results-60s.json').write_text('{}')
+    games = [dict(toy, id=f'cabp-{series}-data{d}', data_size=d, parameter=d, series=series,
+                  generated=d > 4, fixed_map=False)
+             for d in (2, 4, 5, 6, 8)
+             for series in (('branching-bisim', 'strong-bisim') if d <= 4 else ('strong-bisim',))]
+    monkeypatch.setattr(family, 'HERE', directory.parent)
+    monkeypatch.setattr(family, 'manifest', lambda name, ids=None: family.select_games(
+        dict(games=games if ids else [g for g in games if not g['generated']]), ids))
+    return directory, games
+
+
+@pytest.mark.parametrize('complete', [True, False])
+def test_shipped_threshold_resumes_original_worker(case_request, cabp_workspace, worker_checkout, monkeypatch, complete):
+    directory, _ = cabp_workspace
+    monkeypatch.setattr(family, 'ROOT', worker_checkout)
+    output = directory / 'threshold-600s.json'
+
+    def run():
+        return family.run('cabp', case_request['build_dir'], games=[cabp.BRANCH4], backends=['PM'],
+                          pairs=[(1, 0), (2, 7), (3, 7)], output=output)
+
+    saved = run()
+    before_upgrade = output.read_bytes()
+    bundle = saved['worker_bundle_sha256']
+    original = directory.parents[1] / '.cache/family-benchmarks/workers' / bundle
+    monkeypatch.setattr(family, 'SHIPPED_CABP_WORKER', (bundle, saved['worker_sha256']))
+    with (worker_checkout / family.WORKER_FILES[0]).open('a') as source:
+        source.write('\n# Collector upgrade\n')
+    measured = []
+    measure = family.measure
+
+    def observe(request, *args):
+        measured.append((Path(request['worker_path']), request['pair']))
+        return measure(request, *args)
+
+    monkeypatch.setattr(family, 'measure', observe)
+    if complete:
+        original.rename(original.with_suffix('.offline'))
+        assert run() == saved and output.read_bytes() == before_upgrade
+        assert not measured
+        saved['fixed_rows'].pop()
+        output.write_text(json.dumps(saved))
+        with pytest.raises(ValueError, match='missing requested pair'):
+            run()
+    else:
+        saved['complete'] = False
+        missing = saved['fixed_rows'].pop()
+        output.write_text(json.dumps(saved))
+        helper = original / family.WORKER_FILES[1]
+        helper.chmod(0o644)
+        helper_bytes = helper.read_bytes()
+        helper.write_bytes(helper_bytes + b'\n')
+        with pytest.raises(ValueError, match='Corrupt pinned worker bundle'):
+            run()
+        assert not measured and json.loads(output.read_bytes()) == saved
+        helper.write_bytes(helper_bytes)
+        resumed = run()
+        assert measured == [(original / family.WORKER_FILES[0], (missing['k'], missing['t']))]
+        assert resumed['complete'] and resumed['references'] == saved['references']
+        assert resumed['fixed_rows'][:-1] == saved['fixed_rows']
+        assert (resumed['worker_bundle_sha256'], resumed['worker_sha256']) == family.SHIPPED_CABP_WORKER
+
+
+def test_generated_frontier_replays_shipped_strong_rows(case_request, cabp_workspace, monkeypatch):
+    directory, games = cabp_workspace
+    measure = family.measure
+    measured = []
+
+    def observe(request, seconds, cancellation):
+        g, backend, order = request['game'], request['backend'], request.get('order')
+        measured.append((g['data_size'], backend, order))
+        limited = (g['series'] == 'branching-bisim' or
+                   backend == 'PM' and (g['data_size'] == 4 or g['data_size'] == 2 and order == 'ratio') or
+                   backend == 'AD-sym' and g['data_size'] == 6 and order == 'ratio')
+        if backend != 'reference' and limited:
+            return dict(outcome='timeout', seconds=seconds, timeout_seconds=seconds, memory_gib=2)
+        return measure(request, seconds, cancellation)
+
+    monkeypatch.setattr(family, 'measure', observe)
+    options = dict(backends=['PM', 'AD-sym'], orders=['lexicographic', 'ratio'], fixed=False)
+    for size, name in family.CABP_ANCHORS.items():
+        family.run('cabp', case_request['build_dir'], games=[g['id'] for g in games if g['data_size'] == size],
+                   output=directory / name, **options)
+    measured.clear()
+    output = directory / 'generated.json'
+    options.update(games=[g['id'] for g in games if g['generated']], cabp_anchors=[2, 4], output=output)
+    doc = family.run('cabp', case_request['build_dir'], **options)
+    assert sorted(measured) == sorted([(d, 'reference', None) for d in (5, 6, 8)] +
+                                      [(d, 'AD-sym', 'lexicographic') for d in (5, 6, 8)] +
+                                      [(d, 'AD-sym', 'ratio') for d in (5, 6)])
+    for row in doc['rows']:
+        if row['backend'] == 'PM':
+            size = 2 if row['order'] == 'ratio' else 4
+            assert row['outcome'] == 'not measured' and row['frontier'] == f'cabp-strong-bisim-data{size}'
+    assert family.recorded('cabp', output)[1] == doc
+    measured.clear()
+    assert family.run('cabp', case_request['build_dir'], **options) == doc and not measured
+    anchor = directory / family.CABP_ANCHORS[2]
+    with anchor.open('a') as stream:
+        stream.write('\n')
+    with pytest.raises(ValueError, match='anchor checksum'):
+        family.recorded('cabp', output)
+    with pytest.raises(ValueError, match='Resume mismatch: frontier anchors'):
+        family.run('cabp', case_request['build_dir'], **options)
+    incompatible = json.loads(anchor.read_bytes())
+    incompatible['worker_sha256'] = '0' * 64
+    anchor.write_text(json.dumps(incompatible))
+    with pytest.raises(ValueError, match='Incompatible frontier anchor'):
+        family.run('cabp', case_request['build_dir'], **options)
+
+
 def test_workers_read_recorded_fixture_after_checkout_replacement(case_request, tmp_path, nester_workspace, monkeypatch):
     game = family.manifest('nester')['games'][0]
     source = family.HERE / 'nester' / game['file']
@@ -690,7 +873,7 @@ def test_alternate_budget_cannot_delete_a_published_reference(case_request, tmp_
                 fixed_map=False)
     monkeypatch.chdir(tmp_path)  # Meson also runs tests outside the checkout.
     monkeypatch.setattr(family, 'HERE', tmp_path)
-    monkeypatch.setattr(family, 'manifest', lambda _: dict(games=[game]))
+    monkeypatch.setattr(family, 'manifest', lambda *args: dict(games=[game]))
 
     def measured(request, seconds, cancellation):
         result = dict(outcome='timeout', seconds=seconds, timeout_seconds=seconds, memory_gib=2)

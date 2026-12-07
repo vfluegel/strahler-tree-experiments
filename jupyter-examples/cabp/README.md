@@ -71,7 +71,7 @@ file-size cap applies to temporary reports; reaching it is an output limit.
 
 All four shipped games already have a verified solve below t=8. The open
 threshold is for plain PM on branching/data=4. Run from the CABP worktree root
-when two solver slots are available. The default launch (`all`) runs the four stages
+when two solver slots are available. The default launch (`all`) runs the six stages
 in order, at **600 seconds and 2 GiB per
 case, fixed probe or reference**. Notebook 09 displays the native results.
 
@@ -81,26 +81,29 @@ bash jupyter-examples/cabp/run-600s.sh
 
 | Stage (also a launcher argument) | Work | Balanced two-slot budget |
 |---|---|---:|
+| `decisive` | 12 fixed probes on strong/data=5,6,8 in three recordings, each with 3 serial references | 2 h 40 min including odd probes |
 | `target` | 3 HEAD branching/data=4 plain-PM probes, plus 1 serial reference | 30 min including the odd probe |
 | `oink` | 4 games × 2 revisions × 2 solvers | 1 h 20 min |
 | `compare` | 8 PM/PM+iter comparisons, up to 8 new probes, 48 old probes and 16 references | 6 h |
 | `adaptive` | 4 games × 6 backends × 4 orders, plus 4 serial references | 8 h 40 min |
+| `generated` | Strong/data=5,6,8 adaptive frontier, Oink and serial Zielonka | 8 h 30 min |
 
-The default totals **16 h 30 min of balanced-slot budget**. Allow **10 min
-for scan imbalance**, plus startup, hashing, checkpoints and cleanup. Reserve
-about **17 h** on two available slots. These are elapsed-time budgets for
+The default totals **27 h 40 min of balanced-slot budget**. Allow **10 min
+for scan imbalance**, plus startup, hashing, checkpoints and cleanup. These are elapsed-time budgets for
 sequential stages. Actual runs stop when the solver returns. Use `preflight`
 for just the build and fixture checks. Each stage can also run individually.
 
 ```bash
 launch=jupyter-examples/cabp/run-600s.sh
+bash "$launch" decisive
 bash "$launch" target
 bash "$launch" oink
 bash "$launch" compare
 bash "$launch" adaptive
+bash "$launch" generated
 ```
 
-Adaptive measures lexicographic, ratio, table and monotone-tab on each game.
+The shipped `adaptive` stage measures lexicographic, ratio, table and monotone-tab on each game.
 The batches group by data size so a size-2 limit cannot skip size 4.
 The threshold stage measures HEAD plain PM at **(1,0), (2,7), (3,7)**.
 At k=1 all budgets give the same chain. At k=2,3 a verified partial at 7
@@ -134,6 +137,54 @@ queues include a fresh reference with each new or old recording. Their
 maximum job lengths in launch order are 25, 9, 9, 9, 5, 5, 5 and 5 ten-minute
 units. The longest possible two-slot schedule in that order is 37 units.
 The bound of 48 old probes is 22 + 3 × 6 + 4 × 2.
+
+### Generated strong-bisimulation stage
+
+`decisive` runs the following pairs on each of strong/data=5,6,8. Each
+recording saves the fixed rows, build and worker hashes, limits and reference
+checks. AD-sym solved all three at (1,0), giving a sub-8 witness on all seven
+fixtures together with the shipped results. On each generated size, corrected
+PM+iter solved at (2,1) and pre-fix PM+iter returned verified partials at
+both (2,0) and (2,1). This proves a strict decrease at k=2 on all three.
+
+| Fixed recording | Build | Pairs per game | Budget including serial references |
+|---|---|---|---:|
+| [AD-sym fixed rows](decisive-ad-sym-600s.json) | HEAD | AD-sym (1,0) | 50 min |
+| [Corrected PM+iter fixed rows](decisive-pm-iter-new-600s.json) | HEAD | PM+iter (2,1) | 50 min |
+| [Pre-fix PM+iter fixed rows](decisive-pm-iter-old-600s.json) | Pre-fix | PM+iter (2,0), (2,1) | 1 h |
+
+During `all`, the generated adaptive frontier reads the shipped strong rows
+from `adaptive-data2-600s.json` and `adaptive-data4-600s.json`. Each backend
+and order advances to size 5 only if it solved both anchors, then proceeds
+through sizes 6 and 8 until its first partial or limit. The generated recording
+cites the source files by SHA-256. Reading or resuming it checks those files.
+The Oink and Zielonka baselines cover all three new games independently.
+
+A standalone `generated` uses whichever shipped anchor recordings are
+complete. With neither present, its frontier starts at data=5. The filename
+identifies the starting conditions, for example
+`generated-adaptive-after-2-4-600s.json` or `generated-adaptive-from-5-600s.json`.
+All anchor measurements stay in the shipped recordings.
+
+| Generated work | Cases at 600 s each | Balanced elapsed budget |
+|---|---|---:|
+| Adaptive | Up to 3 sizes × 6 backends × 4 orders, plus 3 serial references | 6 h 30 min |
+| Oink | 3 games × old/new × strpm/strpm-simd | 1 h |
+| Serial Zielonka | 3 one-worker runs of zielonka@oink on new Oink, then 3 local runs on HEAD | 1 h |
+
+The generated manifest pins the compressed games, host bounds and winner
+bitsets. The bitsets in `references/` come from the generator pilot's verified
+per-vertex Zielonka reports. The collector checks fresh references against
+them and uses them for winner checks if a fresh reference hits a limit.
+Native recordings use the `decisive-*-600s.json` and `generated-*-600s.json` filenames in this directory.
+The Oink STRPM records use the game IDs in `.cache/cabp/oink-{old,new}-600s/`.
+See the [generated manifest](generated/manifest.json).
+
+The collector validates completed shipped checkpoints against the original
+worker provenance and requested run settings. For an interrupted shipped run,
+it verifies the original bundle in `.cache/family-benchmarks/workers/` and
+uses that worker for the remaining measurements. If the bundle is missing,
+the collector restores it from local Git revision `186d25a`.
 
 ### Optional full minimum-t matrix
 
