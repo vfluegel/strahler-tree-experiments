@@ -1,0 +1,985 @@
+{
+ "family": "ladder",
+ "timeout_seconds": 60.0,
+ "memory_gib": 2,
+ "jobs": 1,
+ "reference_algorithm": "zielonka@oink",
+ "reference_timeout_seconds": 60.0,
+ "memory_cap_enforced": true,
+ "report_size_cap_gib": 2,
+ "python_version": "3.14.10",
+ "source_commit": "8abf303197963035b8a107d22a8a4d71ee983d46",
+ "worker_bundle_sha256": "976ba26e117015b439c1724f74b8cab5c1c259d409348524b4d3f99f4255fbdd",
+ "worker_sha256": "430a3824bf03959047bf5002630ab0ae448da5a2f8b5568d73aff1e3e579d61e",
+ "pair_plan_sha256": "c81dcc1ffe862a77c72cc15e23d19b881e5397c6e426334a8799c04cd70d622c",
+ "ijson_version": "3.6.0",
+ "machine": "Linux x86_64, 4 CPUs",
+ "fixture_sha256": {
+  "ladder-100": "ace39ecfb5fb143544581b37c0985485d5c180e2832f6dba5ce005b86409da8e",
+  "ladder-200": "f091e5e247d09c9093eb33f22de257a08f0e31cf17f517395a85033283036634",
+  "ladder-500": "cb8ff0afabd28805ce6ab52bb6b497c2d8569ccadecdcfe4f44845407b5216c8",
+  "ladder-1000": "ffe50add3eeed40858dbee7ebd017c214ec435c43f3b4a2d5ab47de71f667a33",
+  "ladder-2000": "d2a06f8c4dcf0c886ec3891238584ea6539b1125015585fd469fed073d5dcce2",
+  "ladder-5000": "2a1d73a6e2bacde5625fff04d35a6279b346c227602bba647c3f47f1702d01ae",
+  "ladder-10000": "691ebf4da9152f86314f9993312581cceba5fd924699f379ee95e93c7cfa5b8e",
+  "ladder-20000": "987acd2cefc92dcf9624821c7a9c049740e375b06f4c397ab29ffc379028b123",
+  "ladder-50000": "710b8d4806ce465a7cfdb2d7a0fc7b74d5f16db4b3a3f607fe80c5f28c7da250"
+ },
+ "pinned_fixtures": {
+  "ladder-100": "fixtures/ace39ecfb5fb143544581b37c0985485d5c180e2832f6dba5ce005b86409da8e/laddergame-100.gm.bz2",
+  "ladder-200": "fixtures/f091e5e247d09c9093eb33f22de257a08f0e31cf17f517395a85033283036634/laddergame-200.gm.bz2",
+  "ladder-500": "fixtures/cb8ff0afabd28805ce6ab52bb6b497c2d8569ccadecdcfe4f44845407b5216c8/laddergame-500.gm.bz2",
+  "ladder-1000": "fixtures/ffe50add3eeed40858dbee7ebd017c214ec435c43f3b4a2d5ab47de71f667a33/laddergame-1000.gm.bz2",
+  "ladder-2000": "fixtures/d2a06f8c4dcf0c886ec3891238584ea6539b1125015585fd469fed073d5dcce2/laddergame-2000.gm.bz2",
+  "ladder-5000": "fixtures/2a1d73a6e2bacde5625fff04d35a6279b346c227602bba647c3f47f1702d01ae/laddergame-5000.gm.bz2",
+  "ladder-10000": "fixtures/691ebf4da9152f86314f9993312581cceba5fd924699f379ee95e93c7cfa5b8e/laddergame-10000.gm.bz2",
+  "ladder-20000": "fixtures/987acd2cefc92dcf9624821c7a9c049740e375b06f4c397ab29ffc379028b123/laddergame-20000.gm.bz2",
+  "ladder-50000": "fixtures/710b8d4806ce465a7cfdb2d7a0fc7b74d5f16db4b3a3f607fe80c5f28c7da250/laddergame-50000.gm.bz2"
+ },
+ "build_provenance": {
+  "pg2adot": {
+   "source_commit": "8abf303197963035b8a107d22a8a4d71ee983d46",
+   "patch_sha256": "1318643c3f5bdcea368bc6036a46f670b317f4b2043f0afc4607e97bdea17878",
+   "sha256": "93ba2fbc92e08fa8cb38b84e7b8435adfa57a8f4fcbaf0536bb7bc91c56eed33"
+  },
+  "oink": {
+   "source_commit": "85230b6d06307adbf6db6e474ec5fcf546b09400",
+   "lace_commit": "56d1c650fc8c3cc1e2280073bf701ba1892a7d72",
+   "patch_sha256": "2dfba21e00df80893c8b36e4b7a4385c4091cae7c3f0bda1675b5d932973ad8e",
+   "sha256": "7406b6765f104cd2b261a08bcfce45f7f780c3dfcfbfb2528e004bc1b3c66927"
+  }
+ },
+ "binary_sha256": {
+  "pg2adot": "93ba2fbc92e08fa8cb38b84e7b8435adfa57a8f4fcbaf0536bb7bc91c56eed33",
+  "oink": "7406b6765f104cd2b261a08bcfce45f7f780c3dfcfbfb2528e004bc1b3c66927"
+ },
+ "version": "pg2adot 0.4.2.dev71+g8abf303.dirty (git v0.4.1-71-g8abf303-dirty)",
+ "pm_algorithm": "strahler",
+ "requested_pm_backend": "simd",
+ "lifting_backends": {
+  "STRAHLER_AD_BACKEND": "auto",
+  "STRAHLER_PM_BACKEND": "simd"
+ },
+ "timing": "End-to-end worker including decompression, solve, verification, output and winner checks. Local Zielonka uses verified winner-only JSON. local_solve_seconds times the decomposition before verification.",
+ "games": [
+  "ladder-100",
+  "ladder-200",
+  "ladder-500",
+  "ladder-1000",
+  "ladder-2000",
+  "ladder-5000",
+  "ladder-10000",
+  "ladder-20000",
+  "ladder-50000"
+ ],
+ "orders": [],
+ "backends": [
+  "zielonka@oink",
+  "zielonka"
+ ],
+ "fixed_backends": [],
+ "pairs": null,
+ "strpm_kernel": "canonical-prefix",
+ "baseline_concurrency": "One case at a time for both local Zielonka and Oink, including references.",
+ "oink_git_commit": "85230b6d06307adbf6db6e474ec5fcf546b09400",
+ "oink_lace_commit": "56d1c650fc8c3cc1e2280073bf701ba1892a7d72",
+ "oink_flags": [
+  "--zlk",
+  "-w",
+  "1",
+  "--no",
+  "-v",
+  "--lace-deque",
+  "1000000"
+ ],
+ "recorded_utc": "2026-12-07T12:57:34+00:00",
+ "complete": true,
+ "references": [
+  {
+   "game": "ladder-100",
+   "seconds": 0.132,
+   "timeout_seconds": 60.0,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "final_pair": null,
+   "unresolved": 0,
+   "won": [
+    100,
+    100
+   ],
+   "winner_sha256": [
+    "19a57855619b49d4024c99c2ab69b1d3b502b7f3d7f1001389690698fef9bdaf",
+    "0f9466ceaf3b4c0ccd2a06d260a2d6d249181123cdb8e1ea921a7f6e6bae0fc1"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "winner_check_recording": {
+    "file": "results-60s.json",
+    "sha256": "60785a3e983cbee547e57dcc881a7831bc129d4bdee2afffdeba2474f63fd0c4",
+    "row": "references/0"
+   },
+   "native_cli_seconds": 0.004,
+   "report_bytes": 1995,
+   "peak_rss_mib": 29.81,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation",
+   "oink_solve_seconds": 0.000216,
+   "oink_total_solve_seconds": 0.000225,
+   "bitset_file": "references/56ab9f4c37263174883f21ebc391fe3c027622dbd5fa272ce21b5fa197ec4ebb.winners.gz",
+   "bitset_sha256": "56ab9f4c37263174883f21ebc391fe3c027622dbd5fa272ce21b5fa197ec4ebb"
+  },
+  {
+   "game": "ladder-200",
+   "seconds": 0.133,
+   "timeout_seconds": 60.0,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "final_pair": null,
+   "unresolved": 0,
+   "won": [
+    200,
+    200
+   ],
+   "winner_sha256": [
+    "5eb5d4048ecf68e968cac76a66dd664a5c37c7fb18b183987506f9b3276dc1b4",
+    "dc07947d9f9fec18b2e0d8beace4ec01e6526433e7a7c742824c91805a066533"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "winner_check_recording": {
+    "file": "results-60s.json",
+    "sha256": "60785a3e983cbee547e57dcc881a7831bc129d4bdee2afffdeba2474f63fd0c4",
+    "row": "references/1"
+   },
+   "native_cli_seconds": 0.004,
+   "report_bytes": 4195,
+   "peak_rss_mib": 29.86,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation",
+   "oink_solve_seconds": 0.000261,
+   "oink_total_solve_seconds": 0.000272,
+   "bitset_file": "references/589206cbb3330d7bb2b7407bcce60bbccd6e6f7c671bb24d79c28783d6d4f8a4.winners.gz",
+   "bitset_sha256": "589206cbb3330d7bb2b7407bcce60bbccd6e6f7c671bb24d79c28783d6d4f8a4"
+  },
+  {
+   "game": "ladder-500",
+   "seconds": 0.135,
+   "timeout_seconds": 60.0,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "final_pair": null,
+   "unresolved": 0,
+   "won": [
+    500,
+    500
+   ],
+   "winner_sha256": [
+    "8a17b4c280281e8ba3175d3241cff1848aa536edf3687bec258ebe4d8ed8b3d9",
+    "dfd927b91404fd4295d60e4faca53b7751d3b2f645ec148832649c8b689e4300"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "winner_check_recording": {
+    "file": "results-60s.json",
+    "sha256": "60785a3e983cbee547e57dcc881a7831bc129d4bdee2afffdeba2474f63fd0c4",
+    "row": "references/2"
+   },
+   "native_cli_seconds": 0.006,
+   "report_bytes": 10796,
+   "peak_rss_mib": 29.81,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation",
+   "oink_solve_seconds": 0.000281,
+   "oink_total_solve_seconds": 0.000293,
+   "bitset_file": "references/4847157b42f97eb69a1dedf62fb8322b7cd8a8297350371fbc4c9da3f3eaa642.winners.gz",
+   "bitset_sha256": "4847157b42f97eb69a1dedf62fb8322b7cd8a8297350371fbc4c9da3f3eaa642"
+  },
+  {
+   "game": "ladder-1000",
+   "seconds": 0.142,
+   "timeout_seconds": 60.0,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "final_pair": null,
+   "unresolved": 0,
+   "won": [
+    1000,
+    1000
+   ],
+   "winner_sha256": [
+    "1ea1988d0eae8a4fbb07d250ee2ceef20152fae5b0cca078550ee346b30bef84",
+    "3bee878ec8d89369716281fb29452834fb4b719901b30e5f5022236117db5f29"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "winner_check_recording": {
+    "file": "results-60s.json",
+    "sha256": "60785a3e983cbee547e57dcc881a7831bc129d4bdee2afffdeba2474f63fd0c4",
+    "row": "references/3"
+   },
+   "native_cli_seconds": 0.009,
+   "report_bytes": 23796,
+   "peak_rss_mib": 29.8,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation",
+   "oink_solve_seconds": 0.000358,
+   "oink_total_solve_seconds": 0.00037,
+   "bitset_file": "references/d9c4df2635e6a43df9867fcaf71194b6d895e99e8b9ac3f2baf092cdda346f27.winners.gz",
+   "bitset_sha256": "d9c4df2635e6a43df9867fcaf71194b6d895e99e8b9ac3f2baf092cdda346f27"
+  },
+  {
+   "game": "ladder-2000",
+   "seconds": 0.155,
+   "timeout_seconds": 60.0,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "final_pair": null,
+   "unresolved": 0,
+   "won": [
+    2000,
+    2000
+   ],
+   "winner_sha256": [
+    "a2ac348f8b649ab516312297c553ce01b0768fe5755f42beec8a197b38e49d36",
+    "ffa4b12dd99512fbf666957e211578724b50ff59260a599df67349d32e8f9ffd"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "winner_check_recording": {
+    "file": "results-60s.json",
+    "sha256": "60785a3e983cbee547e57dcc881a7831bc129d4bdee2afffdeba2474f63fd0c4",
+    "row": "references/4"
+   },
+   "native_cli_seconds": 0.016,
+   "report_bytes": 49796,
+   "peak_rss_mib": 30.02,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation",
+   "oink_solve_seconds": 0.000494,
+   "oink_total_solve_seconds": 0.000506,
+   "bitset_file": "references/7fb87eac5ed10750417a6b920f33293e42cc81b0ef2488c7e9e6224106435417.winners.gz",
+   "bitset_sha256": "7fb87eac5ed10750417a6b920f33293e42cc81b0ef2488c7e9e6224106435417"
+  },
+  {
+   "game": "ladder-5000",
+   "seconds": 0.183,
+   "timeout_seconds": 60.0,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "final_pair": null,
+   "unresolved": 0,
+   "won": [
+    5000,
+    5000
+   ],
+   "winner_sha256": [
+    "888be14865ff501b9ab741d909d319e3bf65b63f0016f8b424869352893c5d96",
+    "9166d9d3a367c66d62ad8208f25ae77933055114320f471f36b85f8d99a5ad16"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "winner_check_recording": {
+    "file": "results-60s.json",
+    "sha256": "60785a3e983cbee547e57dcc881a7831bc129d4bdee2afffdeba2474f63fd0c4",
+    "row": "references/5"
+   },
+   "native_cli_seconds": 0.035,
+   "report_bytes": 127797,
+   "peak_rss_mib": 30.52,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation",
+   "oink_solve_seconds": 0.000943,
+   "oink_total_solve_seconds": 0.000956,
+   "bitset_file": "references/c6efa5f33da423fa23dad0ea2d65cb4c2151cfb29ad4b030abccfa7a1b2955fe.winners.gz",
+   "bitset_sha256": "c6efa5f33da423fa23dad0ea2d65cb4c2151cfb29ad4b030abccfa7a1b2955fe"
+  },
+  {
+   "game": "ladder-10000",
+   "seconds": 0.235,
+   "timeout_seconds": 60.0,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "final_pair": null,
+   "unresolved": 0,
+   "won": [
+    10000,
+    10000
+   ],
+   "winner_sha256": [
+    "4d0ea8727be203b3a14a9705ac760e3a5e2aaf7ce425fe21895dfaf6a3a0718c",
+    "a822dfe3292a3c0f7f5e052561ecfbb8e5b3baa0751f23249df3d3f7b1ff3d27"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "winner_check_recording": {
+    "file": "results-60s.json",
+    "sha256": "60785a3e983cbee547e57dcc881a7831bc129d4bdee2afffdeba2474f63fd0c4",
+    "row": "references/6"
+   },
+   "native_cli_seconds": 0.067,
+   "report_bytes": 277797,
+   "peak_rss_mib": 31.89,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation",
+   "oink_solve_seconds": 0.001656,
+   "oink_total_solve_seconds": 0.001664,
+   "bitset_file": "references/bef7b9fc860d13fe378b7f2ebab1ab75db80d2cbd4c712e4f64f6cab6ad4cf51.winners.gz",
+   "bitset_sha256": "bef7b9fc860d13fe378b7f2ebab1ab75db80d2cbd4c712e4f64f6cab6ad4cf51"
+  },
+  {
+   "game": "ladder-20000",
+   "seconds": 0.336,
+   "timeout_seconds": 60.0,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "final_pair": null,
+   "unresolved": 0,
+   "won": [
+    20000,
+    20000
+   ],
+   "winner_sha256": [
+    "e078d473fa9d3483cb5124b2bd58c8e6b691283e0e66fb1a1caffa76a4ec2415",
+    "0f4cced327c195dc9d2669002aa148cd15a9bff2e7136a9dc81fe9823009f8a5"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "winner_check_recording": {
+    "file": "results-60s.json",
+    "sha256": "60785a3e983cbee547e57dcc881a7831bc129d4bdee2afffdeba2474f63fd0c4",
+    "row": "references/7"
+   },
+   "native_cli_seconds": 0.13,
+   "report_bytes": 577797,
+   "peak_rss_mib": 33.14,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation",
+   "oink_solve_seconds": 0.003059,
+   "oink_total_solve_seconds": 0.003074,
+   "bitset_file": "references/dc6ad1a90deb1c6f3796701ea19d9c5f4d15186dc15506ab9fcc9a5b9b9673c9.winners.gz",
+   "bitset_sha256": "dc6ad1a90deb1c6f3796701ea19d9c5f4d15186dc15506ab9fcc9a5b9b9673c9"
+  },
+  {
+   "game": "ladder-50000",
+   "seconds": 0.639,
+   "timeout_seconds": 60.0,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "final_pair": null,
+   "unresolved": 0,
+   "won": [
+    50000,
+    50000
+   ],
+   "winner_sha256": [
+    "5f97a488f5f84f00d7e505bca027bd8bbda9cbfb08b4be2c29258a68a5ad72de",
+    "f9a3d1bf694a1c73928a6dafe06e07e83c0493a688545bc6863f7f9cb6df834b"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "winner_check_recording": {
+    "file": "results-60s.json",
+    "sha256": "60785a3e983cbee547e57dcc881a7831bc129d4bdee2afffdeba2474f63fd0c4",
+    "row": "references/8"
+   },
+   "native_cli_seconds": 0.322,
+   "report_bytes": 1477798,
+   "peak_rss_mib": 33.15,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation",
+   "oink_solve_seconds": 0.007994,
+   "oink_total_solve_seconds": 0.008018,
+   "bitset_file": "references/6cbe8caa988cfd1eeb5797bfce02819cc256f50f60cbc9c420c957315943f0e8.winners.gz",
+   "bitset_sha256": "6cbe8caa988cfd1eeb5797bfce02819cc256f50f60cbc9c420c957315943f0e8"
+  }
+ ],
+ "rows": [
+  {
+   "game": "ladder-100",
+   "backend": "zielonka@oink",
+   "order": null,
+   "seconds": 0.132,
+   "timeout_seconds": 60.0,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "final_pair": null,
+   "unresolved": 0,
+   "won": [
+    100,
+    100
+   ],
+   "winner_sha256": [
+    "19a57855619b49d4024c99c2ab69b1d3b502b7f3d7f1001389690698fef9bdaf",
+    "0f9466ceaf3b4c0ccd2a06d260a2d6d249181123cdb8e1ea921a7f6e6bae0fc1"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "winner_check_recording": {
+    "file": "results-60s.json",
+    "sha256": "60785a3e983cbee547e57dcc881a7831bc129d4bdee2afffdeba2474f63fd0c4",
+    "row": "references/0"
+   },
+   "native_cli_seconds": 0.004,
+   "report_bytes": 1995,
+   "peak_rss_mib": 29.81,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation",
+   "oink_solve_seconds": 0.000216,
+   "oink_total_solve_seconds": 0.000225
+  },
+  {
+   "game": "ladder-100",
+   "backend": "zielonka",
+   "order": null,
+   "seconds": 0.136,
+   "timeout_seconds": 60.0,
+   "memory_gib": 2,
+   "local_solve_seconds": 1.9196e-05,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": null,
+   "parameters": null,
+   "unresolved": 0,
+   "won": [
+    100,
+    100
+   ],
+   "winner_sha256": [
+    "19a57855619b49d4024c99c2ab69b1d3b502b7f3d7f1001389690698fef9bdaf",
+    "0f9466ceaf3b4c0ccd2a06d260a2d6d249181123cdb8e1ea921a7f6e6bae0fc1"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": null,
+   "native_cli_seconds": 0.001,
+   "report_bytes": 774,
+   "peak_rss_mib": 30.2,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation",
+   "winner_check_source": "zielonka@oink"
+  },
+  {
+   "game": "ladder-200",
+   "backend": "zielonka@oink",
+   "order": null,
+   "seconds": 0.133,
+   "timeout_seconds": 60.0,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "final_pair": null,
+   "unresolved": 0,
+   "won": [
+    200,
+    200
+   ],
+   "winner_sha256": [
+    "5eb5d4048ecf68e968cac76a66dd664a5c37c7fb18b183987506f9b3276dc1b4",
+    "dc07947d9f9fec18b2e0d8beace4ec01e6526433e7a7c742824c91805a066533"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "winner_check_recording": {
+    "file": "results-60s.json",
+    "sha256": "60785a3e983cbee547e57dcc881a7831bc129d4bdee2afffdeba2474f63fd0c4",
+    "row": "references/1"
+   },
+   "native_cli_seconds": 0.004,
+   "report_bytes": 4195,
+   "peak_rss_mib": 29.86,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation",
+   "oink_solve_seconds": 0.000261,
+   "oink_total_solve_seconds": 0.000272
+  },
+  {
+   "game": "ladder-200",
+   "backend": "zielonka",
+   "order": null,
+   "seconds": 0.138,
+   "timeout_seconds": 60.0,
+   "memory_gib": 2,
+   "local_solve_seconds": 3.4262e-05,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": null,
+   "parameters": null,
+   "unresolved": 0,
+   "won": [
+    200,
+    200
+   ],
+   "winner_sha256": [
+    "5eb5d4048ecf68e968cac76a66dd664a5c37c7fb18b183987506f9b3276dc1b4",
+    "dc07947d9f9fec18b2e0d8beace4ec01e6526433e7a7c742824c91805a066533"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": null,
+   "native_cli_seconds": 0.001,
+   "report_bytes": 1574,
+   "peak_rss_mib": 30.2,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation",
+   "winner_check_source": "zielonka@oink"
+  },
+  {
+   "game": "ladder-500",
+   "backend": "zielonka@oink",
+   "order": null,
+   "seconds": 0.135,
+   "timeout_seconds": 60.0,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "final_pair": null,
+   "unresolved": 0,
+   "won": [
+    500,
+    500
+   ],
+   "winner_sha256": [
+    "8a17b4c280281e8ba3175d3241cff1848aa536edf3687bec258ebe4d8ed8b3d9",
+    "dfd927b91404fd4295d60e4faca53b7751d3b2f645ec148832649c8b689e4300"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "winner_check_recording": {
+    "file": "results-60s.json",
+    "sha256": "60785a3e983cbee547e57dcc881a7831bc129d4bdee2afffdeba2474f63fd0c4",
+    "row": "references/2"
+   },
+   "native_cli_seconds": 0.006,
+   "report_bytes": 10796,
+   "peak_rss_mib": 29.81,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation",
+   "oink_solve_seconds": 0.000281,
+   "oink_total_solve_seconds": 0.000293
+  },
+  {
+   "game": "ladder-500",
+   "backend": "zielonka",
+   "order": null,
+   "seconds": 0.138,
+   "timeout_seconds": 60.0,
+   "memory_gib": 2,
+   "local_solve_seconds": 6.2197e-05,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": null,
+   "parameters": null,
+   "unresolved": 0,
+   "won": [
+    500,
+    500
+   ],
+   "winner_sha256": [
+    "8a17b4c280281e8ba3175d3241cff1848aa536edf3687bec258ebe4d8ed8b3d9",
+    "dfd927b91404fd4295d60e4faca53b7751d3b2f645ec148832649c8b689e4300"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": null,
+   "native_cli_seconds": 0.002,
+   "report_bytes": 3974,
+   "peak_rss_mib": 30.21,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation",
+   "winner_check_source": "zielonka@oink"
+  },
+  {
+   "game": "ladder-1000",
+   "backend": "zielonka@oink",
+   "order": null,
+   "seconds": 0.142,
+   "timeout_seconds": 60.0,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "final_pair": null,
+   "unresolved": 0,
+   "won": [
+    1000,
+    1000
+   ],
+   "winner_sha256": [
+    "1ea1988d0eae8a4fbb07d250ee2ceef20152fae5b0cca078550ee346b30bef84",
+    "3bee878ec8d89369716281fb29452834fb4b719901b30e5f5022236117db5f29"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "winner_check_recording": {
+    "file": "results-60s.json",
+    "sha256": "60785a3e983cbee547e57dcc881a7831bc129d4bdee2afffdeba2474f63fd0c4",
+    "row": "references/3"
+   },
+   "native_cli_seconds": 0.009,
+   "report_bytes": 23796,
+   "peak_rss_mib": 29.8,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation",
+   "oink_solve_seconds": 0.000358,
+   "oink_total_solve_seconds": 0.00037
+  },
+  {
+   "game": "ladder-1000",
+   "backend": "zielonka",
+   "order": null,
+   "seconds": 0.14,
+   "timeout_seconds": 60.0,
+   "memory_gib": 2,
+   "local_solve_seconds": 0.00011985,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": null,
+   "parameters": null,
+   "unresolved": 0,
+   "won": [
+    1000,
+    1000
+   ],
+   "winner_sha256": [
+    "1ea1988d0eae8a4fbb07d250ee2ceef20152fae5b0cca078550ee346b30bef84",
+    "3bee878ec8d89369716281fb29452834fb4b719901b30e5f5022236117db5f29"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": null,
+   "native_cli_seconds": 0.002,
+   "report_bytes": 8974,
+   "peak_rss_mib": 30.2,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation",
+   "winner_check_source": "zielonka@oink"
+  },
+  {
+   "game": "ladder-2000",
+   "backend": "zielonka@oink",
+   "order": null,
+   "seconds": 0.155,
+   "timeout_seconds": 60.0,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "final_pair": null,
+   "unresolved": 0,
+   "won": [
+    2000,
+    2000
+   ],
+   "winner_sha256": [
+    "a2ac348f8b649ab516312297c553ce01b0768fe5755f42beec8a197b38e49d36",
+    "ffa4b12dd99512fbf666957e211578724b50ff59260a599df67349d32e8f9ffd"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "winner_check_recording": {
+    "file": "results-60s.json",
+    "sha256": "60785a3e983cbee547e57dcc881a7831bc129d4bdee2afffdeba2474f63fd0c4",
+    "row": "references/4"
+   },
+   "native_cli_seconds": 0.016,
+   "report_bytes": 49796,
+   "peak_rss_mib": 30.02,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation",
+   "oink_solve_seconds": 0.000494,
+   "oink_total_solve_seconds": 0.000506
+  },
+  {
+   "game": "ladder-2000",
+   "backend": "zielonka",
+   "order": null,
+   "seconds": 0.146,
+   "timeout_seconds": 60.0,
+   "memory_gib": 2,
+   "local_solve_seconds": 0.000239755,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": null,
+   "parameters": null,
+   "unresolved": 0,
+   "won": [
+    2000,
+    2000
+   ],
+   "winner_sha256": [
+    "a2ac348f8b649ab516312297c553ce01b0768fe5755f42beec8a197b38e49d36",
+    "ffa4b12dd99512fbf666957e211578724b50ff59260a599df67349d32e8f9ffd"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": null,
+   "native_cli_seconds": 0.004,
+   "report_bytes": 18974,
+   "peak_rss_mib": 30.32,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation",
+   "winner_check_source": "zielonka@oink"
+  },
+  {
+   "game": "ladder-5000",
+   "backend": "zielonka@oink",
+   "order": null,
+   "seconds": 0.183,
+   "timeout_seconds": 60.0,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "final_pair": null,
+   "unresolved": 0,
+   "won": [
+    5000,
+    5000
+   ],
+   "winner_sha256": [
+    "888be14865ff501b9ab741d909d319e3bf65b63f0016f8b424869352893c5d96",
+    "9166d9d3a367c66d62ad8208f25ae77933055114320f471f36b85f8d99a5ad16"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "winner_check_recording": {
+    "file": "results-60s.json",
+    "sha256": "60785a3e983cbee547e57dcc881a7831bc129d4bdee2afffdeba2474f63fd0c4",
+    "row": "references/5"
+   },
+   "native_cli_seconds": 0.035,
+   "report_bytes": 127797,
+   "peak_rss_mib": 30.52,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation",
+   "oink_solve_seconds": 0.000943,
+   "oink_total_solve_seconds": 0.000956
+  },
+  {
+   "game": "ladder-5000",
+   "backend": "zielonka",
+   "order": null,
+   "seconds": 0.159,
+   "timeout_seconds": 60.0,
+   "memory_gib": 2,
+   "local_solve_seconds": 0.000572137,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": null,
+   "parameters": null,
+   "unresolved": 0,
+   "won": [
+    5000,
+    5000
+   ],
+   "winner_sha256": [
+    "888be14865ff501b9ab741d909d319e3bf65b63f0016f8b424869352893c5d96",
+    "9166d9d3a367c66d62ad8208f25ae77933055114320f471f36b85f8d99a5ad16"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": null,
+   "native_cli_seconds": 0.008,
+   "report_bytes": 48974,
+   "peak_rss_mib": 30.7,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation",
+   "winner_check_source": "zielonka@oink"
+  },
+  {
+   "game": "ladder-10000",
+   "backend": "zielonka@oink",
+   "order": null,
+   "seconds": 0.235,
+   "timeout_seconds": 60.0,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "final_pair": null,
+   "unresolved": 0,
+   "won": [
+    10000,
+    10000
+   ],
+   "winner_sha256": [
+    "4d0ea8727be203b3a14a9705ac760e3a5e2aaf7ce425fe21895dfaf6a3a0718c",
+    "a822dfe3292a3c0f7f5e052561ecfbb8e5b3baa0751f23249df3d3f7b1ff3d27"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "winner_check_recording": {
+    "file": "results-60s.json",
+    "sha256": "60785a3e983cbee547e57dcc881a7831bc129d4bdee2afffdeba2474f63fd0c4",
+    "row": "references/6"
+   },
+   "native_cli_seconds": 0.067,
+   "report_bytes": 277797,
+   "peak_rss_mib": 31.89,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation",
+   "oink_solve_seconds": 0.001656,
+   "oink_total_solve_seconds": 0.001664
+  },
+  {
+   "game": "ladder-10000",
+   "backend": "zielonka",
+   "order": null,
+   "seconds": 0.184,
+   "timeout_seconds": 60.0,
+   "memory_gib": 2,
+   "local_solve_seconds": 0.001147962,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": null,
+   "parameters": null,
+   "unresolved": 0,
+   "won": [
+    10000,
+    10000
+   ],
+   "winner_sha256": [
+    "4d0ea8727be203b3a14a9705ac760e3a5e2aaf7ce425fe21895dfaf6a3a0718c",
+    "a822dfe3292a3c0f7f5e052561ecfbb8e5b3baa0751f23249df3d3f7b1ff3d27"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": null,
+   "native_cli_seconds": 0.015,
+   "report_bytes": 108974,
+   "peak_rss_mib": 31.89,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation",
+   "winner_check_source": "zielonka@oink"
+  },
+  {
+   "game": "ladder-20000",
+   "backend": "zielonka@oink",
+   "order": null,
+   "seconds": 0.336,
+   "timeout_seconds": 60.0,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "final_pair": null,
+   "unresolved": 0,
+   "won": [
+    20000,
+    20000
+   ],
+   "winner_sha256": [
+    "e078d473fa9d3483cb5124b2bd58c8e6b691283e0e66fb1a1caffa76a4ec2415",
+    "0f4cced327c195dc9d2669002aa148cd15a9bff2e7136a9dc81fe9823009f8a5"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "winner_check_recording": {
+    "file": "results-60s.json",
+    "sha256": "60785a3e983cbee547e57dcc881a7831bc129d4bdee2afffdeba2474f63fd0c4",
+    "row": "references/7"
+   },
+   "native_cli_seconds": 0.13,
+   "report_bytes": 577797,
+   "peak_rss_mib": 33.14,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation",
+   "oink_solve_seconds": 0.003059,
+   "oink_total_solve_seconds": 0.003074
+  },
+  {
+   "game": "ladder-20000",
+   "backend": "zielonka",
+   "order": null,
+   "seconds": 0.23,
+   "timeout_seconds": 60.0,
+   "memory_gib": 2,
+   "local_solve_seconds": 0.002285121,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": null,
+   "parameters": null,
+   "unresolved": 0,
+   "won": [
+    20000,
+    20000
+   ],
+   "winner_sha256": [
+    "e078d473fa9d3483cb5124b2bd58c8e6b691283e0e66fb1a1caffa76a4ec2415",
+    "0f4cced327c195dc9d2669002aa148cd15a9bff2e7136a9dc81fe9823009f8a5"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": null,
+   "native_cli_seconds": 0.029,
+   "report_bytes": 228974,
+   "peak_rss_mib": 33.14,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation",
+   "winner_check_source": "zielonka@oink"
+  },
+  {
+   "game": "ladder-50000",
+   "backend": "zielonka@oink",
+   "order": null,
+   "seconds": 0.639,
+   "timeout_seconds": 60.0,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "final_pair": null,
+   "unresolved": 0,
+   "won": [
+    50000,
+    50000
+   ],
+   "winner_sha256": [
+    "5f97a488f5f84f00d7e505bca027bd8bbda9cbfb08b4be2c29258a68a5ad72de",
+    "f9a3d1bf694a1c73928a6dafe06e07e83c0493a688545bc6863f7f9cb6df834b"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "winner_check_recording": {
+    "file": "results-60s.json",
+    "sha256": "60785a3e983cbee547e57dcc881a7831bc129d4bdee2afffdeba2474f63fd0c4",
+    "row": "references/8"
+   },
+   "native_cli_seconds": 0.322,
+   "report_bytes": 1477798,
+   "peak_rss_mib": 33.15,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation",
+   "oink_solve_seconds": 0.007994,
+   "oink_total_solve_seconds": 0.008018
+  },
+  {
+   "game": "ladder-50000",
+   "backend": "zielonka",
+   "order": null,
+   "seconds": 0.368,
+   "timeout_seconds": 60.0,
+   "memory_gib": 2,
+   "local_solve_seconds": 0.005902157,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": null,
+   "parameters": null,
+   "unresolved": 0,
+   "won": [
+    50000,
+    50000
+   ],
+   "winner_sha256": [
+    "5f97a488f5f84f00d7e505bca027bd8bbda9cbfb08b4be2c29258a68a5ad72de",
+    "f9a3d1bf694a1c73928a6dafe06e07e83c0493a688545bc6863f7f9cb6df834b"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": null,
+   "native_cli_seconds": 0.074,
+   "report_bytes": 588974,
+   "peak_rss_mib": 33.14,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation",
+   "winner_check_source": "zielonka@oink"
+  }
+ ],
+ "fixed_rows": [],
+ "followup_rows": []
+}
