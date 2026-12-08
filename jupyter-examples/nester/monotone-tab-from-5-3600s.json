@@ -1,0 +1,863 @@
+{
+ "family": "nester",
+ "timeout_seconds": 3600.0,
+ "memory_gib": 2,
+ "jobs": 2,
+ "reference_algorithm": "zielonka",
+ "reference_timeout_seconds": 3600.0,
+ "memory_cap_enforced": true,
+ "report_size_cap_gib": 2,
+ "python_version": "3.14.10",
+ "source_commit": "8abf303197963035b8a107d22a8a4d71ee983d46",
+ "worker_bundle_sha256": "976ba26e117015b439c1724f74b8cab5c1c259d409348524b4d3f99f4255fbdd",
+ "worker_sha256": "430a3824bf03959047bf5002630ab0ae448da5a2f8b5568d73aff1e3e579d61e",
+ "pair_plan_sha256": "c81dcc1ffe862a77c72cc15e23d19b881e5397c6e426334a8799c04cd70d622c",
+ "ijson_version": "3.6.0",
+ "machine": "Linux x86_64, 4 CPUs",
+ "fixture_sha256": {
+  "Nester-5": "f91b10b722e7a62a0ca37be836ef09530b941951951937a6eb294feb887d65f1",
+  "Nester-6": "0f4fab008559614a8e3d663bf525752ca70a62929cae538a637131595f9b68b9",
+  "Nester-7": "b4ffa8d2e1c3e294a9b1fbb46d61a72501d3c95235b817f5f0347a0293cc27ae"
+ },
+ "pinned_fixtures": {
+  "Nester-5": "fixtures/f91b10b722e7a62a0ca37be836ef09530b941951951937a6eb294feb887d65f1/Nestern=5.gm.bz2",
+  "Nester-6": "fixtures/0f4fab008559614a8e3d663bf525752ca70a62929cae538a637131595f9b68b9/Nestern=6.gm.bz2",
+  "Nester-7": "fixtures/b4ffa8d2e1c3e294a9b1fbb46d61a72501d3c95235b817f5f0347a0293cc27ae/Nestern=7.gm.bz2"
+ },
+ "build_provenance": {
+  "pg2adot": {
+   "source_commit": "8abf303197963035b8a107d22a8a4d71ee983d46",
+   "patch_sha256": "1318643c3f5bdcea368bc6036a46f670b317f4b2043f0afc4607e97bdea17878",
+   "sha256": "93ba2fbc92e08fa8cb38b84e7b8435adfa57a8f4fcbaf0536bb7bc91c56eed33"
+  },
+  "pg2pmdot": {
+   "source_commit": "8abf303197963035b8a107d22a8a4d71ee983d46",
+   "patch_sha256": "1318643c3f5bdcea368bc6036a46f670b317f4b2043f0afc4607e97bdea17878",
+   "sha256": "a5276d11c6fd03eebc163f99a17429b3dc5477a4cdfe0d13b60f0f7a5dff07e7"
+  }
+ },
+ "binary_sha256": {
+  "pg2adot": "93ba2fbc92e08fa8cb38b84e7b8435adfa57a8f4fcbaf0536bb7bc91c56eed33",
+  "pg2pmdot": "a5276d11c6fd03eebc163f99a17429b3dc5477a4cdfe0d13b60f0f7a5dff07e7"
+ },
+ "version": "pg2adot 0.4.2.dev71+g8abf303.dirty (git v0.4.1-71-g8abf303-dirty)",
+ "pm_algorithm": "strahler",
+ "requested_pm_backend": "simd",
+ "lifting_backends": {
+  "STRAHLER_AD_BACKEND": "auto",
+  "STRAHLER_PM_BACKEND": "simd"
+ },
+ "timing": "End-to-end worker including decompression, solve, verification, output and winner checks. Local Zielonka uses verified winner-only JSON. local_solve_seconds times the decomposition before verification.",
+ "games": [
+  "Nester-5",
+  "Nester-6",
+  "Nester-7"
+ ],
+ "orders": [
+  "monotone-tab"
+ ],
+ "backends": [
+  "AD+iter",
+  "AD-sym+iter",
+  "PM"
+ ],
+ "fixed_backends": [],
+ "pairs": null,
+ "strpm_kernel": "canonical-prefix",
+ "recorded_utc": "2026-12-08T01:14:23+00:00",
+ "complete": true,
+ "references": [
+  {
+   "game": "Nester-5",
+   "seconds": 0.71,
+   "timeout_seconds": 3600.0,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": null,
+   "parameters": [
+    {},
+    {}
+   ],
+   "unresolved": 0,
+   "won": [
+    27417,
+    35290
+   ],
+   "winner_sha256": [
+    "971e4637c2e68ee2e1981ad9681d3a19211c760ad72638502b37b37ffc5e2acf",
+    "1767a24e288c2e180fdb81081215d95a6317c9b4c58d91d5bb7f57a24ee8a272"
+   ],
+   "native_verification": true,
+   "independent_winner_check": false,
+   "reference_shape": [
+    {
+     "h": 18,
+     "H": 0,
+     "T": 0,
+     "S": 0,
+     "children": [
+      {
+       "h": 16,
+       "H": 48,
+       "T": 990,
+       "S": 1,
+       "children": [
+        {
+         "h": 14,
+         "H": 305,
+         "T": 63,
+         "S": 1254,
+         "children": [
+          {
+           "h": 12,
+           "H": 116,
+           "T": 95,
+           "S": 576,
+           "children": [
+            {
+             "h": 10,
+             "H": 73,
+             "T": 86,
+             "S": 296,
+             "children": [
+              {
+               "h": 8,
+               "H": 46,
+               "T": 64,
+               "S": 206,
+               "children": [
+                {
+                 "h": 6,
+                 "H": 14,
+                 "T": 16,
+                 "S": 116,
+                 "children": [
+                  {
+                   "h": 4,
+                   "H": 0,
+                   "T": 0,
+                   "S": 96,
+                   "children": [
+                    {
+                     "h": 2,
+                     "H": 0,
+                     "T": 0,
+                     "S": 57,
+                     "children": [
+                      {
+                       "h": 0,
+                       "H": 1,
+                       "T": 0,
+                       "S": 1382,
+                       "children": []
+                      }
+                     ]
+                    }
+                   ]
+                  }
+                 ]
+                }
+               ]
+              }
+             ]
+            },
+            {
+             "h": 10,
+             "H": 45,
+             "T": 0,
+             "S": 113,
+             "children": [
+              {
+               "h": 8,
+               "H": 6,
+               "T": 71,
+               "S": 27,
+               "children": [
+                {
+                 "h": 6,
+                 "H": 3,
+                 "T": 146,
+                 "S": 188,
+                 "children": []
+                }
+               ]
+              },
+              {
+               "h": 8,
+               "H": 18,
+               "T": 423,
+               "S": 307,
+               "children": []
+              }
+             ]
+            },
+            {
+             "h": 10,
+             "H": 12,
+             "T": 199,
+             "S": 87,
+             "children": [
+              {
+               "h": 8,
+               "H": 9,
+               "T": 146,
+               "S": 224,
+               "children": [
+                {
+                 "h": 6,
+                 "H": 3,
+                 "T": 146,
+                 "S": 191,
+                 "children": []
+                }
+               ]
+              }
+             ]
+            },
+            {
+             "h": 10,
+             "H": 18,
+             "T": 425,
+             "S": 421,
+             "children": []
+            }
+           ]
+          },
+          {
+           "h": 12,
+           "H": 133,
+           "T": 442,
+           "S": 396,
+           "children": [
+            {
+             "h": 10,
+             "H": 12,
+             "T": 143,
+             "S": 91,
+             "children": [
+              {
+               "h": 8,
+               "H": 10,
+               "T": 244,
+               "S": 282,
+               "children": [
+                {
+                 "h": 6,
+                 "H": 3,
+                 "T": 146,
+                 "S": 181,
+                 "children": []
+                }
+               ]
+              },
+              {
+               "h": 8,
+               "H": 12,
+               "T": 287,
+               "S": 230,
+               "children": []
+              }
+             ]
+            },
+            {
+             "h": 10,
+             "H": 38,
+             "T": 884,
+             "S": 507,
+             "children": []
+            }
+           ]
+          },
+          {
+           "h": 12,
+           "H": 12,
+           "T": 197,
+           "S": 81,
+           "children": [
+            {
+             "h": 10,
+             "H": 9,
+             "T": 148,
+             "S": 220,
+             "children": [
+              {
+               "h": 8,
+               "H": 3,
+               "T": 146,
+               "S": 191,
+               "children": []
+              }
+             ]
+            }
+           ]
+          },
+          {
+           "h": 12,
+           "H": 22,
+           "T": 527,
+           "S": 651,
+           "children": []
+          }
+         ]
+        },
+        {
+         "h": 14,
+         "H": 111,
+         "T": 1059,
+         "S": 568,
+         "children": [
+          {
+           "h": 12,
+           "H": 61,
+           "T": 118,
+           "S": 212,
+           "children": [
+            {
+             "h": 10,
+             "H": 26,
+             "T": 221,
+             "S": 267,
+             "children": [
+              {
+               "h": 8,
+               "H": 6,
+               "T": 219,
+               "S": 254,
+               "children": [
+                {
+                 "h": 6,
+                 "H": 1,
+                 "T": 48,
+                 "S": 62,
+                 "children": []
+                }
+               ]
+              },
+              {
+               "h": 8,
+               "H": 6,
+               "T": 138,
+               "S": 98,
+               "children": []
+              }
+             ]
+            },
+            {
+             "h": 10,
+             "H": 22,
+             "T": 499,
+             "S": 383,
+             "children": [
+              {
+               "h": 8,
+               "H": 3,
+               "T": 48,
+               "S": 74,
+               "children": [
+                {
+                 "h": 6,
+                 "H": 1,
+                 "T": 48,
+                 "S": 63,
+                 "children": []
+                }
+               ]
+              }
+             ]
+            },
+            {
+             "h": 10,
+             "H": 6,
+             "T": 138,
+             "S": 140,
+             "children": []
+            }
+           ]
+          },
+          {
+           "h": 12,
+           "H": 40,
+           "T": 928,
+           "S": 472,
+           "children": [
+            {
+             "h": 10,
+             "H": 7,
+             "T": 50,
+             "S": 99,
+             "children": [
+              {
+               "h": 8,
+               "H": 4,
+               "T": 98,
+               "S": 145,
+               "children": [
+                {
+                 "h": 6,
+                 "H": 1,
+                 "T": 48,
+                 "S": 55,
+                 "children": []
+                }
+               ]
+              }
+             ]
+            }
+           ]
+          },
+          {
+           "h": 12,
+           "H": 6,
+           "T": 147,
+           "S": 146,
+           "children": []
+          }
+         ]
+        },
+        {
+         "h": 14,
+         "H": 88,
+         "T": 482,
+         "S": 359,
+         "children": [
+          {
+           "h": 12,
+           "H": 8,
+           "T": 195,
+           "S": 185,
+           "children": [
+            {
+             "h": 10,
+             "H": 4,
+             "T": 123,
+             "S": 136,
+             "children": [
+              {
+               "h": 8,
+               "H": 1,
+               "T": 50,
+               "S": 64,
+               "children": []
+              }
+             ]
+            },
+            {
+             "h": 10,
+             "H": 6,
+             "T": 147,
+             "S": 109,
+             "children": []
+            }
+           ]
+          },
+          {
+           "h": 12,
+           "H": 20,
+           "T": 437,
+           "S": 301,
+           "children": []
+          }
+         ]
+        },
+        {
+         "h": 14,
+         "H": 24,
+         "T": 559,
+         "S": 656,
+         "children": [
+          {
+           "h": 12,
+           "H": 3,
+           "T": 50,
+           "S": 94,
+           "children": [
+            {
+             "h": 10,
+             "H": 1,
+             "T": 48,
+             "S": 65,
+             "children": []
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "h": 14,
+         "H": 10,
+         "T": 249,
+         "S": 420,
+         "children": []
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "h": 17,
+     "H": 0,
+     "T": 0,
+     "S": 0,
+     "children": [
+      {
+       "h": 15,
+       "H": 123,
+       "T": 6026,
+       "S": 912,
+       "children": [
+        {
+         "h": 13,
+         "H": 187,
+         "T": 4621,
+         "S": 216,
+         "children": [
+          {
+           "h": 11,
+           "H": 273,
+           "T": 3509,
+           "S": 295,
+           "children": [
+            {
+             "h": 9,
+             "H": 333,
+             "T": 3225,
+             "S": 314,
+             "children": [
+              {
+               "h": 7,
+               "H": 281,
+               "T": 2751,
+               "S": 215,
+               "children": [
+                {
+                 "h": 5,
+                 "H": 130,
+                 "T": 1335,
+                 "S": 64,
+                 "children": [
+                  {
+                   "h": 3,
+                   "H": 20,
+                   "T": 212,
+                   "S": 0,
+                   "children": [
+                    {
+                     "h": 1,
+                     "H": 10248,
+                     "T": 0,
+                     "S": 0,
+                     "children": []
+                    }
+                   ]
+                  }
+                 ]
+                }
+               ]
+              }
+             ]
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "metrics": {
+    "trees": [
+     {
+      "nodes": 53,
+      "leaves": 21,
+      "internal_nodes": 32,
+      "height": 10,
+      "width": 14,
+      "max_arity": 5,
+      "mean_internal_arity": 1.625,
+      "branching_nodes": 11,
+      "min_leaf_depth": 3,
+      "mean_leaf_depth": 5.81,
+      "strahler": 3
+     },
+     {
+      "nodes": 9,
+      "leaves": 1,
+      "internal_nodes": 8,
+      "height": 9,
+      "width": 1,
+      "max_arity": 1,
+      "mean_internal_arity": 1.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 9,
+      "mean_leaf_depth": 9.0,
+      "strahler": 1
+     }
+    ],
+    "shaves": []
+   },
+   "native_cli_seconds": 0.451,
+   "report_bytes": 733710,
+   "peak_rss_mib": 33.06,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation",
+   "bitset_file": "references/8fdfdb2f47e645a34e6c1ead06d263267d2c7bfc8fb803b864a8f4364d5a2ba6.winners.gz",
+   "bitset_sha256": "8fdfdb2f47e645a34e6c1ead06d263267d2c7bfc8fb803b864a8f4364d5a2ba6"
+  },
+  {
+   "game": "Nester-6",
+   "seconds": 4.944,
+   "timeout_seconds": 3600.0,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": null,
+   "parameters": [
+    {},
+    {}
+   ],
+   "unresolved": 0,
+   "won": [
+    105536,
+    153919
+   ],
+   "winner_sha256": [
+    "ad95040c2239e1c9d43c83b3ca10b14b413926cb223071c0a0dc166198602320",
+    "a77c28e01f229a1fdc3baa343b8cded6e2af3c096a149b2d79e6f65689a369a5"
+   ],
+   "native_verification": true,
+   "independent_winner_check": false,
+   "reference_shape": null,
+   "metrics": {
+    "trees": [
+     {
+      "nodes": 113,
+      "leaves": 47,
+      "internal_nodes": 66,
+      "height": 11,
+      "width": 28,
+      "max_arity": 6,
+      "mean_internal_arity": 1.697,
+      "branching_nodes": 26,
+      "min_leaf_depth": 3,
+      "mean_leaf_depth": 6.383,
+      "strahler": 4
+     },
+     {
+      "nodes": 10,
+      "leaves": 1,
+      "internal_nodes": 9,
+      "height": 10,
+      "width": 1,
+      "max_arity": 1,
+      "mean_internal_arity": 1.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 10,
+      "mean_leaf_depth": 10.0,
+      "strahler": 1
+     }
+    ],
+    "shaves": []
+   },
+   "native_cli_seconds": 4.291,
+   "report_bytes": 3416085,
+   "peak_rss_mib": 36.75,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation",
+   "bitset_file": "references/f7654e4724579f344f72aa78915543af8254172606630dee23c0a564d8ac248a.winners.gz",
+   "bitset_sha256": "f7654e4724579f344f72aa78915543af8254172606630dee23c0a564d8ac248a"
+  },
+  {
+   "game": "Nester-7",
+   "seconds": 43.995,
+   "timeout_seconds": 3600.0,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": null,
+   "parameters": [
+    {},
+    {}
+   ],
+   "unresolved": 0,
+   "won": [
+    338197,
+    683543
+   ],
+   "winner_sha256": [
+    "dbab9e4d2da8c19b8937c7ab4824cd95215fd8e9e90885ead84e5df2aa9311d1",
+    "d0714425cac409ac9bbf32ad63aa1e6afb665138ed30048ae84ac62ac3324f81"
+   ],
+   "native_verification": true,
+   "independent_winner_check": false,
+   "reference_shape": null,
+   "metrics": {
+    "trees": [
+     {
+      "nodes": 252,
+      "leaves": 106,
+      "internal_nodes": 146,
+      "height": 12,
+      "width": 58,
+      "max_arity": 7,
+      "mean_internal_arity": 1.719,
+      "branching_nodes": 59,
+      "min_leaf_depth": 3,
+      "mean_leaf_depth": 7.038,
+      "strahler": 4
+     },
+     {
+      "nodes": 11,
+      "leaves": 1,
+      "internal_nodes": 10,
+      "height": 11,
+      "width": 1,
+      "max_arity": 1,
+      "mean_internal_arity": 1.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 11,
+      "mean_leaf_depth": 11.0,
+      "strahler": 1
+     }
+    ],
+    "shaves": []
+   },
+   "native_cli_seconds": 41.802,
+   "report_bytes": 14137195,
+   "peak_rss_mib": 192.21,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation",
+   "bitset_file": "references/40ea371c32dd487910c49c647a8a953802472bc773edfce6f6d5c61d8c23f1ee.winners.gz",
+   "bitset_sha256": "40ea371c32dd487910c49c647a8a953802472bc773edfce6f6d5c61d8c23f1ee"
+  }
+ ],
+ "rows": [
+  {
+   "game": "Nester-5",
+   "backend": "AD+iter",
+   "order": "monotone-tab",
+   "seconds": 3600.004,
+   "timeout_seconds": 3600.0,
+   "memory_gib": 2,
+   "outcome": "timeout",
+   "stage": "native solve and JSON output"
+  },
+  {
+   "game": "Nester-6",
+   "backend": "AD+iter",
+   "order": "monotone-tab",
+   "outcome": "not measured",
+   "frontier": "Nester-5",
+   "timeout_seconds": 3600.0,
+   "memory_gib": 2
+  },
+  {
+   "game": "Nester-7",
+   "backend": "AD+iter",
+   "order": "monotone-tab",
+   "outcome": "not measured",
+   "frontier": "Nester-5",
+   "timeout_seconds": 3600.0,
+   "memory_gib": 2
+  },
+  {
+   "game": "Nester-5",
+   "backend": "AD-sym+iter",
+   "order": "monotone-tab",
+   "seconds": 3600.006,
+   "timeout_seconds": 3600.0,
+   "memory_gib": 2,
+   "outcome": "timeout",
+   "stage": "native solve and JSON output"
+  },
+  {
+   "game": "Nester-6",
+   "backend": "AD-sym+iter",
+   "order": "monotone-tab",
+   "outcome": "not measured",
+   "frontier": "Nester-5",
+   "timeout_seconds": 3600.0,
+   "memory_gib": 2
+  },
+  {
+   "game": "Nester-7",
+   "backend": "AD-sym+iter",
+   "order": "monotone-tab",
+   "outcome": "not measured",
+   "frontier": "Nester-5",
+   "timeout_seconds": 3600.0,
+   "memory_gib": 2
+  },
+  {
+   "game": "Nester-5",
+   "backend": "PM",
+   "order": "monotone-tab",
+   "seconds": 113.151,
+   "timeout_seconds": 3600.0,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": [
+    5,
+    3
+   ],
+   "parameters": [
+    {
+     "k": 5,
+     "t": 3,
+     "bits": 0,
+     "depth": 9
+    },
+    {
+     "k": 5,
+     "t": 3,
+     "bits": 0,
+     "depth": 9
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    27417,
+    35290
+   ],
+   "winner_sha256": [
+    "971e4637c2e68ee2e1981ad9681d3a19211c760ad72638502b37b37ffc5e2acf",
+    "1767a24e288c2e180fdb81081215d95a6317c9b4c58d91d5bb7f57a24ee8a272"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": null,
+   "native_cli_seconds": 112.84,
+   "report_bytes": 1934909,
+   "peak_rss_mib": 50.98,
+   "dispatch": {
+    "simd": 22,
+    "scalar": 4
+   },
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "Nester-6",
+   "backend": "PM",
+   "order": "monotone-tab",
+   "seconds": 3600.004,
+   "timeout_seconds": 3600.0,
+   "memory_gib": 2,
+   "outcome": "timeout",
+   "stage": "native solve and JSON output"
+  },
+  {
+   "game": "Nester-7",
+   "backend": "PM",
+   "order": "monotone-tab",
+   "outcome": "not measured",
+   "frontier": "Nester-6",
+   "timeout_seconds": 3600.0,
+   "memory_gib": 2
+  }
+ ],
+ "fixed_rows": [],
+ "followup_rows": []
+}
