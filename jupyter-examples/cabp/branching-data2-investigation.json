@@ -1,0 +1,55 @@
+{
+  "fixture": "cabp-data2-branching-bisim.pg",
+  "fixture_sha256": "77f4b3b3d768e533a4ebe675f0e085ca394365c8e2ff35aeac1f528e489a65d9",
+  "scratch_directory": "2e7adc1f-81d8-4523-993d-a1250edf6fe2/scratchpad/cabp/inv",
+  "timeout_seconds": 600,
+  "native_fixed_k2": {
+    "driver": "native-probes.sh",
+    "source_commit": "4936190fc865ad61db35fc3f9ed65bdbc5d11774",
+    "binary_sha256": "3078513c20424a394a505ca9bc4e03e553ef1d748954ccb17dc8f8752c6a1a54",
+    "backend": "simd",
+    "rows": [
+      {"method": "PM+iter", "t": 0, "outcome": "partial", "unresolved": 875281, "log": "iter-0.log"},
+      {"method": "PM+iter", "t": 1, "outcome": "solved", "rounds": 14, "log": "iter-1.log"},
+      {"method": "PM", "t": 7, "outcome": "partial", "unresolved": 815809, "log": "pm-7.log"}
+    ],
+    "timeouts": {"methods": ["PM", "PM+iter"], "t": [13, 14], "exit_code": 137, "driver_log": "../inv.log"}
+  },
+  "reachability_check": {
+    "source": "k2-obstruction.py",
+    "log": "k2-obstruction.log",
+    "compressed_priorities": [0, 1, 2],
+    "every_cycle_visits_zero": true,
+    "odd_winning_vertices": 875281,
+    "odd_can_avoid_priority_2_forever": 15120,
+    "odd_attractor_to_that_set": 59472,
+    "native_rounds_matching_the_residual_attractor_exactly": 14
+  },
+  "oink_scalar": {
+    "recorded_build_and_endpoints": "oink-strpm-600s.json",
+    "base_commit": "f46e4b0621434b3ab8042831038ca6d941f03473",
+    "lace_commit": "56d1c650fc8c3cc1e2280073bf701ba1892a7d72",
+    "scratch_builds": {
+      "provenance": "Unpublished source rebuilds of the scalar solver with pinned Lace, run by scratch-probes.sh.",
+      "controls": [
+        {
+          "change": "Admit k=3 and clamp k to the host height on each pass.",
+          "patch": "oink-k-cap.patch",
+          "patch_sha256": "d42eb21c31f179d4b086ca2eb5e3da785232eed199549293d892347e7508048a",
+          "log": "oink-k-cap.log",
+          "final_pair": [3, 4],
+          "solution_verified": true
+        },
+        {
+          "change": "Keep the original k cap and repeat fixed (2,1) after each productive round.",
+          "patch": "oink-repeat-fixed.patch",
+          "patch_sha256": "c0b2c6588207c3c2c366ab3904c4cd71cde355a1f1a7c56a16ce3ccaa249b889",
+          "log": "oink-repeat-fixed.log",
+          "final_pair": [2, 1],
+          "rounds": 14,
+          "solution_verified": true
+        }
+      ]
+    }
+  }
+}
