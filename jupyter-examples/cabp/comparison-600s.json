@@ -1,0 +1,242 @@
+[
+  {
+    "game": "cabp-branching-bisim-data4",
+    "backend": "PM",
+    "head_pair": [
+      3,
+      7
+    ],
+    "head_record": "threshold-600s.json",
+    "old_record": "compare-cabp-branching-bisim-data4-PM-old-3-7-600s.json",
+    "old_probes": [
+      [
+        0,
+        "unsolved"
+      ],
+      [
+        1,
+        "unsolved"
+      ],
+      [
+        2,
+        "unsolved"
+      ],
+      [
+        3,
+        "unsolved"
+      ],
+      [
+        4,
+        "unsolved"
+      ],
+      [
+        5,
+        "unsolved"
+      ],
+      [
+        6,
+        "unsolved"
+      ],
+      [
+        7,
+        "solved"
+      ]
+    ],
+    "result": "old also solves at or below the HEAD witness"
+  },
+  {
+    "game": "cabp-branching-bisim-data2",
+    "backend": "PM",
+    "head_pair": [
+      3,
+      5
+    ],
+    "head_record": "compare-cabp-branching-bisim-data2-PM-new-3-5-600s.json",
+    "old_record": "compare-cabp-branching-bisim-data2-PM-old-3-5-600s.json",
+    "old_probes": [
+      [
+        0,
+        "unsolved"
+      ],
+      [
+        1,
+        "unsolved"
+      ],
+      [
+        2,
+        "unsolved"
+      ],
+      [
+        3,
+        "unsolved"
+      ],
+      [
+        4,
+        "unsolved"
+      ],
+      [
+        5,
+        "unsolved"
+      ]
+    ],
+    "result": "strict decrease"
+  },
+  {
+    "game": "cabp-strong-bisim-data2",
+    "backend": "PM",
+    "head_pair": [
+      2,
+      5
+    ],
+    "head_record": "compare-cabp-strong-bisim-data2-PM-new-2-5-600s.json",
+    "old_record": "compare-cabp-strong-bisim-data2-PM-old-2-5-600s.json",
+    "old_probes": [
+      [
+        0,
+        "unsolved"
+      ],
+      [
+        1,
+        "unsolved"
+      ],
+      [
+        2,
+        "unsolved"
+      ],
+      [
+        3,
+        "unsolved"
+      ],
+      [
+        4,
+        "unsolved"
+      ],
+      [
+        5,
+        "solved"
+      ]
+    ],
+    "result": "old also solves at or below the HEAD witness"
+  },
+  {
+    "game": "cabp-strong-bisim-data4",
+    "backend": "PM",
+    "head_pair": [
+      2,
+      5
+    ],
+    "head_record": "compare-cabp-strong-bisim-data4-PM-new-2-5-600s.json",
+    "old_record": "compare-cabp-strong-bisim-data4-PM-old-2-5-600s.json",
+    "old_probes": [
+      [
+        0,
+        "unsolved"
+      ],
+      [
+        1,
+        "unsolved"
+      ],
+      [
+        2,
+        "unsolved"
+      ],
+      [
+        3,
+        "unsolved"
+      ],
+      [
+        4,
+        "unsolved"
+      ],
+      [
+        5,
+        "solved"
+      ]
+    ],
+    "result": "old also solves at or below the HEAD witness"
+  },
+  {
+    "game": "cabp-branching-bisim-data4",
+    "backend": "PM+iter",
+    "head_pair": [
+      3,
+      1
+    ],
+    "head_record": "compare-cabp-branching-bisim-data4-PM+iter-new-3-1-600s.json",
+    "old_record": "compare-cabp-branching-bisim-data4-PM+iter-old-3-1-600s.json",
+    "old_probes": [
+      [
+        0,
+        "unsolved"
+      ],
+      [
+        1,
+        "unsolved"
+      ]
+    ],
+    "result": "strict decrease"
+  },
+  {
+    "game": "cabp-branching-bisim-data2",
+    "backend": "PM+iter",
+    "head_pair": [
+      2,
+      1
+    ],
+    "head_record": "compare-cabp-branching-bisim-data2-PM+iter-new-2-1-600s.json",
+    "old_record": "compare-cabp-branching-bisim-data2-PM+iter-old-2-1-600s.json",
+    "old_probes": [
+      [
+        0,
+        "unsolved"
+      ],
+      [
+        1,
+        "unsolved"
+      ]
+    ],
+    "result": "strict decrease"
+  },
+  {
+    "game": "cabp-strong-bisim-data2",
+    "backend": "PM+iter",
+    "head_pair": [
+      2,
+      1
+    ],
+    "head_record": "compare-cabp-strong-bisim-data2-PM+iter-new-2-1-600s.json",
+    "old_record": "compare-cabp-strong-bisim-data2-PM+iter-old-2-1-600s.json",
+    "old_probes": [
+      [
+        0,
+        "unsolved"
+      ],
+      [
+        1,
+        "unsolved"
+      ]
+    ],
+    "result": "strict decrease"
+  },
+  {
+    "game": "cabp-strong-bisim-data4",
+    "backend": "PM+iter",
+    "head_pair": [
+      2,
+      1
+    ],
+    "head_record": "compare-cabp-strong-bisim-data4-PM+iter-new-2-1-600s.json",
+    "old_record": "compare-cabp-strong-bisim-data4-PM+iter-old-2-1-600s.json",
+    "old_probes": [
+      [
+        0,
+        "unsolved"
+      ],
+      [
+        1,
+        "unsolved"
+      ]
+    ],
+    "result": "strict decrease"
+  }
+]
