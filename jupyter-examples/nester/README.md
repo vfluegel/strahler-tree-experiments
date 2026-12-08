@@ -14,13 +14,15 @@ MLSolver's stdout became the `.gm` file directly. All seven plain games and
 all four bundled compact games matched byte for byte, including the `bzip2 -9`
 files. Local Zielonka runs gave identical winning regions on both copies
 through n=5. In both formulas, the manifest's n is the number of binders
-in each copy of F in `F | ~F`, indexed from 1 through n. Keiren uses
-`nu` at odd indices and `mu` at even indices. MLSolver's shipped
-`#nester(n)` reverses them and has a different vertex count in all eleven cases. At n=1 the plain
-games have 22 vertices and 26 edges for Keiren, 13 and 15 for the macro.
+in each copy of F in `F | ~F`, indexed from 1 through n. Keiren's
+`NesterSpec` transcribes MLSolver 1.2's `#nester(n)` macro and swaps the
+fixpoints, using `nu` at odd indices and `mu` at even indices.
+MLSolver's μ-first family has a different vertex count in all eleven cases.
+At n=1 the plain games have 22 vertices and 26 edges for Keiren, 13 and 15 for the macro.
 [Keiren's generator](https://github.com/jkeiren/paritygame-generator/blob/c3579ea8c2e04f569efeaf96a07108b166fe2ffe/cases/mlsolver/__init__.py#L23-L48) ·
-[NesterSpec](https://github.com/jkeiren/paritygame-generator/blob/c3579ea8c2e04f569efeaf96a07108b166fe2ffe/cases/mlsolver/formulas/__init__.py#L27-L49) ·
-[MLSolver definitions](https://github.com/tcsprojects/mlsolver/blob/ab507e346ff94a4eb7ba5c3c13f85a0651bdfecd/test/defs.txt#L13-L26).
+[NesterSpec, commit 1557151b](https://github.com/jkeiren/paritygame-generator/blob/1557151b9c9a9ae7d8ed19f7bbbd552487b6b231/cases/mlsolver/formulas/__init__.py#L27-L49) ·
+[MLSolver definitions](https://github.com/tcsprojects/mlsolver/blob/ab507e346ff94a4eb7ba5c3c13f85a0651bdfecd/test/defs.txt#L13-L26) ·
+[MLSolver's family in notebook 08b](../08b-nester-mu.ipynb).
 
 <details>
 <summary>Build fingerprints and reproduction</summary>
