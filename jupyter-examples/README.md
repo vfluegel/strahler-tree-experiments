@@ -18,7 +18,7 @@ for Jupyter and the optional Python dependencies.
 | [07-symmetric-lifting-kary-nester](07-symmetric-lifting-kary-nester.ipynb) | Binary/ternary lifting event counts, bounded Nester runs and historical parameters |
 | [08-lexicographic-adaptive-nester](08-lexicographic-adaptive-nester.ipynb) | Keiren’s ν-first Nester games, host trees, one-hour search frontiers, fixed-pair maps, lower bounds on `k` and serial Zielonka timings |
 | [08b-nester-mu](08b-nester-mu.ipynb) | MLSolver’s μ-first Nester games, host caps, table orders, fixed maps, one-hour exclusions and Zielonka |
-| [09-adaptive-cabp-swp](09-adaptive-cabp-swp.ipynb) | CABP data sizes 2/4, branching/strong bisimulation, search orders and fixed STRPM/AD maps |
+| [09-adaptive-cabp-swp](09-adaptive-cabp-swp.ipynb) | Ten-minute CABP searches on branching (data 2, 4) and strong bisimulation (2, 4, 5, 6, 8), the bounded STRPM fix, and serial Zielonka timings |
 | [10-adaptive-ladder](10-adaptive-ladder.ipynb) | Nine ordinary ladder sizes, search orders, endpoint fixed maps and a small live STRPM check |
 | [11-adaptive-recursiveladder](11-adaptive-recursiveladder.ipynb) | Recursive ladders n=2…300, growing priority depth, search orders and fixed AD/STRPM maps |
 

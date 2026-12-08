@@ -1,0 +1,345 @@
+{
+  "source": ".cache/cabp/oink-{build}-600s/{game}-{solver}.json",
+  "timeout_seconds": 600,
+  "memory_gib": 2,
+  "build_provenance": {
+    "old": {
+      "source_commit": "85230b6d06307adbf6db6e474ec5fcf546b09400",
+      "lace_commit": "56d1c650fc8c3cc1e2280073bf701ba1892a7d72",
+      "patch_sha256": "2dfba21e00df80893c8b36e4b7a4385c4091cae7c3f0bda1675b5d932973ad8e",
+      "sha256": "189b819a9fb53ffc2607d37e50a6207d85dbc26ceb5d424ba29100bb5d553339"
+    },
+    "new": {
+      "source_commit": "f46e4b0621434b3ab8042831038ca6d941f03473",
+      "lace_commit": "56d1c650fc8c3cc1e2280073bf701ba1892a7d72",
+      "patch_sha256": "2dfba21e00df80893c8b36e4b7a4385c4091cae7c3f0bda1675b5d932973ad8e",
+      "sha256": "38d8d51022a4f6cd55c332486817d358cb8aea9d1464c35a222ac0c9c9346b00"
+    }
+  },
+  "fixture_sha256": {
+    "cabp-branching-bisim-data2": "77f4b3b3d768e533a4ebe675f0e085ca394365c8e2ff35aeac1f528e489a65d9",
+    "cabp-strong-bisim-data2": "e1e815d42b9eb4553883c8c85b819f2fb79e264a03cd49a80137fcc060b21340",
+    "cabp-branching-bisim-data4": "467fa80ad661a69497ecd81293e09769d4bb18cec73dd12d256928fd36a56c5e",
+    "cabp-strong-bisim-data4": "e0a390a7ca4f454fbaee854d4e2687038bdfa295fea7f0f8dd9a287f6f5a335e",
+    "cabp-strong-bisim-data5": "72d065a6e43e9441208fdc76c0e3f43af1d93b43eb44ba3230704fe3dfb4e563",
+    "cabp-strong-bisim-data6": "844bd3e026f31a0370d0b2124c0dd7267d2d9bab3d02539227b0843aaf57ee36",
+    "cabp-strong-bisim-data8": "26add1f32d69e7b0d77375882c56d00891df5773ed82627edbabb50aed7df14c"
+  },
+  "rows": [
+    {
+      "game": "cabp-branching-bisim-data2",
+      "build": "old",
+      "solver": "strpm",
+      "outcome": "timeout",
+      "final_pair": null,
+      "seconds": 600.0243506449915,
+      "source_sha256": "142c0cd23d3002f0ebd5e48f643e70e67d6b628f91fee6d9bfc188df2aa77e3f"
+    },
+    {
+      "game": "cabp-branching-bisim-data2",
+      "build": "old",
+      "solver": "strpm-simd",
+      "outcome": "verified fallback",
+      "final_pair": null,
+      "seconds": 20.436021402012557,
+      "source_sha256": "c224b9c0be26b86d53919a1db4c85109f9dd73a187554a145fa00a40de9bfbb8"
+    },
+    {
+      "game": "cabp-branching-bisim-data4",
+      "build": "old",
+      "solver": "strpm",
+      "outcome": "timeout",
+      "final_pair": null,
+      "seconds": 600.0664039019903,
+      "source_sha256": "6bff068ba98a1dd089fa6049c5b3a47ef5c27b20e6758d58ec32dd99a1ebbd12"
+    },
+    {
+      "game": "cabp-branching-bisim-data4",
+      "build": "old",
+      "solver": "strpm-simd",
+      "outcome": "verified fallback",
+      "final_pair": null,
+      "seconds": 59.32260581498849,
+      "source_sha256": "e48fe381b2b18d63d3922b9793bece3cd2ee49192ad98eb86904136aac957c89"
+    },
+    {
+      "game": "cabp-strong-bisim-data2",
+      "build": "old",
+      "solver": "strpm",
+      "outcome": "solved",
+      "final_pair": [
+        2,
+        1
+      ],
+      "seconds": 0.5752794700092636,
+      "source_sha256": "55c9cd19861280d466811f42c98d34a3f36be5004ed64a1797db27085840aefc"
+    },
+    {
+      "game": "cabp-strong-bisim-data2",
+      "build": "old",
+      "solver": "strpm-simd",
+      "outcome": "solved",
+      "final_pair": [
+        2,
+        1
+      ],
+      "seconds": 0.4404536969959736,
+      "source_sha256": "c9f30f15345bdb700a2449d1b8a08da37a548f2da1fc08189a21b6c9e73ba528"
+    },
+    {
+      "game": "cabp-strong-bisim-data4",
+      "build": "old",
+      "solver": "strpm",
+      "outcome": "solved",
+      "final_pair": [
+        2,
+        1
+      ],
+      "seconds": 1.4005055620218627,
+      "source_sha256": "2cb9866f54a7466d61842ea011ed91015be317d9f13edd3f7baabdb268a6eb73"
+    },
+    {
+      "game": "cabp-strong-bisim-data4",
+      "build": "old",
+      "solver": "strpm-simd",
+      "outcome": "solved",
+      "final_pair": [
+        2,
+        1
+      ],
+      "seconds": 1.0395739820087329,
+      "source_sha256": "2d3539da342894ff3e284c569d7610c3dadacf0011bc57fbb0698e5faa1ee4c9"
+    },
+    {
+      "game": "cabp-strong-bisim-data5",
+      "build": "old",
+      "solver": "strpm",
+      "outcome": "solved",
+      "final_pair": [
+        2,
+        2
+      ],
+      "seconds": 3.1426465949916746,
+      "source_sha256": "77b14116a33a0828aef746c9108f65f0f72caccf4b9c5b89d7f9766318870d98"
+    },
+    {
+      "game": "cabp-strong-bisim-data5",
+      "build": "old",
+      "solver": "strpm-simd",
+      "outcome": "solved",
+      "final_pair": [
+        2,
+        2
+      ],
+      "seconds": 2.1211063250084408,
+      "source_sha256": "e851ad3eac823641ec8f614b857d6ddeb6976db069a939267d44fabb68d933b8"
+    },
+    {
+      "game": "cabp-strong-bisim-data6",
+      "build": "old",
+      "solver": "strpm",
+      "outcome": "solved",
+      "final_pair": [
+        2,
+        2
+      ],
+      "seconds": 4.1995910450059455,
+      "source_sha256": "67de36a9eb3e37356a72369d9b222cb9ea49c30675223ce49a43720c26a54839"
+    },
+    {
+      "game": "cabp-strong-bisim-data6",
+      "build": "old",
+      "solver": "strpm-simd",
+      "outcome": "solved",
+      "final_pair": [
+        2,
+        2
+      ],
+      "seconds": 2.8377047429967206,
+      "source_sha256": "9c6be2c3cf960b519b58b241ace4b90ce2ba7a3f6962b80ccacea99e8876d78b"
+    },
+    {
+      "game": "cabp-strong-bisim-data8",
+      "build": "old",
+      "solver": "strpm",
+      "outcome": "solved",
+      "final_pair": [
+        2,
+        2
+      ],
+      "seconds": 7.00425573400571,
+      "source_sha256": "224bd8848531a63c9965f3994f82f1f42d3bf8a766b40f404204b3329792d0a8"
+    },
+    {
+      "game": "cabp-strong-bisim-data8",
+      "build": "old",
+      "solver": "strpm-simd",
+      "outcome": "solved",
+      "final_pair": [
+        2,
+        2
+      ],
+      "seconds": 4.656381421984406,
+      "source_sha256": "427ca8837c5a158f96f67d158d696143437bcbc34146325fa2f51fdb7fc72aaf"
+    },
+    {
+      "game": "cabp-branching-bisim-data2",
+      "build": "new",
+      "solver": "strpm",
+      "outcome": "solved",
+      "final_pair": [
+        2,
+        14
+      ],
+      "seconds": 515.1070228999888,
+      "source_sha256": "003b9dbb220ac0012e8d74a202b0a2c63234b5fe3ae81399bc144e59cf321b46"
+    },
+    {
+      "game": "cabp-branching-bisim-data2",
+      "build": "new",
+      "solver": "strpm-simd",
+      "outcome": "verified fallback",
+      "final_pair": null,
+      "seconds": 17.39150045500719,
+      "source_sha256": "14369f8635b69baa29723f9bcb01f7361d6f3ad1e269c9618b1af43791874e73"
+    },
+    {
+      "game": "cabp-branching-bisim-data4",
+      "build": "new",
+      "solver": "strpm",
+      "outcome": "timeout",
+      "final_pair": null,
+      "seconds": 600.067189104011,
+      "source_sha256": "cb96dbb9d20ef65f3f0704581a4de9698168bc0209dae41bd641bcdbb85dd394"
+    },
+    {
+      "game": "cabp-branching-bisim-data4",
+      "build": "new",
+      "solver": "strpm-simd",
+      "outcome": "verified fallback",
+      "final_pair": null,
+      "seconds": 53.44006749498658,
+      "source_sha256": "0c79dd7c99b4e7a5c28d3c7947232e7ea6a06ef5dedc3e496072b600e28251a5"
+    },
+    {
+      "game": "cabp-strong-bisim-data2",
+      "build": "new",
+      "solver": "strpm",
+      "outcome": "solved",
+      "final_pair": [
+        2,
+        1
+      ],
+      "seconds": 0.5638892550196033,
+      "source_sha256": "cc9f8663087f62ee8a36a71b807a4bc60085d1fe5154e5f1ee9765f54be80075"
+    },
+    {
+      "game": "cabp-strong-bisim-data2",
+      "build": "new",
+      "solver": "strpm-simd",
+      "outcome": "solved",
+      "final_pair": [
+        2,
+        1
+      ],
+      "seconds": 0.4404339379980229,
+      "source_sha256": "2f4d86209567a13f3027b20a595675d8dd6fea9a686fd0c95949c8071d08e977"
+    },
+    {
+      "game": "cabp-strong-bisim-data4",
+      "build": "new",
+      "solver": "strpm",
+      "outcome": "solved",
+      "final_pair": [
+        2,
+        1
+      ],
+      "seconds": 1.3570537889900152,
+      "source_sha256": "187ae4cb0e281b9e33378b87e6cf842470e10f9b791b381b5ef529425904d3f8"
+    },
+    {
+      "game": "cabp-strong-bisim-data4",
+      "build": "new",
+      "solver": "strpm-simd",
+      "outcome": "solved",
+      "final_pair": [
+        2,
+        1
+      ],
+      "seconds": 1.0154752539820038,
+      "source_sha256": "b7efc9c6eb65df5a7b4545511f41c5167ad26e16ce7fa6ada8a79f1990637178"
+    },
+    {
+      "game": "cabp-strong-bisim-data5",
+      "build": "new",
+      "solver": "strpm",
+      "outcome": "solved",
+      "final_pair": [
+        2,
+        1
+      ],
+      "seconds": 2.0579634089954197,
+      "source_sha256": "11cd3ac7e1ee92b2b7d8c53f2e0c6f885ab440fe4fb4083f72a77307346ec4e6"
+    },
+    {
+      "game": "cabp-strong-bisim-data5",
+      "build": "new",
+      "solver": "strpm-simd",
+      "outcome": "solved",
+      "final_pair": [
+        2,
+        1
+      ],
+      "seconds": 1.5094656370056327,
+      "source_sha256": "d79f544889574b0855932caa68edd085a8134430bbfbba53b6567b88ecedf34d"
+    },
+    {
+      "game": "cabp-strong-bisim-data6",
+      "build": "new",
+      "solver": "strpm",
+      "outcome": "solved",
+      "final_pair": [
+        2,
+        1
+      ],
+      "seconds": 2.6863818380224984,
+      "source_sha256": "ba65353b6b12f83deb2034829131510d871f5e509dfb70b397fd811a53f040ed"
+    },
+    {
+      "game": "cabp-strong-bisim-data6",
+      "build": "new",
+      "solver": "strpm-simd",
+      "outcome": "solved",
+      "final_pair": [
+        2,
+        1
+      ],
+      "seconds": 2.0022517960169353,
+      "source_sha256": "0c527303ba7693afc2bccf4512650ba5b40d2676f25fd294e83be0d50ff3ff3b"
+    },
+    {
+      "game": "cabp-strong-bisim-data8",
+      "build": "new",
+      "solver": "strpm",
+      "outcome": "solved",
+      "final_pair": [
+        2,
+        1
+      ],
+      "seconds": 4.372340551984962,
+      "source_sha256": "b8edf83a32831602b4af48b5decd50df23c32249618d232660dc2cb1249edc15"
+    },
+    {
+      "game": "cabp-strong-bisim-data8",
+      "build": "new",
+      "solver": "strpm-simd",
+      "outcome": "solved",
+      "final_pair": [
+        2,
+        1
+      ],
+      "seconds": 3.2682789679965936,
+      "source_sha256": "8bffc9a8ca34d723a946123ad0b60e945c04695f98769d5d13059197b7d9cc22"
+    }
+  ]
+}
