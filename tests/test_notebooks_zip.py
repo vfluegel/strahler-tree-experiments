@@ -17,7 +17,7 @@ class NotebooksZip(unittest.TestCase):
             script = root / 'ci/build-notebooks-zip.sh'
             shutil.copyfile(Path(__file__).resolve().parents[1] / 'ci' / script.name, script)
             notebooks = root / 'jupyter-examples'
-            (notebooks / 'data').mkdir(parents=True)
+            (notebooks / 'data/kt-heatmap').mkdir(parents=True)
             (notebooks / 'nester').mkdir()
             (notebooks / 'nester-mu/references').mkdir(parents=True)
             (notebooks / 'nester-mu/fixed-tmax-3600s.json.lock').touch()
@@ -42,6 +42,9 @@ class NotebooksZip(unittest.TestCase):
                          {'cell_type': 'code', 'source': ['text = "[example](../HOST-ORDER.md)"']}]}),
                      '10-adaptive-ladder.ipynb': '{}',
                      '11-adaptive-recursiveladder.ipynb': '{}',
+                     '12-kt-heatmap.ipynb': '{}', 'kt_maps.py': '# Heat maps',
+                     'data/kt-heatmap/smoke-keiren.jsonl': '{}\n',
+                     'data/kt-heatmap/smoke-syntcomp.jsonl': '{}\n',
                      'family_benchmarks.py': '# bounded streaming collector\n',
                      'cabp/manifest.json': '{}', 'cabp/results-60s.json': '{}',
                      'ladder/laddergame-100.gm.bz2': 'ladder fixture',

@@ -1,0 +1,635 @@
+#!/usr/bin/env python3
+"""Collect final host pairs on the Keiren v1 and SYNTCOMP v2026 selections."""
+import argparse
+import bz2
+from concurrent.futures import ThreadPoolExecutor, as_completed
+import csv
+import fcntl
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import signal
+import struct
+import sys
+import threading
+import time
+from urllib.request import urlopen
+import zipfile
+import zlib
+
+import gen_decomp as decomp
+import gen_keiren as keiren
+
+ROOT = decomp.ROOT
+sys.path.insert(0, str(ROOT / 'jupyter-examples'))
+from family_benchmarks import pin_binary, pin_file, sha256
+import kt_maps
+from kt_maps import OINK, apply_record, retryable_outcome
+
+DATA = ROOT / 'jupyter-examples/data/kt-heatmap'
+CACHE = ROOT / '.cache/kt-heatmap'
+MEMORY = 2 * 1024**3
+SYNTCOMP_URL = 'https://github.com/SYNTCOMP/benchmarks/releases/download/v2026/parity.zip'
+ZIP_SHA = '8e3f0c463cb816bd9a7696595d0d4629f1bad8526384b369896e9731e17fcd1a'
+COUNTS = {'keiren': 1037, 'syntcomp': 484}
+BACKENDS = ('lifting', 'pm-strahler', 'lifting-adaptive+iter', 'pm-strahler-adaptive+iter')
+PLAYERS = ('even', 'odd')
+DEVNULL = Path(os.devnull)
+RESERVE = 64 << 20
+ZIP_BYTES = 129237265
+DEFAULT_BUILD = ROOT / '.cache/cabp/native-new-kt-stats'
+
+
+def commands():
+    specs = {b.name: b for b in decomp.BACKENDS}
+    result = {}
+    for name in (*BACKENDS, 'zielonka'):
+        pm_adaptive = name == 'pm-strahler-adaptive+iter'
+        b = specs['pm-strahler+iter' if pm_adaptive else name]
+        flags = list(b.options)
+        if pm_adaptive:
+            flags.append('--search=lexicographic')
+        if name.startswith('lifting'):
+            flags.append(f'--max-host-leaves={keiren.MAX_HOST_LEAVES}')
+        result[name] = [b.binary, *flags, '--format=stats']
+    return result
+
+
+def keiren_index(path):
+    index = {}
+    with path.open(newline='') as stream:
+        for row in csv.DictReader(stream):
+            info = index.setdefault(row['game'], {})
+            for field in keiren.GAME_FIELDS:
+                if row[field] and info.setdefault(field, int(row[field])) != int(row[field]):
+                    raise ValueError(f'Conflicting {field} for {row["game"]}')
+            value = row['reference_solution']
+            if value in ('true', 'false'):
+                winner = 'even' if value == 'true' else 'odd'
+                if info.setdefault('published_start', winner) != winner:
+                    raise ValueError(f'Conflicting references for {row["game"]}')
+    return index
+
+
+class ScratchLimit(ValueError):
+    pass
+
+
+def copy_limited(source, target, limit):
+    written = 0
+    while chunk := source.read(1 << 20):
+        written += len(chunk)
+        if written > limit:
+            raise ScratchLimit('scratch file exceeds available budget')
+        target.write(chunk)
+
+
+def allowance(directory, budget):
+    used = sum(p.stat().st_size for p in directory.rglob('*') if p.is_file())
+    return max(0, min(budget - used, shutil.disk_usage(directory).free - RESERVE))
+
+
+def syntcomp_zip(cache):
+    path = cache / 'v2026-parity.zip'
+    if not path.exists():
+        with path.with_suffix('.lock').open('a') as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            if not path.exists():
+                part = path.with_suffix('.part')
+                def fetch():
+                    with part.open('wb') as target, urlopen(SYNTCOMP_URL, timeout=60) as source:
+                        copy_limited(source, target, min(ZIP_BYTES, shutil.disk_usage(cache).free - RESERVE))
+                    if sha256(part) != ZIP_SHA:
+                        raise ValueError('Incorrect v2026 asset digest')
+                    part.replace(path)
+                try:
+                    keiren.retry(fetch)
+                finally:
+                    part.unlink(missing_ok=True)
+    if sha256(path) != ZIP_SHA:
+        raise ValueError(f'Incorrect v2026 asset digest in {path}')
+    return zipfile.ZipFile(path)
+
+
+def members(dataset, archive_error):
+    if dataset == 'syntcomp':
+        with syntcomp_zip(CACHE) as archive:
+            entries = sorted((m for m in archive.infolist() if m.filename.endswith('.ehoa')),
+                             key=lambda m: m.filename)
+            if len({m.filename for m in entries}) != COUNTS[dataset] or len(entries) != COUNTS[dataset]:
+                raise ValueError('Unexpected v2026 selection')
+            for m in entries:
+                yield archive, m, m.filename, 'parity.zip'
+    else:
+        for part, file_id in keiren.ARCHIVES.items():
+            try:
+                with keiren.remote_zip(file_id) as archive:
+                    entries = keiren.game_members(archive)
+                    if not entries:
+                        raise ValueError(f'Empty Figshare part {part}')
+                    for m in entries:
+                        yield archive, m, m.filename.removesuffix('.bz2'), part
+            except InterruptedError:
+                raise
+            except (*keiren.NETWORK_ERRORS, ValueError, zlib.error, NotImplementedError) as error:
+                archive_error(part, error)
+
+
+def stats_summary(name, path, outcome, vertices):
+    """Use every completed round in stderr; both AD host heights use the original domain."""
+    finished = outcome in ('complete', 'partial')
+    pm = name.startswith('pm-')
+    iterative = name.endswith('+iter')
+    k_field = 'k' if pm else 'K'
+    fields = ('k', 't', 'depth') if pm else ('H', 'K', 't')
+    parameters, won, rounds = {}, [0, 0], []
+    accounted = 0
+    start = None
+    with path.open(errors='replace') as stream:
+        for line in stream:
+            if not line.endswith('\n'):
+                continue
+            label, _, body = line.partition(': ')
+            side = label.rsplit(' ', 1)[-1]
+            if side not in PLAYERS and label not in ('iter-shave', 'start'):
+                continue
+            values = dict(re.findall(r'(\w+)=(\w+)', body))
+            if label == 'start':
+                start = values['winner']
+            elif label == 'iter-shave' and 'round' in values:  # AD
+                rounds.append([int(values['t']), int(values['shaved'])])
+                for i, p in enumerate(PLAYERS):
+                    won[i] += int(values[p])
+            elif side in PLAYERS:
+                i = PLAYERS.index(side)
+                if name != 'zielonka':
+                    parameters[side] = {key: int(values[key]) for key in fields}
+                if pm:
+                    won[i] += int(values['non_top']) + int(values['attracted'])
+                    if iterative and side == 'odd':
+                        total = sum(won)
+                        rounds.append((joint_pair(parameters, k_field), total - accounted))
+                        accounted = total
+                elif not iterative:
+                    won[i] = int(values.get('region', values.get('dominion')))
+    if outcome == 'complete' and (start not in PLAYERS or
+                                  (vertices is not None and sum(won) != vertices)):
+        raise ValueError('Missing start winner or incomplete winner counts')
+    if name == 'zielonka':
+        return dict(start_winner=start, won=won)
+    if not pm and iterative and len(parameters) == 2:
+        height = max(p['H'] for p in parameters.values())
+        # --adaptive-t selects K_p=min(H_p,t+1) and prints only t for earlier rounds.
+        rounds = [([min(height, t + 1), t], n) for t, n in rounds]
+    if not finished:
+        # A killed PM can have printed earlier rounds. AD prints its history at the end.
+        if rounds and (pm or len(parameters) == 2):
+            return dict(pairs_used=list(dict.fromkeys(tuple(pair) for pair, _ in rounds)))
+        return {}
+    terminal = joint_pair(parameters, k_field)
+    if iterative:
+        if not rounds or rounds[-1][0] != terminal:
+            raise ValueError('Round history and terminal parameters disagree')
+        productive = [pair for pair, n in rounds if n]
+        final = productive[-1] if productive else None
+        used = list(dict.fromkeys(tuple(pair) for pair, _ in rounds))
+    else:
+        final, used = terminal, None
+    if outcome == 'complete' and final is None:
+        raise ValueError('Complete run has no productive pair')
+    return dict(final_pair=final if outcome == 'complete' else None, parameters=parameters,
+                pairs_used=used, start_winner=start, won=won)
+
+
+def joint_pair(parameters, key):
+    even, odd = (parameters[p] for p in PLAYERS)
+    if even['t'] != odd['t']:
+        raise ValueError('Players have different t')
+    return [max(even[key], odd[key]), even['t']]
+
+
+def knor_info(pg):
+    """Knor's write_pgsolver emits a count, then one complete line per ID in order."""
+    priorities = set()
+    count = edges = 0
+    with pg.open() as stream:
+        header = re.fullmatch(r'parity (\d+);\n', stream.readline())
+        if not header or not (declared := int(header[1])):
+            raise ValueError('missing or empty Knor vertex count')
+        for line in stream:
+            record = decomp.VERTEX.fullmatch(line.rstrip('\n'))
+            if not record or int(record[1]) != count or count >= declared:
+                raise ValueError(f'invalid Knor vertex record at ID {count}')
+            successors = record[3].split(',')
+            if any(int(v) >= declared for v in successors):
+                raise ValueError(f'out-of-range Knor successor at ID {count}')
+            edges += len(successors)
+            priorities.add(int(record[2]))
+            count += 1
+    if count != declared:
+        raise ValueError(f'Knor declared {declared} vertices and emitted {count}')
+    ordered = sorted(priorities)
+    compact_max = ordered[0] % 2 + sum(1 if (a - b) % 2 else 2 for a, b in zip(ordered, ordered[1:]))
+    return count, edges, len(ordered), ordered[-1], compact_max
+
+
+def run_native(command, game, stdout, stderr, seconds, check, file_limit, *, solver=True):
+    if file_limit <= 0:
+        return dict(outcome='scratch limit', detail='no scratch space available', seconds=None)
+    started = time.monotonic()
+    proc = keiren.execute(command, game, stdout, stderr, started + seconds, MEMORY,
+                          check_cancelled=check, file_limit=file_limit)
+    elapsed = time.monotonic() - started
+    outcome, detail = keiren.classify(proc, keiren.read_stderr(stderr), MEMORY, solver=solver)
+    if any(p != DEVNULL and p.stat().st_size >= file_limit for p in (stdout, stderr)):
+        outcome, detail = 'scratch limit', 'scratch file reached its size limit'
+    return dict(outcome=outcome, seconds=round(elapsed, 6), peak_rss_mib=round(proc.peak_rss_mib, 3),
+                detail=detail[:500], returncode=proc.code)
+
+
+def solve(name, command, game, directory, seconds, vertices, check, file_limit, *, stdout=DEVNULL):
+    err = directory / (name + '.err')
+    try:
+        row = run_native(command, game, stdout, err, seconds, check, file_limit)
+        if row['outcome'] in ('complete', 'partial') or (name.endswith('+iter') and err.exists()):
+            try:
+                row.update(stats_summary(name, err, row['outcome'], vertices))
+            except (KeyError, ValueError) as error:
+                if row['outcome'] in ('complete', 'partial'):
+                    row.update(outcome='stats error', detail=str(error))
+        return row
+    except InterruptedError:
+        raise
+    except OSError as error:
+        return dict(outcome='member I/O error', detail=str(error)[:500], seconds=None)
+    finally:
+        err.unlink(missing_ok=True)
+
+
+def append(stream, record):
+    stream.write(json.dumps(record, separators=(',', ':'), allow_nan=False).encode() + b'\n')
+    stream.flush()
+    os.fsync(stream.fileno())
+
+
+def resume(stream, config):
+    """A newline commits a key. Only an interrupted trailing append can be discarded."""
+    stream.seek(0)
+    checkpoints, runs = {}, {name: {} for name in BACKENDS}
+    header_seen = False
+    while line := stream.readline():
+        if not line.endswith(b'\n'):
+            if not header_seen:
+                raise ValueError('Incomplete recording header. Choose a separate --output.')
+            stream.truncate(stream.tell() - len(line))
+            break
+        row = json.loads(line)
+        if header_seen:
+            apply_record(checkpoints, runs, row)
+        elif row != config:
+            raise ValueError('Recording provenance or limits differ. Choose a separate --output.')
+        header_seen = True
+    if not header_seen:
+        append(stream, config)
+    return checkpoints, runs
+
+
+def skip_reason(info, backend):
+    # Both adjacency arrays and the vertex/offset tables must coexist in PGGame.
+    word = struct.calcsize('P')
+    n, m = info.get('vertices') or 0, info.get('edges') or 0
+    if 2 * word * (m + n + 1) + struct.calcsize('@QQiP') * n >= MEMORY:
+        return 'input memory limit'
+    # Without compression, compact priorities are strictly increasing and retain parity.
+    lower = (info.get('distinct_priorities') or 1) - 1
+    if info.get('maximum_priority') is not None:
+        lower += (info['maximum_priority'] - lower) % 2
+    if info.get('compact_maximum', lower) > 1024 and (backend.startswith('lifting') or backend == 'zielonka'):
+        return 'priority depth limit'
+    return None
+
+
+def extract(archive, member, path, limit, knor):
+    def copy():
+        opener = archive.open if knor else lambda m: keiren.open_member(archive, m)
+        with opener(member) as raw, path.open('wb') as target:
+            if knor:
+                copy_limited(raw, target, limit)
+            else:
+                with bz2.open(raw) as source:
+                    copy_limited(source, target, limit)
+    keiren.retry(copy)
+
+
+def check_hash(state, field, path):
+    digest = sha256(path)
+    if state.get(field) and state[field] != digest:
+        raise ValueError(f'{field} mismatch: expected {state[field]}, got {digest}')
+    state[field] = digest
+
+
+def inspect_pg(state, temp, knor, args, check, file_limit):
+    directory = temp.parent
+    out = directory / 'info.json'
+    command = ([sys.executable, __file__, '_knor_info', temp] if knor else
+               [sys.executable, keiren.SCRIPT, '_game_info', temp])
+    result = run_native(command, DEVNULL, out, directory / 'info.err', args.seconds, check,
+                        file_limit, solver=False)
+    if result['outcome'] != 'complete':
+        state['detail'] = result['detail']
+        if knor:
+            state['conversion']['validation'] = result
+            outcome = 'invalid output' if result['outcome'] == 'error' else 'validation ' + result['outcome']
+            state['conversion']['outcome'] = outcome
+            return 'conversion ' + outcome
+        state['metadata_error'] = result
+        # Keiren supplies the PG directly. Unknown dimensions do not preclude a verified solve.
+        return None
+    fields = (*keiren.GAME_FIELDS, 'compact_maximum') if knor else keiren.GAME_FIELDS
+    state.update(zip(fields, json.loads(out.read_bytes()), strict=True))
+    return None
+
+
+def prepare(state, archive, member, directory, knor, args, check):
+    pg = directory / 'input.pg'
+
+    def space():
+        return allowance(directory.parent, args.scratch_bytes)
+
+    if skip_reason(state, 'pm-strahler'):
+        return 'input memory limit'
+    if pg.exists() and state.get('pg_sha256'):
+        check_hash(state, 'pg_sha256', pg)
+        return 'ready'
+
+    temp = directory / 'input.part'
+    if knor:
+        hoa = directory / 'input.ehoa'
+        extract(archive, member, hoa, space(), knor)
+        check_hash(state, 'ehoa_sha256', hoa)
+        with hoa.open('rb') as stream:
+            for line in stream:
+                if line.startswith(b'acc-name:'):
+                    names = line.partition(b':')[2].split()
+                    if not names:
+                        raise ValueError('empty HOA acceptance name')
+                    acceptance = names[0].decode()
+                    if acceptance != 'parity':
+                        state['conversion'] = dict(outcome='unsupported acceptance', detail=acceptance, seconds=None)
+                        return 'unsupported acceptance'
+                    break
+                if line.strip() == b'--BODY--':
+                    break
+        conversion = run_native([knor, '--print-game', hoa], DEVNULL, temp, directory / 'knor.err',
+                                args.seconds, check, space() // 2, solver=False)
+        state['conversion'] = conversion
+        hoa.unlink()
+        if conversion['outcome'] != 'complete':
+            return 'conversion ' + conversion['outcome']
+    else:
+        extract(archive, member, temp, space(), knor)
+
+    if knor or any(state.get(f) is None for f in keiren.GAME_FIELDS):
+        failure = inspect_pg(state, temp, knor, args, check, space() // 2)
+        if failure:
+            return failure
+    check_hash(state, 'pg_sha256', temp)
+    temp.replace(pg)
+    return skip_reason(state, 'pm-strahler') or 'ready'
+
+
+def reference(state, commands_by_name, directory, args, check):
+    game = state['game']
+    if game in OINK and args.set == 'keiren':
+        return dict(source='upstream Oink (KEIREN.md)', start_winner='even', won=OINK[game],
+                    published_start=state.get('published_start'))
+    if state.get('published_start'):
+        return dict(source='reference_solution', start_winner=state['published_start'])
+    reason = skip_reason(state, 'zielonka')
+    ref = (dict(outcome=reason, seconds=None) if reason else
+           solve('zielonka', commands_by_name['zielonka'], directory / 'input.pg', directory,
+                 args.seconds, state['vertices'], check, allowance(directory.parent, args.scratch_bytes)))
+    return dict(ref, source='zielonka')
+
+
+def measure_game(args, archive, member, game, part, work, knor, index, commands_by_name,
+                 checkpoints, runs, stream, check):
+    old = checkpoints.get(game)
+    ready = old is not None and old['preparation'] == 'ready'
+    retry_ready = args.retry_failed and ready
+    retry_prep = args.retry_failed and old and not ready and retryable_outcome(old['preparation'])
+    ref = (old or {}).get('reference') or {}
+    retry_ref = retry_ready and retryable_outcome(ref.get('outcome', 'complete'), reference=True)
+    requested = set(args.backends) | set((old or {}).get('replaces_backends', []))
+    pending = [b for b in BACKENDS if b in requested and game not in runs[b]]
+    if retry_ready:
+        pending.extend(b for b in args.backends if game in runs[b] and retryable_outcome(runs[b][game]['outcome']))
+    if not pending and not retry_prep and not retry_ref:
+        return
+    directory = work / ('game-' + hashlib.sha256(game.encode()).hexdigest())
+    # One active input per recording. A hard kill can leave only this bounded workspace.
+    for stale in work.glob('game-*'):
+        if stale != directory:
+            shutil.rmtree(stale)
+    directory.mkdir(exist_ok=True)
+    for artifact in directory.iterdir():
+        if artifact.name != 'input.pg':
+            artifact.unlink()
+    state = (dict(old) if old else
+             dict(type='game', game=game, archive=part, member=member.filename, pg_sha256=None,
+                  **(dict.fromkeys(keiren.GAME_FIELDS) | index.get(game, {}))))
+    if not old or retry_prep or ready:
+        state.pop('detail', None)
+        try:
+            state['preparation'] = prepare(state, archive, member, directory, knor, args, check)
+        except InterruptedError:
+            raise
+        except (*keiren.NETWORK_ERRORS, ValueError, zlib.error, NotImplementedError) as error:
+            state.update(preparation='scratch limit' if isinstance(error, ScratchLimit) else 'member error',
+                         detail=str(error)[:500])
+
+    if ready and state['preparation'] != 'ready':
+        detail = state.get('detail') or state.get('conversion', {}).get('detail', '')
+        append(stream, dict(type='restore_failure', game=game, attempt=old['attempt'],
+                            pg_sha256=old['pg_sha256'], backends=pending, outcome=state['preparation'],
+                            detail=detail))
+        shutil.rmtree(directory)
+        print(f'{game}: restore failed ({state["preparation"]})', flush=True)
+        return
+
+    if not old or retry_prep:
+        state['replaces_backends'] = [b for b in BACKENDS if game in runs[b] or
+                                      b in (old or {}).get('replaces_backends', [])]
+        pending = [b for b in BACKENDS if b in requested or b in state['replaces_backends']]
+        state['attempt'] = old['attempt'] + 1 if old else 1
+        state['reference'] = None
+        append(stream, state)
+        apply_record(checkpoints, runs, state)
+    state = checkpoints[game]
+    if state['preparation'] == 'ready' and (state.get('reference') is None or retry_ref):
+        result = reference(state, commands_by_name, directory, args, check)
+        row = dict(type='reference', game=game, attempt=state['attempt'], pg_sha256=state['pg_sha256'],
+                   reference=result)
+        if retry_ref:
+            row['retry'] = True
+        append(stream, row)
+        apply_record(checkpoints, runs, row)
+
+    def save(name, result):
+        row = dict(game=game, backend=name, attempt=state['attempt'], pg_sha256=state['pg_sha256'],
+                   final_pair=None, parameters=None, pairs_used=None, start_winner=None, won=None) | result
+        if game in runs[name]:
+            row['retry'] = True
+        append(stream, row)
+        apply_record(checkpoints, runs, row)
+
+    active = []
+    for name in pending:
+        reason = skip_reason(state, name)
+        if not reason and state['preparation'] != 'ready':
+            reason = state['preparation']
+        if reason:
+            save(name, dict(outcome=reason, seconds=None))
+        else:
+            active.append(name)
+    if active:
+        slots = min(args.jobs, len(active))
+        file_limit = allowance(work, args.scratch_bytes) // slots
+        with ThreadPoolExecutor(max_workers=slots) as pool:
+            futures = {pool.submit(solve, name, commands_by_name[name], directory / 'input.pg', directory,
+                                   args.seconds, state['vertices'], check, file_limit): name for name in active}
+            for future in as_completed(futures):
+                save(futures[future], future.result())
+    shutil.rmtree(directory)
+    print(f'{game}: saved {len(pending)} backend(s)', flush=True)
+
+
+def preflight(commands_by_name, directory, args, check):
+    game = ROOT / 'tests/games/even_loop.pg'
+    stdout = directory / 'preflight.out'
+    limit = allowance(directory.parent, args.scratch_bytes) // 2
+    try:
+        for name, command in commands_by_name.items():
+            result = solve(name, command, game, directory, args.seconds, 1, check, limit, stdout=stdout)
+            if (result['outcome'] != 'complete' or result['start_winner'] != 'even'
+                    or result['won'] != [1, 0] or stdout.stat().st_size):
+                detail = result.get('detail') or 'expected an Even win, counts [1, 0] and empty stdout'
+                raise ValueError(f'{name} --format=stats preflight failed on {game.name}: {detail}')
+    finally:
+        stdout.unlink(missing_ok=True)
+
+
+def collect(args, stream, work, check):
+    binaries, stamps = {}, {}
+    pins = work / 'tools'
+    if pins.exists():
+        shutil.rmtree(pins)
+    files = [args.build_dir / name for name in ('pg2adot', 'pg2pmdot')]
+    if args.set == 'syntcomp':
+        files.append(args.knor)
+    if sum(p.stat().st_size for p in files) > allowance(work, args.scratch_bytes):
+        raise ScratchLimit('insufficient scratch space to stage the pinned binaries')
+    for binary in ('pg2adot', 'pg2pmdot'):
+        binaries[binary], stamps[binary] = pin_binary(args.build_dir / binary, pins, binary)
+    flags = commands()
+    commands_by_name = {name: [binaries[binary], *opts] for name, (binary, *opts) in flags.items()}
+    preflight(commands_by_name, pins, args, check)
+    config = dict(schema=2, set=args.set, seconds=args.seconds, jobs=args.jobs, memory_bytes=MEMORY,
+                  scratch_bytes=args.scratch_bytes, reserve_bytes=RESERVE,
+                  expected_games=COUNTS[args.set], commands=flags, binaries=stamps,
+                  pm_backend='simd', machine=keiren.machine_info(), metadata_seconds=args.seconds,
+                  collector_sha256={p.name: sha256(p) for p in (Path(__file__), Path(keiren.__file__),
+                                                               Path(decomp.__file__), Path(kt_maps.__file__))})
+    if args.set == 'syntcomp':
+        manifest = json.loads((ROOT / 'jupyter-examples/cabp/manifest.json').read_bytes())
+        digest = manifest['reference_knor_sha256']
+        knor = pin_file(args.knor, pins / 'knor', digest, 0o555)
+        config.update(release='v2026', asset_url=SYNTCOMP_URL, asset_sha256=ZIP_SHA,
+                      converter=['knor', '--print-game'], knor_sha256=digest,
+                      knor_source=manifest['reference_knor_source'], conversion_seconds=args.seconds)
+        index = {}
+    else:
+        knor = None
+        path = ROOT / 'keiren/results.csv'
+        config.update(release='10.6084/m9.figshare.6004130.v1', archives=keiren.ARCHIVES,
+                      reference_column='keiren/results.csv:reference_solution', reference_csv_sha256=sha256(path))
+        index = keiren_index(path)
+    checkpoints, runs = resume(stream, config)
+    failed_archives = []
+
+    def archive_error(part, error):
+        append(stream, dict(type='archive_error', archive=part, detail=str(error)[:500]))
+        failed_archives.append(part)
+
+    selected = 0
+    for archive, member, game, part in members(args.set, archive_error):
+        check()
+        if not args.games.search(game):
+            continue
+        selected += 1
+        measure_game(args, archive, member, game, part, work, knor, index, commands_by_name,
+                     checkpoints, runs, stream, check)
+        if selected == args.max_games:
+            break
+    if failed_archives:
+        raise ValueError(f'Incomplete campaign: could not list {", ".join(failed_archives)}')
+    if not selected or (not args.max_games and args.games.pattern == '' and selected != COUNTS[args.set]):
+        raise ValueError(f'Unexpected selection size: {selected}')
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--set', required=True, choices=COUNTS)
+    parser.add_argument('--backends', nargs='+', choices=BACKENDS, default=BACKENDS)
+    parser.add_argument('--seconds', type=int, default=60)
+    parser.add_argument('--jobs', type=int, choices=(1, 2), default=1)
+    parser.add_argument('--output', type=Path, help='JSONL file (default jupyter-examples/data/kt-heatmap/SET.jsonl)')
+    parser.add_argument('--build-dir', type=Path, default=DEFAULT_BUILD)
+    parser.add_argument('--knor', type=Path, default=ROOT / '.cache/cabp-generator/knor')
+    parser.add_argument('--scratch-dir', type=Path, default=CACHE / 'scratch')
+    parser.add_argument('--scratch-mib', type=int, default=4096, help='maximum scratch MiB per recording')
+    parser.add_argument('--retry-failed', action='store_true',
+                        help='retry failed preparations, references and selected backend measurements')
+    parser.add_argument('--games', default='', help='regular expression on member paths')
+    parser.add_argument('--max-games', type=int, help='first N matching games (stable on resume)')
+    args = parser.parse_args()
+    if args.scratch_mib <= 0 or args.seconds <= 0 or (args.max_games is not None and args.max_games <= 0):
+        parser.error('Budgets and sample sizes must be positive')
+    args.scratch_bytes = args.scratch_mib << 20
+    args.games = re.compile(args.games)
+    args.backends = list(dict.fromkeys(args.backends))
+    output = args.output or DATA / f'{args.set}.jsonl'
+    output.parent.mkdir(parents=True, exist_ok=True)
+    CACHE.mkdir(parents=True, exist_ok=True)
+    cancelled = threading.Event()
+
+    def check():
+        if cancelled.is_set():
+            raise InterruptedError('Collection interrupted')
+
+    def stop(signum, frame):
+        cancelled.set()
+        raise KeyboardInterrupt
+
+    signal.signal(signal.SIGTERM, stop)
+    signal.signal(signal.SIGINT, stop)
+    os.environ['STRAHLER_PM_BACKEND'] = 'simd'
+    for key in ('STRAHLER_AD_BACKEND', 'STRAHLER_BACKEND_REPORT'):
+        os.environ.pop(key, None)
+    with output.open('a+b') as stream:
+        fcntl.flock(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        key = hashlib.sha256(os.fsencode(output.resolve())).hexdigest()
+        work = args.scratch_dir.resolve() / ('kt-' + key)
+        work.mkdir(parents=True, exist_ok=True, mode=0o700)
+        collect(args, stream, work, check)
+        shutil.rmtree(work)
+
+
+if __name__ == '__main__':
+    if len(sys.argv) == 3 and sys.argv[1] == '_knor_info':
+        print(json.dumps(knor_info(Path(sys.argv[2]))))
+    else:
+        main()

@@ -119,7 +119,7 @@ def test_freeze_rejects_errors_and_volatile_output(executor):
 def test_notebook_index_and_version_mismatch(monkeypatch, capsys):
     index = (EXAMPLES / 'README.md').read_text()
     assert re.findall(r'^\| \[.*?\]\(([^()]+\.ipynb)\)', index, re.M) == [p.name for p in NOTEBOOKS]
-    assert len(NOTEBOOKS) == 12
+    assert len(NOTEBOOKS) == 13
     import importlib.metadata
     from types import SimpleNamespace
     monkeypatch.setitem(sys.modules, 'strahler', SimpleNamespace(version=lambda: '0.0.1'))
@@ -128,6 +128,40 @@ def test_notebook_index_and_version_mismatch(monkeypatch, capsys):
     with pytest.raises(RuntimeError, match='version mismatch'):
         exec(compile(setup, str(NOTEBOOKS[0]), 'exec'), {})
     assert not capsys.readouterr().out
+
+
+def test_repeated_ad_shaving_pair(monkeypatch):
+    monkeypatch.syspath_prepend(str(EXAMPLES.parent / 'scripts'))
+    from kt_heatmap import stats_summary
+    stats = EXAMPLES.parent / 'decomp/FairSchedulern=2_compact/lifting-adaptive+iter.stats'
+    row = stats_summary('lifting-adaptive+iter', stats, 'complete', 5596)
+    assert row['pairs_used'] == [(1, 0), (2, 1)]
+    assert row['final_pair'] == [2, 1]
+    assert row['won'] == [5596, 0]
+
+
+def test_kt_heatmap_smoke_recordings():
+    from kt_maps import histogram, read_recording, summary
+    data = EXAMPLES / 'data/kt-heatmap'
+    for dataset, games in [('keiren', 5), ('syntcomp', 6)]:
+        header, runs = read_recording(data / f'smoke-{dataset}.jsonl', dataset)
+        assert header['seconds'] == 5 and header['jobs'] == 1 and header['schema'] == 2
+        assert all('--format=stats' in flags for flags in header['commands'].values())
+        for rows in runs.values():
+            assert len(rows) == games
+            assert summary(rows) == [games, 5, games - 5, 0, 0, 0]
+            assert histogram(rows, rows).total() == 5
+            for row in rows.values():
+                if row['outcome'] == 'complete':
+                    assert row['reference_agrees'] and sum(row['won']) == row['vertices']
+                    assert row['parameters'].keys() == {'even', 'odd'}
+                    if row['backend'].endswith('+iter'):
+                        assert row['final_pair'] in row['pairs_used']
+    unsupported = runs['lifting']['parity/aut1.ehoa']
+    assert unsupported['outcome'] == 'unsupported acceptance' and unsupported['seconds'] is None
+    button = runs['pm-strahler-adaptive+iter']['parity/Button.tlsf.ehoa']
+    assert button['pairs_used'] == [[1, 0], [1, 1], [1, 2], [2, 0], [2, 1]]
+    assert button['final_pair'] == [2, 1]
 
 
 def test_nester_mu_followup_is_separate_from_map_minima():

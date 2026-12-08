@@ -285,9 +285,12 @@ class ProcessResult:
     timed_out: bool = False
 
 
-def execute(command, game, stdout, stderr, deadline, memory, *, check_cancelled=None):
+def execute(command, game, stdout, stderr, deadline, memory, *, check_cancelled=None, file_limit=None):
     """Reap this PID with wait4; Popen.wait would lose its individual rusage."""
-    wrapper = [sys.executable, SCRIPT, "_exec", str(memory), *map(str, command)]
+    wrapper = [sys.executable, SCRIPT, "_exec", str(memory)]
+    if file_limit is not None:
+        wrapper.extend(["--fsize", str(file_limit)])
+    wrapper.extend(map(str, command))
     if check_cancelled:
         check_cancelled()
     with game.open("rb") as source, stdout.open("wb") as out, stderr.open("wb") as err:
@@ -1012,7 +1015,12 @@ def internal_command():
         resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
         if sys.platform != "darwin":
             resource.setrlimit(resource.RLIMIT_AS, (cap, cap))
-        os.execvpe(sys.argv[3], sys.argv[3:], os.environ)
+        command = sys.argv[3:]
+        if command[0] == "--fsize":
+            size = int(command[1])
+            resource.setrlimit(resource.RLIMIT_FSIZE, (size, size))
+            command = command[2:]
+        os.execvpe(command[0], command, os.environ)
     elif sys.argv[1] == "_game_info":
         print(json.dumps(decomp.game_info(Path(sys.argv[2]))))
     elif sys.argv[1] == "_metrics":

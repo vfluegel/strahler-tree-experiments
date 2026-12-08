@@ -28,6 +28,7 @@ typedef struct {
   bool json;
   bool wrote_round;
   bool stats;
+  bool stats_only;
   bool incremental;
   char const *start_winner;
 } Output;
@@ -35,7 +36,8 @@ typedef struct {
 static void usage(FILE *out, char *argv[]) {
   cli_usage(out, argv[0], " [FILE]");
   fputs("  --algorithm=strahler|succinct               default: strahler\n"
-        "  --format=dot|leaves|json                    default: dot\n"
+        "  --format=dot|leaves|json|stats              default: dot\n"
+        "    stats verifies the result and prints only statistics to stderr\n"
         "  --player=both|even|odd                      default: both\n"
         "  --labels=counts|sets|none                   default: counts\n"
         "  --max-set-items=N                           default: 32\n"
@@ -121,6 +123,9 @@ static bool write_output(PMResult const result[static 2],
               current->active_count - pg_set_count(&current->region),
               pg_set_count(&current->attracted));
     }
+  }
+  if (output->stats_only) {
+    return true;
   }
   if (output->json) {
     if (output->wrote_round) {
@@ -239,7 +244,8 @@ int pg2pmdot_command(int argc, char *argv[], CLIIO *io) {
       break;
     case OPT_FORMAT:
       output.json = false;
-      if (strcmp(parser.argument, "dot") == 0) {
+      output.stats_only = strcmp(parser.argument, "stats") == 0;
+      if (output.stats_only || strcmp(parser.argument, "dot") == 0) {
         output.leaves = false;
       } else if (strcmp(parser.argument, "json") == 0) {
         output.json = true;
@@ -363,6 +369,11 @@ int pg2pmdot_command(int argc, char *argv[], CLIIO *io) {
       (solve_options.algorithm == PM_SUCCINCT && (k_given || t_given))) {
     goto invalid;
   }
+  if (output.stats_only && !solve_options.verify) {
+    return cli_error_to(io->err, argv[0],
+                        "--format=stats requires verification");
+  }
+  output.stats = output.stats || output.stats_only;
   solve_options.fixed = k_given || bits_given;
   if (solve_options.repeat_fixed &&
       (!k_given || !t_given || !solve_options.incremental ||

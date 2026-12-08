@@ -44,7 +44,8 @@ typedef enum {
 static void usage(FILE *out, char *argv[]) {
   cli_usage(out, argv[0], " [FILE]");
   fprintf(out,
-          "  --format=dot|json|winners                   default: dot\n"
+          "  --format=dot|json|winners|stats             default: dot\n"
+          "    stats verifies the result and prints only statistics to stderr\n"
           "  --player=both|even|odd                      default: both\n"
           "  --view=classic|tree-relative|jurdzinski     default: classic\n"
           "  --labels=counts|sets|none                   default: counts\n"
@@ -412,6 +413,7 @@ int pg2adot_command(int argc, char *argv[], CLIIO *io) {
   char const *tree_path = nullptr;
   bool host_limit_given = false;
   bool print_stats = false;
+  bool stats_only = false;
   bool json = false;
   bool winners = false;
   bool dot_options = false;
@@ -428,10 +430,11 @@ int pg2adot_command(int argc, char *argv[], CLIIO *io) {
       usage(io->out, argv);
       return EXIT_SUCCESS;
     case OPTION_FORMAT:
+      stats_only = strcmp(parser.argument, "stats") == 0;
       winners = strcmp(parser.argument, "winners") == 0;
       if (winners || strcmp(parser.argument, "json") == 0) {
         json = true;
-      } else if (strcmp(parser.argument, "dot") == 0) {
+      } else if (stats_only || strcmp(parser.argument, "dot") == 0) {
         json = false;
       } else {
         return cli_error_to(io->err, argv[0], "Invalid --format value");
@@ -603,6 +606,11 @@ int pg2adot_command(int argc, char *argv[], CLIIO *io) {
     return cli_error_to(io->err, argv[0],
                         "Unknown option or invalid argument; use --name=value");
   }
+  if (stats_only && !verify) {
+    return cli_error_to(io->err, argv[0],
+                        "--format=stats requires verification");
+  }
+  print_stats = print_stats || stats_only;
   if (winners && (algorithm != ALGORITHM_ZIELONKA || !verify ||
                   player != AD_DOT_PLAYER_BOTH)) {
     return cli_error_to(
@@ -1041,6 +1049,8 @@ int pg2adot_command(int argc, char *argv[], CLIIO *io) {
                       lift_stats.budget_exhausted ? "true" : "false") >= 0 &&
               wrote;
     }
+  } else if (stats_only) {
+    wrote = true;
   } else {
     wrote = ad_tree_write_dot(io->out, &game, &result, player, view, labels,
                               max_set_items, display_map, preprocessed.won);
