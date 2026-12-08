@@ -180,6 +180,29 @@ def test_nester_mu_followup_is_separate_from_map_minima():
     assert followups[1] == [['Nester-mu-4', (3, 3), 'solved', 0.25]]
 
 
+def test_nester_mu_cap_table_covers_unmeasured_cells():
+    from xml.etree import ElementTree
+    from family_benchmarks import BACKENDS, manifest
+
+    document = json.loads((EXAMPLES / '08b-nester-mu.ipynb').read_bytes())
+    cell = next(c for c in document['cells'] if c['id'] == 'exclusions')
+    table = ElementTree.fromstring(''.join(cell['outputs'][0]['data']['text/html']))
+    assert [th.text for th in table.findall('./thead/tr/th')][3:] == list(BACKENDS)
+    displayed = {(tr[0].text, int(tr[1].text), backend): td.text
+                 for tr in table.findall('./tbody/tr') for backend, td in zip(BACKENDS, tr[3:], strict=True)}
+    games = manifest('nester-mu')['games']
+    recording = json.loads((EXAMPLES / 'nester-mu/fixed-tmax-3600s.json').read_bytes())
+    expected = {(g['id'], k, b) for g in games for k, _ in recording['pairs'] for b in BACKENDS}
+    outcomes = {(r['game'], r['k'], r['backend']): r['outcome'] for r in recording['fixed_rows']}
+    assert displayed.keys() == expected
+    assert {key for key, label in displayed.items() if label == 'not yet measured'} == expected - outcomes.keys()
+    for key, outcome in outcomes.items():
+        if outcome == 'timeout':
+            assert 'open' in displayed[key]
+        elif outcome == 'unsolved':
+            assert 'excluded' in displayed[key]
+
+
 @pytest.mark.parametrize('path', NOTEBOOKS, ids=lambda path: path.name)
 def test_saved_outputs(path):
     from html import unescape

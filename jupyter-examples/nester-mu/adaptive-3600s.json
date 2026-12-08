@@ -1,0 +1,8787 @@
+{
+ "family": "nester-mu",
+ "timeout_seconds": 3600.0,
+ "memory_gib": 2,
+ "jobs": 2,
+ "reference_algorithm": "zielonka",
+ "reference_timeout_seconds": 3600.0,
+ "memory_cap_enforced": true,
+ "report_size_cap_gib": 2,
+ "python_version": "3.14.10",
+ "source_commit": "4936190fc865ad61db35fc3f9ed65bdbc5d11774",
+ "worker_bundle_sha256": "c47b791fe2ed14fcfadaaded93a0263da4ac9a5b24a4c339a34b358b5bcea11f",
+ "worker_sha256": "2f74226452f4c02fb3a8caa87bdb28e37c3b001e8b0694faab8fa97ae0985cfb",
+ "pair_plan_sha256": "f7108aa9c05fa4641a54fa44e81f5617b0ee1cfe0cdcf890de06714d6b9e2bf5",
+ "ijson_version": "3.6.0",
+ "machine": "Linux x86_64, 4 CPUs",
+ "fixture_sha256": {
+  "Nester-mu-1": "21b3879a788db7d12d9e6b502b78cc5feedfdeed10404400d2d132d8ab4789c4",
+  "Nester-mu-2": "d840f4fd37b028158dc2782e6ad04802f98770a3bc8e41e9de08f9e826f8ebbf",
+  "Nester-mu-3": "ff6b13b9004107697f8be99e4de112e905408996cc032aed4228e31bc86baf81",
+  "Nester-mu-4": "9e93f185efc21590f88160279461ccd4891786f5a7ac1fc6d6c7d1508ae41b8b",
+  "Nester-mu-5": "37087a88d7ac476faea9e9c0ccabf9eb0aa613d05436fe8e65f2eb8bf3ad6ef1",
+  "Nester-mu-6": "da25b67988a5795866f8406183feac3db4a6122c09900eafb148af26b8aae68a",
+  "Nester-mu-7": "06021b9170ea46ce58aea23211f9d73619c5cdd917eb90286285b3c6aca37cae"
+ },
+ "pinned_fixtures": {
+  "Nester-mu-1": "fixtures/21b3879a788db7d12d9e6b502b78cc5feedfdeed10404400d2d132d8ab4789c4/Nester-mu-n=1.gm.bz2",
+  "Nester-mu-2": "fixtures/d840f4fd37b028158dc2782e6ad04802f98770a3bc8e41e9de08f9e826f8ebbf/Nester-mu-n=2.gm.bz2",
+  "Nester-mu-3": "fixtures/ff6b13b9004107697f8be99e4de112e905408996cc032aed4228e31bc86baf81/Nester-mu-n=3.gm.bz2",
+  "Nester-mu-4": "fixtures/9e93f185efc21590f88160279461ccd4891786f5a7ac1fc6d6c7d1508ae41b8b/Nester-mu-n=4.gm.bz2",
+  "Nester-mu-5": "fixtures/37087a88d7ac476faea9e9c0ccabf9eb0aa613d05436fe8e65f2eb8bf3ad6ef1/Nester-mu-n=5.gm.bz2",
+  "Nester-mu-6": "fixtures/da25b67988a5795866f8406183feac3db4a6122c09900eafb148af26b8aae68a/Nester-mu-n=6.gm.bz2",
+  "Nester-mu-7": "fixtures/06021b9170ea46ce58aea23211f9d73619c5cdd917eb90286285b3c6aca37cae/Nester-mu-n=7.gm.bz2"
+ },
+ "build_provenance": {
+  "pg2adot": {
+   "source_commit": "4936190fc865ad61db35fc3f9ed65bdbc5d11774",
+   "patch_sha256": "0e5a0314aba5fa8dfe3cf07af065f6feacaf3cde3d024187338cc8a9490c4b3a",
+   "sha256": "51d3fee21d281a7e21c2274ca34488c0545d5173aa7ec9e050c75db49b77cfe6"
+  },
+  "pg2pmdot": {
+   "source_commit": "4936190fc865ad61db35fc3f9ed65bdbc5d11774",
+   "patch_sha256": "0e5a0314aba5fa8dfe3cf07af065f6feacaf3cde3d024187338cc8a9490c4b3a",
+   "sha256": "3078513c20424a394a505ca9bc4e03e553ef1d748954ccb17dc8f8752c6a1a54"
+  }
+ },
+ "binary_sha256": {
+  "pg2adot": "51d3fee21d281a7e21c2274ca34488c0545d5173aa7ec9e050c75db49b77cfe6",
+  "pg2pmdot": "3078513c20424a394a505ca9bc4e03e553ef1d748954ccb17dc8f8752c6a1a54"
+ },
+ "version": "pg2adot 0.4.2.dev72+g4936190.dirty (git v0.4.1-72-g4936190-dirty)",
+ "pm_algorithm": "strahler",
+ "requested_pm_backend": "simd",
+ "lifting_backends": {
+  "STRAHLER_AD_BACKEND": "auto",
+  "STRAHLER_PM_BACKEND": "simd"
+ },
+ "timing": "End-to-end worker including decompression, solve, verification, output and winner checks. Local Zielonka uses verified winner-only JSON. local_solve_seconds times the decomposition before verification.",
+ "games": [
+  "Nester-mu-1",
+  "Nester-mu-2",
+  "Nester-mu-3",
+  "Nester-mu-4",
+  "Nester-mu-5",
+  "Nester-mu-6",
+  "Nester-mu-7"
+ ],
+ "orders": [
+  "table",
+  "monotone-tab"
+ ],
+ "backends": [
+  "AD",
+  "AD+iter",
+  "AD-sym",
+  "AD-sym+iter",
+  "PM",
+  "PM+iter"
+ ],
+ "fixed_backends": [],
+ "pairs": null,
+ "strpm_kernel": "canonical-prefix",
+ "bundled_reference_sha256": {
+  "Nester-mu-1": "83926ffb41c6e2a4565d8fa77a5852ca084601e273b4d362faf437534c050f0d",
+  "Nester-mu-2": "56f9b1a1cef878cf2b0bdc64960751025c275468b5abe75e7fd2e7dd782b58a7",
+  "Nester-mu-3": "847a388e14e6309e7eca267534ce6d2d91b27d39331c0792d1b07a461f92d9a0"
+ },
+ "recorded_utc": "2026-12-08T06:18:39+00:00",
+ "complete": true,
+ "references": [
+  {
+   "game": "Nester-mu-1",
+   "seconds": 0.148,
+   "timeout_seconds": 3600.0,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": null,
+   "parameters": [
+    {},
+    {}
+   ],
+   "unresolved": 0,
+   "won": [
+    13,
+    0
+   ],
+   "winner_sha256": [
+    "b762e997c89e06c8e2f54d015ae208226f3099cac114245641578f183da0450a",
+    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": [
+    {
+     "h": 4,
+     "H": 0,
+     "T": 0,
+     "S": 0,
+     "children": [
+      {
+       "h": 2,
+       "H": 2,
+       "T": 3,
+       "S": 1,
+       "children": [
+        {
+         "h": 0,
+         "H": 1,
+         "T": 0,
+         "S": 6,
+         "children": []
+        }
+       ]
+      }
+     ]
+    },
+    null
+   ],
+   "metrics": {
+    "trees": [
+     {
+      "nodes": 3,
+      "leaves": 1,
+      "internal_nodes": 2,
+      "height": 3,
+      "width": 1,
+      "max_arity": 1,
+      "mean_internal_arity": 1.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 3,
+      "mean_leaf_depth": 3.0,
+      "strahler": 1
+     },
+     {
+      "nodes": 0,
+      "leaves": 0,
+      "internal_nodes": 0,
+      "height": 0,
+      "width": 0,
+      "max_arity": 0,
+      "mean_internal_arity": 0.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 0,
+      "mean_leaf_depth": 0.0,
+      "strahler": 0
+     }
+    ],
+    "shaves": []
+   },
+   "native_cli_seconds": 0.001,
+   "report_bytes": 1085,
+   "peak_rss_mib": 31.18,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation",
+   "bitset_file": "references/83926ffb41c6e2a4565d8fa77a5852ca084601e273b4d362faf437534c050f0d.winners.gz",
+   "bitset_sha256": "83926ffb41c6e2a4565d8fa77a5852ca084601e273b4d362faf437534c050f0d"
+  },
+  {
+   "game": "Nester-mu-2",
+   "seconds": 0.147,
+   "timeout_seconds": 3600.0,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": null,
+   "parameters": [
+    {},
+    {}
+   ],
+   "unresolved": 0,
+   "won": [
+    381,
+    54
+   ],
+   "winner_sha256": [
+    "5a61f2cd3c0235d03a16551dab2486d9fe86ef7031b8565f4eb0d253fab42794",
+    "18171b6209722283465a55d1fa682296e643838deb1bc49996c5c88ad49fb792"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": [
+    {
+     "h": 12,
+     "H": 0,
+     "T": 0,
+     "S": 0,
+     "children": [
+      {
+       "h": 10,
+       "H": 4,
+       "T": 25,
+       "S": 1,
+       "children": [
+        {
+         "h": 8,
+         "H": 5,
+         "T": 10,
+         "S": 43,
+         "children": [
+          {
+           "h": 6,
+           "H": 2,
+           "T": 2,
+           "S": 4,
+           "children": [
+            {
+             "h": 4,
+             "H": 0,
+             "T": 0,
+             "S": 16,
+             "children": [
+              {
+               "h": 2,
+               "H": 0,
+               "T": 0,
+               "S": 26,
+               "children": [
+                {
+                 "h": 0,
+                 "H": 1,
+                 "T": 0,
+                 "S": 38,
+                 "children": []
+                }
+               ]
+              }
+             ]
+            }
+           ]
+          },
+          {
+           "h": 6,
+           "H": 2,
+           "T": 37,
+           "S": 55,
+           "children": []
+          }
+         ]
+        },
+        {
+         "h": 8,
+         "H": 5,
+         "T": 89,
+         "S": 16,
+         "children": []
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "h": 11,
+     "H": 0,
+     "T": 0,
+     "S": 0,
+     "children": [
+      {
+       "h": 9,
+       "H": 1,
+       "T": 0,
+       "S": 2,
+       "children": [
+        {
+         "h": 7,
+         "H": 3,
+         "T": 0,
+         "S": 0,
+         "children": [
+          {
+           "h": 5,
+           "H": 4,
+           "T": 0,
+           "S": 0,
+           "children": [
+            {
+             "h": 3,
+             "H": 0,
+             "T": 0,
+             "S": 0,
+             "children": [
+              {
+               "h": 1,
+               "H": 44,
+               "T": 0,
+               "S": 0,
+               "children": []
+              }
+             ]
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "metrics": {
+    "trees": [
+     {
+      "nodes": 9,
+      "leaves": 3,
+      "internal_nodes": 6,
+      "height": 7,
+      "width": 2,
+      "max_arity": 2,
+      "mean_internal_arity": 1.333,
+      "branching_nodes": 2,
+      "min_leaf_depth": 3,
+      "mean_leaf_depth": 4.667,
+      "strahler": 2
+     },
+     {
+      "nodes": 6,
+      "leaves": 1,
+      "internal_nodes": 5,
+      "height": 6,
+      "width": 1,
+      "max_arity": 1,
+      "mean_internal_arity": 1.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 6,
+      "mean_leaf_depth": 6.0,
+      "strahler": 1
+     }
+    ],
+    "shaves": []
+   },
+   "native_cli_seconds": 0.002,
+   "report_bytes": 4800,
+   "peak_rss_mib": 31.35,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation",
+   "bitset_file": "references/56f9b1a1cef878cf2b0bdc64960751025c275468b5abe75e7fd2e7dd782b58a7.winners.gz",
+   "bitset_sha256": "56f9b1a1cef878cf2b0bdc64960751025c275468b5abe75e7fd2e7dd782b58a7"
+  },
+  {
+   "game": "Nester-mu-3",
+   "seconds": 0.158,
+   "timeout_seconds": 3600.0,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": null,
+   "parameters": [
+    {},
+    {}
+   ],
+   "unresolved": 0,
+   "won": [
+    1860,
+    817
+   ],
+   "winner_sha256": [
+    "28fb57bb2e4cf8d049eb2e426e852ed29dc514a7659a997db7537e811d648b91",
+    "0d1cceb001929ac9b9c33e35346b3653e29ee1f827713a8648a2203a85fd62d2"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": [
+    {
+     "h": 14,
+     "H": 0,
+     "T": 0,
+     "S": 0,
+     "children": [
+      {
+       "h": 12,
+       "H": 8,
+       "T": 98,
+       "S": 1,
+       "children": [
+        {
+         "h": 10,
+         "H": 8,
+         "T": 36,
+         "S": 179,
+         "children": [
+          {
+           "h": 8,
+           "H": 5,
+           "T": 0,
+           "S": 56,
+           "children": [
+            {
+             "h": 6,
+             "H": 3,
+             "T": 0,
+             "S": 60,
+             "children": [
+              {
+               "h": 4,
+               "H": 0,
+               "T": 0,
+               "S": 40,
+               "children": [
+                {
+                 "h": 2,
+                 "H": 0,
+                 "T": 0,
+                 "S": 40,
+                 "children": [
+                  {
+                   "h": 0,
+                   "H": 1,
+                   "T": 0,
+                   "S": 141,
+                   "children": []
+                  }
+                 ]
+                }
+               ]
+              }
+             ]
+            }
+           ]
+          },
+          {
+           "h": 8,
+           "H": 6,
+           "T": 0,
+           "S": 30,
+           "children": [
+            {
+             "h": 6,
+             "H": 4,
+             "T": 62,
+             "S": 83,
+             "children": []
+            }
+           ]
+          },
+          {
+           "h": 8,
+           "H": 8,
+           "T": 139,
+           "S": 141,
+           "children": []
+          }
+         ]
+        },
+        {
+         "h": 10,
+         "H": 22,
+         "T": 77,
+         "S": 55,
+         "children": [
+          {
+           "h": 8,
+           "H": 7,
+           "T": 121,
+           "S": 72,
+           "children": [
+            {
+             "h": 6,
+             "H": 4,
+             "T": 72,
+             "S": 104,
+             "children": []
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "h": 10,
+         "H": 6,
+         "T": 122,
+         "S": 49,
+         "children": []
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "h": 13,
+     "H": 0,
+     "T": 0,
+     "S": 0,
+     "children": [
+      {
+       "h": 11,
+       "H": 11,
+       "T": 44,
+       "S": 4,
+       "children": [
+        {
+         "h": 9,
+         "H": 15,
+         "T": 60,
+         "S": 22,
+         "children": [
+          {
+           "h": 7,
+           "H": 13,
+           "T": 64,
+           "S": 25,
+           "children": [
+            {
+             "h": 5,
+             "H": 9,
+             "T": 58,
+             "S": 16,
+             "children": [
+              {
+               "h": 3,
+               "H": 9,
+               "T": 49,
+               "S": 0,
+               "children": [
+                {
+                 "h": 1,
+                 "H": 418,
+                 "T": 0,
+                 "S": 0,
+                 "children": []
+                }
+               ]
+              }
+             ]
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "metrics": {
+    "trees": [
+     {
+      "nodes": 15,
+      "leaves": 5,
+      "internal_nodes": 10,
+      "height": 8,
+      "width": 4,
+      "max_arity": 3,
+      "mean_internal_arity": 1.4,
+      "branching_nodes": 2,
+      "min_leaf_depth": 3,
+      "mean_leaf_depth": 5.0,
+      "strahler": 2
+     },
+     {
+      "nodes": 7,
+      "leaves": 1,
+      "internal_nodes": 6,
+      "height": 7,
+      "width": 1,
+      "max_arity": 1,
+      "mean_internal_arity": 1.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 7,
+      "mean_leaf_depth": 7.0,
+      "strahler": 1
+     }
+    ],
+    "shaves": []
+   },
+   "native_cli_seconds": 0.009,
+   "report_bytes": 26377,
+   "peak_rss_mib": 31.34,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation",
+   "bitset_file": "references/847a388e14e6309e7eca267534ce6d2d91b27d39331c0792d1b07a461f92d9a0.winners.gz",
+   "bitset_sha256": "847a388e14e6309e7eca267534ce6d2d91b27d39331c0792d1b07a461f92d9a0"
+  },
+  {
+   "game": "Nester-mu-4",
+   "seconds": 0.234,
+   "timeout_seconds": 3600.0,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": null,
+   "parameters": [
+    {},
+    {}
+   ],
+   "unresolved": 0,
+   "won": [
+    7241,
+    6574
+   ],
+   "winner_sha256": [
+    "db86eb90a5aa4f6b486e5f38bdb72fa6f252b9b594c0508440c82cdc70f03324",
+    "b12ac785d0b438e2fc7af42232eec52f28ef27ebc16fcc6062ba33865b539da7"
+   ],
+   "native_verification": true,
+   "independent_winner_check": false,
+   "reference_shape": [
+    {
+     "h": 16,
+     "H": 0,
+     "T": 0,
+     "S": 0,
+     "children": [
+      {
+       "h": 14,
+       "H": 12,
+       "T": 254,
+       "S": 1,
+       "children": [
+        {
+         "h": 12,
+         "H": 27,
+         "T": 106,
+         "S": 521,
+         "children": [
+          {
+           "h": 10,
+           "H": 27,
+           "T": 53,
+           "S": 121,
+           "children": [
+            {
+             "h": 8,
+             "H": 19,
+             "T": 40,
+             "S": 87,
+             "children": [
+              {
+               "h": 6,
+               "H": 8,
+               "T": 8,
+               "S": 56,
+               "children": [
+                {
+                 "h": 4,
+                 "H": 0,
+                 "T": 0,
+                 "S": 71,
+                 "children": [
+                  {
+                   "h": 2,
+                   "H": 0,
+                   "T": 0,
+                   "S": 64,
+                   "children": [
+                    {
+                     "h": 0,
+                     "H": 1,
+                     "T": 0,
+                     "S": 328,
+                     "children": []
+                    }
+                   ]
+                  }
+                 ]
+                }
+               ]
+              }
+             ]
+            }
+           ]
+          },
+          {
+           "h": 10,
+           "H": 30,
+           "T": 0,
+           "S": 74,
+           "children": [
+            {
+             "h": 8,
+             "H": 4,
+             "T": 46,
+             "S": 18,
+             "children": [
+              {
+               "h": 6,
+               "H": 2,
+               "T": 70,
+               "S": 98,
+               "children": []
+              }
+             ]
+            },
+            {
+             "h": 8,
+             "H": 12,
+             "T": 224,
+             "S": 178,
+             "children": []
+            }
+           ]
+          },
+          {
+           "h": 10,
+           "H": 8,
+           "T": 126,
+           "S": 52,
+           "children": [
+            {
+             "h": 8,
+             "H": 6,
+             "T": 70,
+             "S": 116,
+             "children": [
+              {
+               "h": 6,
+               "H": 2,
+               "T": 70,
+               "S": 100,
+               "children": []
+              }
+             ]
+            }
+           ]
+          },
+          {
+           "h": 10,
+           "H": 12,
+           "T": 226,
+           "S": 266,
+           "children": []
+          }
+         ]
+        },
+        {
+         "h": 12,
+         "H": 110,
+         "T": 427,
+         "S": 222,
+         "children": [
+          {
+           "h": 10,
+           "H": 9,
+           "T": 206,
+           "S": 130,
+           "children": [
+            {
+             "h": 8,
+             "H": 9,
+             "T": 153,
+             "S": 143,
+             "children": [
+              {
+               "h": 6,
+               "H": 4,
+               "T": 140,
+               "S": 202,
+               "children": []
+              }
+             ]
+            },
+            {
+             "h": 8,
+             "H": 12,
+             "T": 226,
+             "S": 203,
+             "children": []
+            }
+           ]
+          },
+          {
+           "h": 10,
+           "H": 27,
+           "T": 541,
+           "S": 143,
+           "children": []
+          }
+         ]
+        },
+        {
+         "h": 12,
+         "H": 9,
+         "T": 157,
+         "S": 28,
+         "children": [
+          {
+           "h": 10,
+           "H": 5,
+           "T": 35,
+           "S": 58,
+           "children": [
+            {
+             "h": 8,
+             "H": 1,
+             "T": 35,
+             "S": 50,
+             "children": [
+              {
+               "h": 6,
+               "H": 1,
+               "T": 35,
+               "S": 62,
+               "children": []
+              }
+             ]
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "h": 12,
+         "H": 6,
+         "T": 112,
+         "S": 126,
+         "children": []
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "h": 15,
+     "H": 0,
+     "T": 0,
+     "S": 0,
+     "children": [
+      {
+       "h": 13,
+       "H": 44,
+       "T": 283,
+       "S": 131,
+       "children": [
+        {
+         "h": 11,
+         "H": 76,
+         "T": 488,
+         "S": 116,
+         "children": [
+          {
+           "h": 9,
+           "H": 116,
+           "T": 797,
+           "S": 135,
+           "children": [
+            {
+             "h": 7,
+             "H": 142,
+             "T": 1078,
+             "S": 116,
+             "children": [
+              {
+               "h": 5,
+               "H": 95,
+               "T": 740,
+               "S": 48,
+               "children": [
+                {
+                 "h": 3,
+                 "H": 17,
+                 "T": 103,
+                 "S": 0,
+                 "children": [
+                  {
+                   "h": 1,
+                   "H": 2049,
+                   "T": 0,
+                   "S": 0,
+                   "children": []
+                  }
+                 ]
+                }
+               ]
+              }
+             ]
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "metrics": {
+    "trees": [
+     {
+      "nodes": 28,
+      "leaves": 10,
+      "internal_nodes": 18,
+      "height": 9,
+      "width": 7,
+      "max_arity": 4,
+      "mean_internal_arity": 1.5,
+      "branching_nodes": 5,
+      "min_leaf_depth": 3,
+      "mean_leaf_depth": 5.4,
+      "strahler": 3
+     },
+     {
+      "nodes": 8,
+      "leaves": 1,
+      "internal_nodes": 7,
+      "height": 8,
+      "width": 1,
+      "max_arity": 1,
+      "mean_internal_arity": 1.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 8,
+      "mean_leaf_depth": 8.0,
+      "strahler": 1
+     }
+    ],
+    "shaves": []
+   },
+   "native_cli_seconds": 0.063,
+   "report_bytes": 145956,
+   "peak_rss_mib": 32.38,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation",
+   "bitset_file": "references/0215fdd813b634d169ad1b0e40c4368c581abdcaed5cffed53c9c4ae862c5697.winners.gz",
+   "bitset_sha256": "0215fdd813b634d169ad1b0e40c4368c581abdcaed5cffed53c9c4ae862c5697"
+  },
+  {
+   "game": "Nester-mu-5",
+   "seconds": 0.713,
+   "timeout_seconds": 3600.0,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": null,
+   "parameters": [
+    {},
+    {}
+   ],
+   "unresolved": 0,
+   "won": [
+    28511,
+    32163
+   ],
+   "winner_sha256": [
+    "ed09f7f72c31c82b7992833ed38dc6b03fbbeec5cbfe4e05ea7dc7e87086d254",
+    "af9e6820ab82e713ade489db2321ea9733c443568653c4a7449789db422be997"
+   ],
+   "native_verification": true,
+   "independent_winner_check": false,
+   "reference_shape": [
+    {
+     "h": 18,
+     "H": 0,
+     "T": 0,
+     "S": 0,
+     "children": [
+      {
+       "h": 16,
+       "H": 16,
+       "T": 729,
+       "S": 1,
+       "children": [
+        {
+         "h": 14,
+         "H": 54,
+         "T": 303,
+         "S": 1721,
+         "children": [
+          {
+           "h": 12,
+           "H": 62,
+           "T": 99,
+           "S": 405,
+           "children": [
+            {
+             "h": 10,
+             "H": 55,
+             "T": 69,
+             "S": 387,
+             "children": [
+              {
+               "h": 8,
+               "H": 37,
+               "T": 24,
+               "S": 339,
+               "children": [
+                {
+                 "h": 6,
+                 "H": 11,
+                 "T": 0,
+                 "S": 327,
+                 "children": [
+                  {
+                   "h": 4,
+                   "H": 0,
+                   "T": 0,
+                   "S": 276,
+                   "children": [
+                    {
+                     "h": 2,
+                     "H": 0,
+                     "T": 0,
+                     "S": 125,
+                     "children": [
+                      {
+                       "h": 0,
+                       "H": 1,
+                       "T": 0,
+                       "S": 1354,
+                       "children": []
+                      }
+                     ]
+                    }
+                   ]
+                  }
+                 ]
+                }
+               ]
+              }
+             ]
+            }
+           ]
+          },
+          {
+           "h": 12,
+           "H": 86,
+           "T": 0,
+           "S": 556,
+           "children": [
+            {
+             "h": 10,
+             "H": 4,
+             "T": 194,
+             "S": 98,
+             "children": [
+              {
+               "h": 8,
+               "H": 6,
+               "T": 0,
+               "S": 30,
+               "children": [
+                {
+                 "h": 6,
+                 "H": 4,
+                 "T": 112,
+                 "S": 140,
+                 "children": []
+                }
+               ]
+              },
+              {
+               "h": 8,
+               "H": 8,
+               "T": 224,
+               "S": 192,
+               "children": []
+              }
+             ]
+            },
+            {
+             "h": 10,
+             "H": 28,
+             "T": 0,
+             "S": 186,
+             "children": [
+              {
+               "h": 8,
+               "H": 6,
+               "T": 164,
+               "S": 268,
+               "children": [
+                {
+                 "h": 6,
+                 "H": 4,
+                 "T": 112,
+                 "S": 150,
+                 "children": []
+                }
+               ]
+              }
+             ]
+            },
+            {
+             "h": 10,
+             "H": 8,
+             "T": 224,
+             "S": 357,
+             "children": []
+            }
+           ]
+          },
+          {
+           "h": 12,
+           "H": 16,
+           "T": 776,
+           "S": 224,
+           "children": [
+            {
+             "h": 10,
+             "H": 22,
+             "T": 0,
+             "S": 116,
+             "children": [
+              {
+               "h": 8,
+               "H": 10,
+               "T": 112,
+               "S": 170,
+               "children": [
+                {
+                 "h": 6,
+                 "H": 4,
+                 "T": 112,
+                 "S": 126,
+                 "children": []
+                }
+               ]
+              },
+              {
+               "h": 8,
+               "H": 8,
+               "T": 224,
+               "S": 180,
+               "children": []
+              }
+             ]
+            },
+            {
+             "h": 10,
+             "H": 16,
+             "T": 452,
+             "S": 236,
+             "children": []
+            }
+           ]
+          },
+          {
+           "h": 12,
+           "H": 28,
+           "T": 0,
+           "S": 186,
+           "children": [
+            {
+             "h": 10,
+             "H": 6,
+             "T": 164,
+             "S": 275,
+             "children": [
+              {
+               "h": 8,
+               "H": 4,
+               "T": 112,
+               "S": 150,
+               "children": []
+              }
+             ]
+            }
+           ]
+          },
+          {
+           "h": 12,
+           "H": 8,
+           "T": 234,
+           "S": 549,
+           "children": []
+          }
+         ]
+        },
+        {
+         "h": 14,
+         "H": 300,
+         "T": 578,
+         "S": 1115,
+         "children": [
+          {
+           "h": 12,
+           "H": 17,
+           "T": 811,
+           "S": 735,
+           "children": [
+            {
+             "h": 10,
+             "H": 27,
+             "T": 358,
+             "S": 507,
+             "children": [
+              {
+               "h": 8,
+               "H": 22,
+               "T": 284,
+               "S": 428,
+               "children": [
+                {
+                 "h": 6,
+                 "H": 10,
+                 "T": 280,
+                 "S": 349,
+                 "children": []
+                }
+               ]
+              },
+              {
+               "h": 8,
+               "H": 16,
+               "T": 448,
+               "S": 383,
+               "children": []
+              }
+             ]
+            },
+            {
+             "h": 10,
+             "H": 40,
+             "T": 344,
+             "S": 417,
+             "children": [
+              {
+               "h": 8,
+               "H": 6,
+               "T": 164,
+               "S": 275,
+               "children": [
+                {
+                 "h": 6,
+                 "H": 4,
+                 "T": 112,
+                 "S": 150,
+                 "children": []
+                }
+               ]
+              }
+             ]
+            },
+            {
+             "h": 10,
+             "H": 8,
+             "T": 224,
+             "S": 411,
+             "children": []
+            }
+           ]
+          },
+          {
+           "h": 12,
+           "H": 70,
+           "T": 133,
+           "S": 298,
+           "children": [
+            {
+             "h": 10,
+             "H": 9,
+             "T": 297,
+             "S": 308,
+             "children": [
+              {
+               "h": 8,
+               "H": 8,
+               "T": 224,
+               "S": 401,
+               "children": [
+                {
+                 "h": 6,
+                 "H": 6,
+                 "T": 168,
+                 "S": 239,
+                 "children": []
+                }
+               ]
+              }
+             ]
+            }
+           ]
+          },
+          {
+           "h": 12,
+           "H": 6,
+           "T": 180,
+           "S": 174,
+           "children": []
+          }
+         ]
+        },
+        {
+         "h": 14,
+         "H": 22,
+         "T": 685,
+         "S": 116,
+         "children": [
+          {
+           "h": 12,
+           "H": 20,
+           "T": 26,
+           "S": 58,
+           "children": [
+            {
+             "h": 10,
+             "H": 5,
+             "T": 56,
+             "S": 85,
+             "children": [
+              {
+               "h": 8,
+               "H": 7,
+               "T": 112,
+               "S": 167,
+               "children": [
+                {
+                 "h": 6,
+                 "H": 2,
+                 "T": 56,
+                 "S": 63,
+                 "children": []
+                }
+               ]
+              },
+              {
+               "h": 8,
+               "H": 4,
+               "T": 112,
+               "S": 103,
+               "children": []
+              }
+             ]
+            },
+            {
+             "h": 10,
+             "H": 4,
+             "T": 112,
+             "S": 90,
+             "children": []
+            }
+           ]
+          },
+          {
+           "h": 12,
+           "H": 8,
+           "T": 226,
+           "S": 118,
+           "children": []
+          }
+         ]
+        },
+        {
+         "h": 14,
+         "H": 14,
+         "T": 0,
+         "S": 93,
+         "children": [
+          {
+           "h": 12,
+           "H": 3,
+           "T": 82,
+           "S": 134,
+           "children": [
+            {
+             "h": 10,
+             "H": 2,
+             "T": 56,
+             "S": 75,
+             "children": []
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "h": 14,
+         "H": 4,
+         "T": 117,
+         "S": 254,
+         "children": []
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "h": 17,
+     "H": 0,
+     "T": 0,
+     "S": 0,
+     "children": [
+      {
+       "h": 15,
+       "H": 98,
+       "T": 3443,
+       "S": 626,
+       "children": [
+        {
+         "h": 13,
+         "H": 158,
+         "T": 4427,
+         "S": 372,
+         "children": [
+          {
+           "h": 11,
+           "H": 224,
+           "T": 4562,
+           "S": 381,
+           "children": [
+            {
+             "h": 9,
+             "H": 254,
+             "T": 3786,
+             "S": 411,
+             "children": [
+              {
+               "h": 7,
+               "H": 212,
+               "T": 2388,
+               "S": 363,
+               "children": [
+                {
+                 "h": 5,
+                 "H": 134,
+                 "T": 1128,
+                 "S": 153,
+                 "children": [
+                  {
+                   "h": 3,
+                   "H": 58,
+                   "T": 329,
+                   "S": 0,
+                   "children": [
+                    {
+                     "h": 1,
+                     "H": 8656,
+                     "T": 0,
+                     "S": 0,
+                     "children": []
+                    }
+                   ]
+                  }
+                 ]
+                }
+               ]
+              }
+             ]
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "metrics": {
+    "trees": [
+     {
+      "nodes": 56,
+      "leaves": 22,
+      "internal_nodes": 34,
+      "height": 10,
+      "width": 14,
+      "max_arity": 5,
+      "mean_internal_arity": 1.618,
+      "branching_nodes": 12,
+      "min_leaf_depth": 3,
+      "mean_leaf_depth": 5.864,
+      "strahler": 3
+     },
+     {
+      "nodes": 9,
+      "leaves": 1,
+      "internal_nodes": 8,
+      "height": 9,
+      "width": 1,
+      "max_arity": 1,
+      "mean_internal_arity": 1.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 9,
+      "mean_leaf_depth": 9.0,
+      "strahler": 1
+     }
+    ],
+    "shaves": []
+   },
+   "native_cli_seconds": 0.448,
+   "report_bytes": 709444,
+   "peak_rss_mib": 34.29,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation",
+   "bitset_file": "references/5c05e926f245f353aeb5a9d5e74c88c807e972e102cdbf1a075a173755e8ec71.winners.gz",
+   "bitset_sha256": "5c05e926f245f353aeb5a9d5e74c88c807e972e102cdbf1a075a173755e8ec71"
+  },
+  {
+   "game": "Nester-mu-6",
+   "seconds": 5.438,
+   "timeout_seconds": 3600.0,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": null,
+   "parameters": [
+    {},
+    {}
+   ],
+   "unresolved": 0,
+   "won": [
+    97442,
+    161728
+   ],
+   "winner_sha256": [
+    "3cf8208da3588c8bdf00aa0b55d705f43ebc2c9cddaa7bbe6e8d34c355af6448",
+    "f2f41183b226ed0fbd2682b0ab0eb627ce1b6a0d32a0c2c35b7c930c5ecfeb61"
+   ],
+   "native_verification": true,
+   "independent_winner_check": false,
+   "reference_shape": null,
+   "metrics": {
+    "trees": [
+     {
+      "nodes": 120,
+      "leaves": 49,
+      "internal_nodes": 71,
+      "height": 11,
+      "width": 29,
+      "max_arity": 6,
+      "mean_internal_arity": 1.676,
+      "branching_nodes": 27,
+      "min_leaf_depth": 3,
+      "mean_leaf_depth": 6.469,
+      "strahler": 4
+     },
+     {
+      "nodes": 10,
+      "leaves": 1,
+      "internal_nodes": 9,
+      "height": 10,
+      "width": 1,
+      "max_arity": 1,
+      "mean_internal_arity": 1.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 10,
+      "mean_leaf_depth": 10.0,
+      "strahler": 1
+     }
+    ],
+    "shaves": []
+   },
+   "native_cli_seconds": 4.778,
+   "report_bytes": 3412372,
+   "peak_rss_mib": 37.39,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation",
+   "bitset_file": "references/d3c22dd8c656527698432e829a54d6900c3221664530600f27491b2ff989b8b5.winners.gz",
+   "bitset_sha256": "d3c22dd8c656527698432e829a54d6900c3221664530600f27491b2ff989b8b5"
+  },
+  {
+   "game": "Nester-mu-7",
+   "seconds": 45.866,
+   "timeout_seconds": 3600.0,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": null,
+   "parameters": [
+    {},
+    {}
+   ],
+   "unresolved": 0,
+   "won": [
+    363500,
+    648479
+   ],
+   "winner_sha256": [
+    "15562996d1c7573b5043dbfbb6bb07dd466f34aaca784324bd39aa9d017fab79",
+    "6c60ebb1dc2f2ec6e01e9d6b4918b03e5c098fbcf908e24223e9c878d2ba5f39"
+   ],
+   "native_verification": true,
+   "independent_winner_check": false,
+   "reference_shape": null,
+   "metrics": {
+    "trees": [
+     {
+      "nodes": 266,
+      "leaves": 112,
+      "internal_nodes": 154,
+      "height": 12,
+      "width": 62,
+      "max_arity": 7,
+      "mean_internal_arity": 1.721,
+      "branching_nodes": 63,
+      "min_leaf_depth": 3,
+      "mean_leaf_depth": 7.107,
+      "strahler": 4
+     },
+     {
+      "nodes": 11,
+      "leaves": 1,
+      "internal_nodes": 10,
+      "height": 11,
+      "width": 1,
+      "max_arity": 1,
+      "mean_internal_arity": 1.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 11,
+      "mean_leaf_depth": 11.0,
+      "strahler": 1
+     }
+    ],
+    "shaves": []
+   },
+   "native_cli_seconds": 43.661,
+   "report_bytes": 13981602,
+   "peak_rss_mib": 195.11,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation",
+   "bitset_file": "references/474f2ba733f135f832832bac37fbc95c2f86caae20b02c9824881f3a5de3022c.winners.gz",
+   "bitset_sha256": "474f2ba733f135f832832bac37fbc95c2f86caae20b02c9824881f3a5de3022c"
+  }
+ ],
+ "rows": [
+  {
+   "game": "Nester-mu-1",
+   "backend": "AD+iter",
+   "order": "table",
+   "seconds": 0.154,
+   "timeout_seconds": 3600.0,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": [
+    1,
+    0
+   ],
+   "parameters": [
+    {
+     "H": 3,
+     "K": 1,
+     "t": 0
+    },
+    {
+     "H": 2,
+     "K": 1,
+     "t": 0
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    13,
+    0
+   ],
+   "winner_sha256": [
+    "b762e997c89e06c8e2f54d015ae208226f3099cac114245641578f183da0450a",
+    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": {
+    "trees": [
+     {
+      "nodes": 3,
+      "leaves": 1,
+      "internal_nodes": 2,
+      "height": 3,
+      "width": 1,
+      "max_arity": 1,
+      "mean_internal_arity": 1.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 3,
+      "mean_leaf_depth": 3.0,
+      "strahler": 1
+     },
+     {
+      "nodes": 0,
+      "leaves": 0,
+      "internal_nodes": 0,
+      "height": 0,
+      "width": 0,
+      "max_arity": 0,
+      "mean_internal_arity": 0.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 0,
+      "mean_leaf_depth": 0.0,
+      "strahler": 0
+     }
+    ],
+    "shaves": []
+   },
+   "native_cli_seconds": 0.001,
+   "report_bytes": 1212,
+   "peak_rss_mib": 31.29,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "Nester-mu-1",
+   "backend": "AD",
+   "order": "table",
+   "seconds": 0.156,
+   "timeout_seconds": 3600.0,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": [
+    1,
+    0
+   ],
+   "parameters": [
+    {
+     "H": 3,
+     "K": 1,
+     "t": 0
+    },
+    {
+     "H": 2,
+     "K": 1,
+     "t": 0
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    13,
+    0
+   ],
+   "winner_sha256": [
+    "b762e997c89e06c8e2f54d015ae208226f3099cac114245641578f183da0450a",
+    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": {
+    "trees": [
+     {
+      "nodes": 3,
+      "leaves": 1,
+      "internal_nodes": 2,
+      "height": 3,
+      "width": 1,
+      "max_arity": 1,
+      "mean_internal_arity": 1.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 3,
+      "mean_leaf_depth": 3.0,
+      "strahler": 1
+     },
+     {
+      "nodes": 0,
+      "leaves": 0,
+      "internal_nodes": 0,
+      "height": 0,
+      "width": 0,
+      "max_arity": 0,
+      "mean_internal_arity": 0.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 0,
+      "mean_leaf_depth": 0.0,
+      "strahler": 0
+     }
+    ],
+    "shaves": []
+   },
+   "native_cli_seconds": 0.001,
+   "report_bytes": 1197,
+   "peak_rss_mib": 31.14,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "Nester-mu-2",
+   "backend": "AD+iter",
+   "order": "table",
+   "seconds": 0.157,
+   "timeout_seconds": 3600.0,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 3,
+   "final_pair": [
+    1,
+    0
+   ],
+   "parameters": [
+    {
+     "H": 7,
+     "K": 1,
+     "t": 0
+    },
+    {
+     "H": 6,
+     "K": 1,
+     "t": 0
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    381,
+    54
+   ],
+   "winner_sha256": [
+    "5a61f2cd3c0235d03a16551dab2486d9fe86ef7031b8565f4eb0d253fab42794",
+    "18171b6209722283465a55d1fa682296e643838deb1bc49996c5c88ad49fb792"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": {
+    "trees": [
+     {
+      "nodes": 3,
+      "leaves": 1,
+      "internal_nodes": 2,
+      "height": 3,
+      "width": 1,
+      "max_arity": 1,
+      "mean_internal_arity": 1.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 3,
+      "mean_leaf_depth": 3.0,
+      "strahler": 1
+     },
+     {
+      "nodes": 0,
+      "leaves": 0,
+      "internal_nodes": 0,
+      "height": 0,
+      "width": 0,
+      "max_arity": 0,
+      "mean_internal_arity": 0.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 0,
+      "mean_leaf_depth": 0.0,
+      "strahler": 0
+     }
+    ],
+    "shaves": [
+     {
+      "trees": [
+       {
+        "nodes": 7,
+        "leaves": 1,
+        "internal_nodes": 6,
+        "height": 7,
+        "width": 1,
+        "max_arity": 1,
+        "mean_internal_arity": 1.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 7,
+        "mean_leaf_depth": 7.0,
+        "strahler": 1
+       },
+       {
+        "nodes": 6,
+        "leaves": 1,
+        "internal_nodes": 5,
+        "height": 6,
+        "width": 1,
+        "max_arity": 1,
+        "mean_internal_arity": 1.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 6,
+        "mean_leaf_depth": 6.0,
+        "strahler": 1
+       }
+      ],
+      "shaves": []
+     },
+     {
+      "trees": [
+       {
+        "nodes": 4,
+        "leaves": 1,
+        "internal_nodes": 3,
+        "height": 4,
+        "width": 1,
+        "max_arity": 1,
+        "mean_internal_arity": 1.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 4,
+        "mean_leaf_depth": 4.0,
+        "strahler": 1
+       },
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       }
+      ],
+      "shaves": []
+     }
+    ]
+   },
+   "native_cli_seconds": 0.006,
+   "report_bytes": 9201,
+   "peak_rss_mib": 31.16,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "Nester-mu-2",
+   "backend": "AD",
+   "order": "table",
+   "seconds": 0.2,
+   "timeout_seconds": 3600.0,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": [
+    2,
+    1
+   ],
+   "parameters": [
+    {
+     "H": 7,
+     "K": 2,
+     "t": 1
+    },
+    {
+     "H": 6,
+     "K": 2,
+     "t": 1
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    381,
+    54
+   ],
+   "winner_sha256": [
+    "5a61f2cd3c0235d03a16551dab2486d9fe86ef7031b8565f4eb0d253fab42794",
+    "18171b6209722283465a55d1fa682296e643838deb1bc49996c5c88ad49fb792"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": {
+    "trees": [
+     {
+      "nodes": 12,
+      "leaves": 3,
+      "internal_nodes": 9,
+      "height": 7,
+      "width": 3,
+      "max_arity": 3,
+      "mean_internal_arity": 1.222,
+      "branching_nodes": 1,
+      "min_leaf_depth": 3,
+      "mean_leaf_depth": 4.667,
+      "strahler": 2
+     },
+     {
+      "nodes": 6,
+      "leaves": 1,
+      "internal_nodes": 5,
+      "height": 6,
+      "width": 1,
+      "max_arity": 1,
+      "mean_internal_arity": 1.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 6,
+      "mean_leaf_depth": 6.0,
+      "strahler": 1
+     }
+    ],
+    "shaves": []
+   },
+   "native_cli_seconds": 0.052,
+   "report_bytes": 5047,
+   "peak_rss_mib": 31.11,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "Nester-mu-3",
+   "backend": "AD+iter",
+   "order": "table",
+   "seconds": 0.888,
+   "timeout_seconds": 3600.0,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 14,
+   "final_pair": [
+    2,
+    1
+   ],
+   "parameters": [
+    {
+     "H": 8,
+     "K": 2,
+     "t": 1
+    },
+    {
+     "H": 7,
+     "K": 2,
+     "t": 1
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    1860,
+    817
+   ],
+   "winner_sha256": [
+    "28fb57bb2e4cf8d049eb2e426e852ed29dc514a7659a997db7537e811d648b91",
+    "0d1cceb001929ac9b9c33e35346b3653e29ee1f827713a8648a2203a85fd62d2"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": {
+    "trees": [
+     {
+      "nodes": 15,
+      "leaves": 6,
+      "internal_nodes": 9,
+      "height": 5,
+      "width": 5,
+      "max_arity": 5,
+      "mean_internal_arity": 1.556,
+      "branching_nodes": 2,
+      "min_leaf_depth": 3,
+      "mean_leaf_depth": 4.333,
+      "strahler": 2
+     },
+     {
+      "nodes": 0,
+      "leaves": 0,
+      "internal_nodes": 0,
+      "height": 0,
+      "width": 0,
+      "max_arity": 0,
+      "mean_internal_arity": 0.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 0,
+      "mean_leaf_depth": 0.0,
+      "strahler": 0
+     }
+    ],
+    "shaves": [
+     {
+      "trees": [
+       {
+        "nodes": 8,
+        "leaves": 1,
+        "internal_nodes": 7,
+        "height": 8,
+        "width": 1,
+        "max_arity": 1,
+        "mean_internal_arity": 1.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 8,
+        "mean_leaf_depth": 8.0,
+        "strahler": 1
+       },
+       {
+        "nodes": 7,
+        "leaves": 1,
+        "internal_nodes": 6,
+        "height": 7,
+        "width": 1,
+        "max_arity": 1,
+        "mean_internal_arity": 1.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 7,
+        "mean_leaf_depth": 7.0,
+        "strahler": 1
+       }
+      ],
+      "shaves": []
+     },
+     {
+      "trees": [
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       },
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       }
+      ],
+      "shaves": []
+     },
+     {
+      "trees": [
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       },
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       }
+      ],
+      "shaves": []
+     },
+     {
+      "trees": [
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       },
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       }
+      ],
+      "shaves": []
+     },
+     {
+      "trees": [
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       },
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       }
+      ],
+      "shaves": []
+     },
+     {
+      "trees": [
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       },
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       }
+      ],
+      "shaves": []
+     },
+     {
+      "trees": [
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       },
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       }
+      ],
+      "shaves": []
+     },
+     {
+      "trees": [
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       },
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       }
+      ],
+      "shaves": []
+     },
+     {
+      "trees": [
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       },
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       }
+      ],
+      "shaves": []
+     },
+     {
+      "trees": [
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       },
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       }
+      ],
+      "shaves": []
+     },
+     {
+      "trees": [
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       },
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       }
+      ],
+      "shaves": []
+     },
+     {
+      "trees": [
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       },
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       }
+      ],
+      "shaves": []
+     },
+     {
+      "trees": [
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       },
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       }
+      ],
+      "shaves": []
+     }
+    ]
+   },
+   "native_cli_seconds": 0.727,
+   "report_bytes": 147603,
+   "peak_rss_mib": 32.04,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "Nester-mu-3",
+   "backend": "AD",
+   "order": "table",
+   "seconds": 1.184,
+   "timeout_seconds": 3600.0,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": [
+    2,
+    1
+   ],
+   "parameters": [
+    {
+     "H": 8,
+     "K": 2,
+     "t": 1
+    },
+    {
+     "H": 7,
+     "K": 2,
+     "t": 1
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    1860,
+    817
+   ],
+   "winner_sha256": [
+    "28fb57bb2e4cf8d049eb2e426e852ed29dc514a7659a997db7537e811d648b91",
+    "0d1cceb001929ac9b9c33e35346b3653e29ee1f827713a8648a2203a85fd62d2"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": {
+    "trees": [
+     {
+      "nodes": 22,
+      "leaves": 7,
+      "internal_nodes": 15,
+      "height": 8,
+      "width": 6,
+      "max_arity": 5,
+      "mean_internal_arity": 1.4,
+      "branching_nodes": 3,
+      "min_leaf_depth": 3,
+      "mean_leaf_depth": 4.857,
+      "strahler": 2
+     },
+     {
+      "nodes": 7,
+      "leaves": 1,
+      "internal_nodes": 6,
+      "height": 7,
+      "width": 1,
+      "max_arity": 1,
+      "mean_internal_arity": 1.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 7,
+      "mean_leaf_depth": 7.0,
+      "strahler": 1
+     }
+    ],
+    "shaves": []
+   },
+   "native_cli_seconds": 1.032,
+   "report_bytes": 26783,
+   "peak_rss_mib": 31.15,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "Nester-mu-4",
+   "backend": "AD+iter",
+   "order": "table",
+   "seconds": 13.846,
+   "timeout_seconds": 3600.0,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 15,
+   "final_pair": [
+    2,
+    1
+   ],
+   "parameters": [
+    {
+     "H": 9,
+     "K": 2,
+     "t": 1
+    },
+    {
+     "H": 8,
+     "K": 2,
+     "t": 1
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    7241,
+    6574
+   ],
+   "winner_sha256": [
+    "db86eb90a5aa4f6b486e5f38bdb72fa6f252b9b594c0508440c82cdc70f03324",
+    "b12ac785d0b438e2fc7af42232eec52f28ef27ebc16fcc6062ba33865b539da7"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": {
+    "trees": [
+     {
+      "nodes": 12,
+      "leaves": 4,
+      "internal_nodes": 8,
+      "height": 6,
+      "width": 3,
+      "max_arity": 3,
+      "mean_internal_arity": 1.375,
+      "branching_nodes": 2,
+      "min_leaf_depth": 3,
+      "mean_leaf_depth": 4.75,
+      "strahler": 2
+     },
+     {
+      "nodes": 0,
+      "leaves": 0,
+      "internal_nodes": 0,
+      "height": 0,
+      "width": 0,
+      "max_arity": 0,
+      "mean_internal_arity": 0.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 0,
+      "mean_leaf_depth": 0.0,
+      "strahler": 0
+     }
+    ],
+    "shaves": [
+     {
+      "trees": [
+       {
+        "nodes": 9,
+        "leaves": 1,
+        "internal_nodes": 8,
+        "height": 9,
+        "width": 1,
+        "max_arity": 1,
+        "mean_internal_arity": 1.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 9,
+        "mean_leaf_depth": 9.0,
+        "strahler": 1
+       },
+       {
+        "nodes": 8,
+        "leaves": 1,
+        "internal_nodes": 7,
+        "height": 8,
+        "width": 1,
+        "max_arity": 1,
+        "mean_internal_arity": 1.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 8,
+        "mean_leaf_depth": 8.0,
+        "strahler": 1
+       }
+      ],
+      "shaves": []
+     },
+     {
+      "trees": [
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       },
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       }
+      ],
+      "shaves": []
+     },
+     {
+      "trees": [
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       },
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       }
+      ],
+      "shaves": []
+     },
+     {
+      "trees": [
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       },
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       }
+      ],
+      "shaves": []
+     },
+     {
+      "trees": [
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       },
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       }
+      ],
+      "shaves": []
+     },
+     {
+      "trees": [
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       },
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       }
+      ],
+      "shaves": []
+     },
+     {
+      "trees": [
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       },
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       }
+      ],
+      "shaves": []
+     },
+     {
+      "trees": [
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       },
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       }
+      ],
+      "shaves": []
+     },
+     {
+      "trees": [
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       },
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       }
+      ],
+      "shaves": []
+     },
+     {
+      "trees": [
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       },
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       }
+      ],
+      "shaves": []
+     },
+     {
+      "trees": [
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       },
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       }
+      ],
+      "shaves": []
+     },
+     {
+      "trees": [
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       },
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       }
+      ],
+      "shaves": []
+     },
+     {
+      "trees": [
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       },
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       }
+      ],
+      "shaves": []
+     },
+     {
+      "trees": [
+       {
+        "nodes": 21,
+        "leaves": 8,
+        "internal_nodes": 13,
+        "height": 6,
+        "width": 6,
+        "max_arity": 5,
+        "mean_internal_arity": 1.538,
+        "branching_nodes": 3,
+        "min_leaf_depth": 3,
+        "mean_leaf_depth": 5.125,
+        "strahler": 2
+       },
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       }
+      ],
+      "shaves": []
+     }
+    ]
+   },
+   "native_cli_seconds": 13.656,
+   "report_bytes": 711501,
+   "peak_rss_mib": 31.97,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "Nester-mu-4",
+   "backend": "AD",
+   "order": "table",
+   "seconds": 167.967,
+   "timeout_seconds": 3600.0,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": [
+    3,
+    1
+   ],
+   "parameters": [
+    {
+     "H": 9,
+     "K": 3,
+     "t": 1
+    },
+    {
+     "H": 8,
+     "K": 3,
+     "t": 1
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    7241,
+    6574
+   ],
+   "winner_sha256": [
+    "db86eb90a5aa4f6b486e5f38bdb72fa6f252b9b594c0508440c82cdc70f03324",
+    "b12ac785d0b438e2fc7af42232eec52f28ef27ebc16fcc6062ba33865b539da7"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": {
+    "trees": [
+     {
+      "nodes": 40,
+      "leaves": 13,
+      "internal_nodes": 27,
+      "height": 9,
+      "width": 10,
+      "max_arity": 5,
+      "mean_internal_arity": 1.444,
+      "branching_nodes": 6,
+      "min_leaf_depth": 3,
+      "mean_leaf_depth": 5.308,
+      "strahler": 3
+     },
+     {
+      "nodes": 8,
+      "leaves": 1,
+      "internal_nodes": 7,
+      "height": 8,
+      "width": 1,
+      "max_arity": 1,
+      "mean_internal_arity": 1.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 8,
+      "mean_leaf_depth": 8.0,
+      "strahler": 1
+     }
+    ],
+    "shaves": []
+   },
+   "native_cli_seconds": 167.793,
+   "report_bytes": 146571,
+   "peak_rss_mib": 32.1,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "Nester-mu-5",
+   "backend": "AD+iter",
+   "order": "table",
+   "seconds": 1560.633,
+   "timeout_seconds": 3600.0,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 17,
+   "final_pair": [
+    3,
+    1
+   ],
+   "parameters": [
+    {
+     "H": 10,
+     "K": 3,
+     "t": 1
+    },
+    {
+     "H": 9,
+     "K": 3,
+     "t": 1
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    28511,
+    32163
+   ],
+   "winner_sha256": [
+    "ed09f7f72c31c82b7992833ed38dc6b03fbbeec5cbfe4e05ea7dc7e87086d254",
+    "af9e6820ab82e713ade489db2321ea9733c443568653c4a7449789db422be997"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": {
+    "trees": [
+     {
+      "nodes": 89,
+      "leaves": 35,
+      "internal_nodes": 54,
+      "height": 7,
+      "width": 26,
+      "max_arity": 6,
+      "mean_internal_arity": 1.63,
+      "branching_nodes": 14,
+      "min_leaf_depth": 3,
+      "mean_leaf_depth": 5.743,
+      "strahler": 3
+     },
+     {
+      "nodes": 0,
+      "leaves": 0,
+      "internal_nodes": 0,
+      "height": 0,
+      "width": 0,
+      "max_arity": 0,
+      "mean_internal_arity": 0.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 0,
+      "mean_leaf_depth": 0.0,
+      "strahler": 0
+     }
+    ],
+    "shaves": [
+     {
+      "trees": [
+       {
+        "nodes": 10,
+        "leaves": 1,
+        "internal_nodes": 9,
+        "height": 10,
+        "width": 1,
+        "max_arity": 1,
+        "mean_internal_arity": 1.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 10,
+        "mean_leaf_depth": 10.0,
+        "strahler": 1
+       },
+       {
+        "nodes": 9,
+        "leaves": 1,
+        "internal_nodes": 8,
+        "height": 9,
+        "width": 1,
+        "max_arity": 1,
+        "mean_internal_arity": 1.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 9,
+        "mean_leaf_depth": 9.0,
+        "strahler": 1
+       }
+      ],
+      "shaves": []
+     },
+     {
+      "trees": [
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       },
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       }
+      ],
+      "shaves": []
+     },
+     {
+      "trees": [
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       },
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       }
+      ],
+      "shaves": []
+     },
+     {
+      "trees": [
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       },
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       }
+      ],
+      "shaves": []
+     },
+     {
+      "trees": [
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       },
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       }
+      ],
+      "shaves": []
+     },
+     {
+      "trees": [
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       },
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       }
+      ],
+      "shaves": []
+     },
+     {
+      "trees": [
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       },
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       }
+      ],
+      "shaves": []
+     },
+     {
+      "trees": [
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       },
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       }
+      ],
+      "shaves": []
+     },
+     {
+      "trees": [
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       },
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       }
+      ],
+      "shaves": []
+     },
+     {
+      "trees": [
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       },
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       }
+      ],
+      "shaves": []
+     },
+     {
+      "trees": [
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       },
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       }
+      ],
+      "shaves": []
+     },
+     {
+      "trees": [
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       },
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       }
+      ],
+      "shaves": []
+     },
+     {
+      "trees": [
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       },
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       }
+      ],
+      "shaves": []
+     },
+     {
+      "trees": [
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       },
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       }
+      ],
+      "shaves": []
+     },
+     {
+      "trees": [
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       },
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       }
+      ],
+      "shaves": []
+     },
+     {
+      "trees": [
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       },
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       }
+      ],
+      "shaves": []
+     }
+    ]
+   },
+   "native_cli_seconds": 1560.282,
+   "report_bytes": 3558564,
+   "peak_rss_mib": 34.28,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "Nester-mu-5",
+   "backend": "AD",
+   "order": "table",
+   "seconds": 3600.005,
+   "timeout_seconds": 3600.0,
+   "memory_gib": 2,
+   "outcome": "timeout",
+   "stage": "native solve and JSON output"
+  },
+  {
+   "game": "Nester-mu-6",
+   "backend": "AD",
+   "order": "table",
+   "outcome": "not measured",
+   "frontier": "Nester-mu-5",
+   "timeout_seconds": 3600.0,
+   "memory_gib": 2
+  },
+  {
+   "game": "Nester-mu-7",
+   "backend": "AD",
+   "order": "table",
+   "outcome": "not measured",
+   "frontier": "Nester-mu-5",
+   "timeout_seconds": 3600.0,
+   "memory_gib": 2
+  },
+  {
+   "game": "Nester-mu-1",
+   "backend": "AD-sym",
+   "order": "table",
+   "seconds": 0.163,
+   "timeout_seconds": 3600.0,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": [
+    1,
+    0
+   ],
+   "parameters": [
+    {
+     "H": 3,
+     "K": 1,
+     "t": 0
+    },
+    {
+     "H": 2,
+     "K": 1,
+     "t": 0
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    13,
+    0
+   ],
+   "winner_sha256": [
+    "b762e997c89e06c8e2f54d015ae208226f3099cac114245641578f183da0450a",
+    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": {
+    "trees": [
+     {
+      "nodes": 3,
+      "leaves": 1,
+      "internal_nodes": 2,
+      "height": 3,
+      "width": 1,
+      "max_arity": 1,
+      "mean_internal_arity": 1.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 3,
+      "mean_leaf_depth": 3.0,
+      "strahler": 1
+     },
+     {
+      "nodes": 0,
+      "leaves": 0,
+      "internal_nodes": 0,
+      "height": 0,
+      "width": 0,
+      "max_arity": 0,
+      "mean_internal_arity": 0.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 0,
+      "mean_leaf_depth": 0.0,
+      "strahler": 0
+     }
+    ],
+    "shaves": []
+   },
+   "native_cli_seconds": 0.001,
+   "report_bytes": 1205,
+   "peak_rss_mib": 31.16,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "Nester-mu-2",
+   "backend": "AD-sym",
+   "order": "table",
+   "seconds": 0.191,
+   "timeout_seconds": 3600.0,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": [
+    2,
+    1
+   ],
+   "parameters": [
+    {
+     "H": 7,
+     "K": 2,
+     "t": 1
+    },
+    {
+     "H": 6,
+     "K": 2,
+     "t": 1
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    381,
+    54
+   ],
+   "winner_sha256": [
+    "5a61f2cd3c0235d03a16551dab2486d9fe86ef7031b8565f4eb0d253fab42794",
+    "18171b6209722283465a55d1fa682296e643838deb1bc49996c5c88ad49fb792"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": {
+    "trees": [
+     {
+      "nodes": 12,
+      "leaves": 3,
+      "internal_nodes": 9,
+      "height": 7,
+      "width": 3,
+      "max_arity": 3,
+      "mean_internal_arity": 1.222,
+      "branching_nodes": 1,
+      "min_leaf_depth": 3,
+      "mean_leaf_depth": 4.667,
+      "strahler": 2
+     },
+     {
+      "nodes": 6,
+      "leaves": 1,
+      "internal_nodes": 5,
+      "height": 6,
+      "width": 1,
+      "max_arity": 1,
+      "mean_internal_arity": 1.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 6,
+      "mean_leaf_depth": 6.0,
+      "strahler": 1
+     }
+    ],
+    "shaves": []
+   },
+   "native_cli_seconds": 0.03,
+   "report_bytes": 5055,
+   "peak_rss_mib": 31.11,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "Nester-mu-3",
+   "backend": "AD-sym",
+   "order": "table",
+   "seconds": 0.63,
+   "timeout_seconds": 3600.0,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": [
+    2,
+    1
+   ],
+   "parameters": [
+    {
+     "H": 8,
+     "K": 2,
+     "t": 1
+    },
+    {
+     "H": 7,
+     "K": 2,
+     "t": 1
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    1860,
+    817
+   ],
+   "winner_sha256": [
+    "28fb57bb2e4cf8d049eb2e426e852ed29dc514a7659a997db7537e811d648b91",
+    "0d1cceb001929ac9b9c33e35346b3653e29ee1f827713a8648a2203a85fd62d2"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": {
+    "trees": [
+     {
+      "nodes": 22,
+      "leaves": 7,
+      "internal_nodes": 15,
+      "height": 8,
+      "width": 6,
+      "max_arity": 5,
+      "mean_internal_arity": 1.4,
+      "branching_nodes": 3,
+      "min_leaf_depth": 3,
+      "mean_leaf_depth": 4.857,
+      "strahler": 2
+     },
+     {
+      "nodes": 7,
+      "leaves": 1,
+      "internal_nodes": 6,
+      "height": 7,
+      "width": 1,
+      "max_arity": 1,
+      "mean_internal_arity": 1.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 7,
+      "mean_leaf_depth": 7.0,
+      "strahler": 1
+     }
+    ],
+    "shaves": []
+   },
+   "native_cli_seconds": 0.465,
+   "report_bytes": 26791,
+   "peak_rss_mib": 31.12,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "Nester-mu-4",
+   "backend": "AD-sym",
+   "order": "table",
+   "seconds": 27.783,
+   "timeout_seconds": 3600.0,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": [
+    3,
+    1
+   ],
+   "parameters": [
+    {
+     "H": 9,
+     "K": 3,
+     "t": 1
+    },
+    {
+     "H": 8,
+     "K": 3,
+     "t": 1
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    7241,
+    6574
+   ],
+   "winner_sha256": [
+    "db86eb90a5aa4f6b486e5f38bdb72fa6f252b9b594c0508440c82cdc70f03324",
+    "b12ac785d0b438e2fc7af42232eec52f28ef27ebc16fcc6062ba33865b539da7"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": {
+    "trees": [
+     {
+      "nodes": 40,
+      "leaves": 13,
+      "internal_nodes": 27,
+      "height": 9,
+      "width": 10,
+      "max_arity": 5,
+      "mean_internal_arity": 1.444,
+      "branching_nodes": 6,
+      "min_leaf_depth": 3,
+      "mean_leaf_depth": 5.308,
+      "strahler": 3
+     },
+     {
+      "nodes": 8,
+      "leaves": 1,
+      "internal_nodes": 7,
+      "height": 8,
+      "width": 1,
+      "max_arity": 1,
+      "mean_internal_arity": 1.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 8,
+      "mean_leaf_depth": 8.0,
+      "strahler": 1
+     }
+    ],
+    "shaves": []
+   },
+   "native_cli_seconds": 27.594,
+   "report_bytes": 146579,
+   "peak_rss_mib": 34.83,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "Nester-mu-6",
+   "backend": "AD+iter",
+   "order": "table",
+   "seconds": 3600.004,
+   "timeout_seconds": 3600.0,
+   "memory_gib": 2,
+   "outcome": "timeout",
+   "stage": "native solve and JSON output"
+  },
+  {
+   "game": "Nester-mu-7",
+   "backend": "AD+iter",
+   "order": "table",
+   "outcome": "not measured",
+   "frontier": "Nester-mu-6",
+   "timeout_seconds": 3600.0,
+   "memory_gib": 2
+  },
+  {
+   "game": "Nester-mu-1",
+   "backend": "AD-sym+iter",
+   "order": "table",
+   "seconds": 0.158,
+   "timeout_seconds": 3600.0,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": [
+    1,
+    0
+   ],
+   "parameters": [
+    {
+     "H": 3,
+     "K": 1,
+     "t": 0
+    },
+    {
+     "H": 2,
+     "K": 1,
+     "t": 0
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    13,
+    0
+   ],
+   "winner_sha256": [
+    "b762e997c89e06c8e2f54d015ae208226f3099cac114245641578f183da0450a",
+    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": {
+    "trees": [
+     {
+      "nodes": 3,
+      "leaves": 1,
+      "internal_nodes": 2,
+      "height": 3,
+      "width": 1,
+      "max_arity": 1,
+      "mean_internal_arity": 1.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 3,
+      "mean_leaf_depth": 3.0,
+      "strahler": 1
+     },
+     {
+      "nodes": 0,
+      "leaves": 0,
+      "internal_nodes": 0,
+      "height": 0,
+      "width": 0,
+      "max_arity": 0,
+      "mean_internal_arity": 0.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 0,
+      "mean_leaf_depth": 0.0,
+      "strahler": 0
+     }
+    ],
+    "shaves": []
+   },
+   "native_cli_seconds": 0.001,
+   "report_bytes": 1220,
+   "peak_rss_mib": 31.14,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "Nester-mu-2",
+   "backend": "AD-sym+iter",
+   "order": "table",
+   "seconds": 0.162,
+   "timeout_seconds": 3600.0,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 3,
+   "final_pair": [
+    1,
+    0
+   ],
+   "parameters": [
+    {
+     "H": 7,
+     "K": 1,
+     "t": 0
+    },
+    {
+     "H": 6,
+     "K": 1,
+     "t": 0
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    381,
+    54
+   ],
+   "winner_sha256": [
+    "5a61f2cd3c0235d03a16551dab2486d9fe86ef7031b8565f4eb0d253fab42794",
+    "18171b6209722283465a55d1fa682296e643838deb1bc49996c5c88ad49fb792"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": {
+    "trees": [
+     {
+      "nodes": 3,
+      "leaves": 1,
+      "internal_nodes": 2,
+      "height": 3,
+      "width": 1,
+      "max_arity": 1,
+      "mean_internal_arity": 1.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 3,
+      "mean_leaf_depth": 3.0,
+      "strahler": 1
+     },
+     {
+      "nodes": 0,
+      "leaves": 0,
+      "internal_nodes": 0,
+      "height": 0,
+      "width": 0,
+      "max_arity": 0,
+      "mean_internal_arity": 0.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 0,
+      "mean_leaf_depth": 0.0,
+      "strahler": 0
+     }
+    ],
+    "shaves": [
+     {
+      "trees": [
+       {
+        "nodes": 7,
+        "leaves": 1,
+        "internal_nodes": 6,
+        "height": 7,
+        "width": 1,
+        "max_arity": 1,
+        "mean_internal_arity": 1.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 7,
+        "mean_leaf_depth": 7.0,
+        "strahler": 1
+       },
+       {
+        "nodes": 6,
+        "leaves": 1,
+        "internal_nodes": 5,
+        "height": 6,
+        "width": 1,
+        "max_arity": 1,
+        "mean_internal_arity": 1.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 6,
+        "mean_leaf_depth": 6.0,
+        "strahler": 1
+       }
+      ],
+      "shaves": []
+     },
+     {
+      "trees": [
+       {
+        "nodes": 4,
+        "leaves": 1,
+        "internal_nodes": 3,
+        "height": 4,
+        "width": 1,
+        "max_arity": 1,
+        "mean_internal_arity": 1.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 4,
+        "mean_leaf_depth": 4.0,
+        "strahler": 1
+       },
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       }
+      ],
+      "shaves": []
+     }
+    ]
+   },
+   "native_cli_seconds": 0.005,
+   "report_bytes": 9209,
+   "peak_rss_mib": 31.17,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "Nester-mu-3",
+   "backend": "AD-sym+iter",
+   "order": "table",
+   "seconds": 0.422,
+   "timeout_seconds": 3600.0,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 14,
+   "final_pair": [
+    2,
+    1
+   ],
+   "parameters": [
+    {
+     "H": 8,
+     "K": 2,
+     "t": 1
+    },
+    {
+     "H": 7,
+     "K": 2,
+     "t": 1
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    1860,
+    817
+   ],
+   "winner_sha256": [
+    "28fb57bb2e4cf8d049eb2e426e852ed29dc514a7659a997db7537e811d648b91",
+    "0d1cceb001929ac9b9c33e35346b3653e29ee1f827713a8648a2203a85fd62d2"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": {
+    "trees": [
+     {
+      "nodes": 15,
+      "leaves": 6,
+      "internal_nodes": 9,
+      "height": 5,
+      "width": 5,
+      "max_arity": 5,
+      "mean_internal_arity": 1.556,
+      "branching_nodes": 2,
+      "min_leaf_depth": 3,
+      "mean_leaf_depth": 4.333,
+      "strahler": 2
+     },
+     {
+      "nodes": 0,
+      "leaves": 0,
+      "internal_nodes": 0,
+      "height": 0,
+      "width": 0,
+      "max_arity": 0,
+      "mean_internal_arity": 0.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 0,
+      "mean_leaf_depth": 0.0,
+      "strahler": 0
+     }
+    ],
+    "shaves": [
+     {
+      "trees": [
+       {
+        "nodes": 8,
+        "leaves": 1,
+        "internal_nodes": 7,
+        "height": 8,
+        "width": 1,
+        "max_arity": 1,
+        "mean_internal_arity": 1.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 8,
+        "mean_leaf_depth": 8.0,
+        "strahler": 1
+       },
+       {
+        "nodes": 7,
+        "leaves": 1,
+        "internal_nodes": 6,
+        "height": 7,
+        "width": 1,
+        "max_arity": 1,
+        "mean_internal_arity": 1.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 7,
+        "mean_leaf_depth": 7.0,
+        "strahler": 1
+       }
+      ],
+      "shaves": []
+     },
+     {
+      "trees": [
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       },
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       }
+      ],
+      "shaves": []
+     },
+     {
+      "trees": [
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       },
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       }
+      ],
+      "shaves": []
+     },
+     {
+      "trees": [
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       },
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       }
+      ],
+      "shaves": []
+     },
+     {
+      "trees": [
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       },
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       }
+      ],
+      "shaves": []
+     },
+     {
+      "trees": [
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       },
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       }
+      ],
+      "shaves": []
+     },
+     {
+      "trees": [
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       },
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       }
+      ],
+      "shaves": []
+     },
+     {
+      "trees": [
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       },
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       }
+      ],
+      "shaves": []
+     },
+     {
+      "trees": [
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       },
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       }
+      ],
+      "shaves": []
+     },
+     {
+      "trees": [
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       },
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       }
+      ],
+      "shaves": []
+     },
+     {
+      "trees": [
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       },
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       }
+      ],
+      "shaves": []
+     },
+     {
+      "trees": [
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       },
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       }
+      ],
+      "shaves": []
+     },
+     {
+      "trees": [
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       },
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       }
+      ],
+      "shaves": []
+     }
+    ]
+   },
+   "native_cli_seconds": 0.256,
+   "report_bytes": 147611,
+   "peak_rss_mib": 32.11,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "Nester-mu-4",
+   "backend": "AD-sym+iter",
+   "order": "table",
+   "seconds": 6.048,
+   "timeout_seconds": 3600.0,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 15,
+   "final_pair": [
+    2,
+    1
+   ],
+   "parameters": [
+    {
+     "H": 9,
+     "K": 2,
+     "t": 1
+    },
+    {
+     "H": 8,
+     "K": 2,
+     "t": 1
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    7241,
+    6574
+   ],
+   "winner_sha256": [
+    "db86eb90a5aa4f6b486e5f38bdb72fa6f252b9b594c0508440c82cdc70f03324",
+    "b12ac785d0b438e2fc7af42232eec52f28ef27ebc16fcc6062ba33865b539da7"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": {
+    "trees": [
+     {
+      "nodes": 12,
+      "leaves": 4,
+      "internal_nodes": 8,
+      "height": 6,
+      "width": 3,
+      "max_arity": 3,
+      "mean_internal_arity": 1.375,
+      "branching_nodes": 2,
+      "min_leaf_depth": 3,
+      "mean_leaf_depth": 4.75,
+      "strahler": 2
+     },
+     {
+      "nodes": 0,
+      "leaves": 0,
+      "internal_nodes": 0,
+      "height": 0,
+      "width": 0,
+      "max_arity": 0,
+      "mean_internal_arity": 0.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 0,
+      "mean_leaf_depth": 0.0,
+      "strahler": 0
+     }
+    ],
+    "shaves": [
+     {
+      "trees": [
+       {
+        "nodes": 9,
+        "leaves": 1,
+        "internal_nodes": 8,
+        "height": 9,
+        "width": 1,
+        "max_arity": 1,
+        "mean_internal_arity": 1.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 9,
+        "mean_leaf_depth": 9.0,
+        "strahler": 1
+       },
+       {
+        "nodes": 8,
+        "leaves": 1,
+        "internal_nodes": 7,
+        "height": 8,
+        "width": 1,
+        "max_arity": 1,
+        "mean_internal_arity": 1.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 8,
+        "mean_leaf_depth": 8.0,
+        "strahler": 1
+       }
+      ],
+      "shaves": []
+     },
+     {
+      "trees": [
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       },
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       }
+      ],
+      "shaves": []
+     },
+     {
+      "trees": [
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       },
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       }
+      ],
+      "shaves": []
+     },
+     {
+      "trees": [
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       },
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       }
+      ],
+      "shaves": []
+     },
+     {
+      "trees": [
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       },
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       }
+      ],
+      "shaves": []
+     },
+     {
+      "trees": [
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       },
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       }
+      ],
+      "shaves": []
+     },
+     {
+      "trees": [
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       },
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       }
+      ],
+      "shaves": []
+     },
+     {
+      "trees": [
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       },
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       }
+      ],
+      "shaves": []
+     },
+     {
+      "trees": [
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       },
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       }
+      ],
+      "shaves": []
+     },
+     {
+      "trees": [
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       },
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       }
+      ],
+      "shaves": []
+     },
+     {
+      "trees": [
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       },
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       }
+      ],
+      "shaves": []
+     },
+     {
+      "trees": [
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       },
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       }
+      ],
+      "shaves": []
+     },
+     {
+      "trees": [
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       },
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       }
+      ],
+      "shaves": []
+     },
+     {
+      "trees": [
+       {
+        "nodes": 21,
+        "leaves": 8,
+        "internal_nodes": 13,
+        "height": 6,
+        "width": 6,
+        "max_arity": 5,
+        "mean_internal_arity": 1.538,
+        "branching_nodes": 3,
+        "min_leaf_depth": 3,
+        "mean_leaf_depth": 5.125,
+        "strahler": 2
+       },
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       }
+      ],
+      "shaves": []
+     }
+    ]
+   },
+   "native_cli_seconds": 5.847,
+   "report_bytes": 711509,
+   "peak_rss_mib": 31.96,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "Nester-mu-5",
+   "backend": "AD-sym",
+   "order": "table",
+   "seconds": 1905.328,
+   "timeout_seconds": 3600.0,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": [
+    3,
+    1
+   ],
+   "parameters": [
+    {
+     "H": 10,
+     "K": 3,
+     "t": 1
+    },
+    {
+     "H": 9,
+     "K": 3,
+     "t": 1
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    28511,
+    32163
+   ],
+   "winner_sha256": [
+    "ed09f7f72c31c82b7992833ed38dc6b03fbbeec5cbfe4e05ea7dc7e87086d254",
+    "af9e6820ab82e713ade489db2321ea9733c443568653c4a7449789db422be997"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": {
+    "trees": [
+     {
+      "nodes": 98,
+      "leaves": 36,
+      "internal_nodes": 62,
+      "height": 10,
+      "width": 27,
+      "max_arity": 6,
+      "mean_internal_arity": 1.565,
+      "branching_nodes": 14,
+      "min_leaf_depth": 3,
+      "mean_leaf_depth": 5.861,
+      "strahler": 3
+     },
+     {
+      "nodes": 9,
+      "leaves": 1,
+      "internal_nodes": 8,
+      "height": 9,
+      "width": 1,
+      "max_arity": 1,
+      "mean_internal_arity": 1.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 9,
+      "mean_leaf_depth": 9.0,
+      "strahler": 1
+     }
+    ],
+    "shaves": []
+   },
+   "native_cli_seconds": 1905.049,
+   "report_bytes": 711282,
+   "peak_rss_mib": 40.23,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "Nester-mu-5",
+   "backend": "AD-sym+iter",
+   "order": "table",
+   "seconds": 718.142,
+   "timeout_seconds": 3600.0,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 17,
+   "final_pair": [
+    3,
+    1
+   ],
+   "parameters": [
+    {
+     "H": 10,
+     "K": 3,
+     "t": 1
+    },
+    {
+     "H": 9,
+     "K": 3,
+     "t": 1
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    28511,
+    32163
+   ],
+   "winner_sha256": [
+    "ed09f7f72c31c82b7992833ed38dc6b03fbbeec5cbfe4e05ea7dc7e87086d254",
+    "af9e6820ab82e713ade489db2321ea9733c443568653c4a7449789db422be997"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": {
+    "trees": [
+     {
+      "nodes": 89,
+      "leaves": 35,
+      "internal_nodes": 54,
+      "height": 7,
+      "width": 26,
+      "max_arity": 6,
+      "mean_internal_arity": 1.63,
+      "branching_nodes": 14,
+      "min_leaf_depth": 3,
+      "mean_leaf_depth": 5.743,
+      "strahler": 3
+     },
+     {
+      "nodes": 0,
+      "leaves": 0,
+      "internal_nodes": 0,
+      "height": 0,
+      "width": 0,
+      "max_arity": 0,
+      "mean_internal_arity": 0.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 0,
+      "mean_leaf_depth": 0.0,
+      "strahler": 0
+     }
+    ],
+    "shaves": [
+     {
+      "trees": [
+       {
+        "nodes": 10,
+        "leaves": 1,
+        "internal_nodes": 9,
+        "height": 10,
+        "width": 1,
+        "max_arity": 1,
+        "mean_internal_arity": 1.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 10,
+        "mean_leaf_depth": 10.0,
+        "strahler": 1
+       },
+       {
+        "nodes": 9,
+        "leaves": 1,
+        "internal_nodes": 8,
+        "height": 9,
+        "width": 1,
+        "max_arity": 1,
+        "mean_internal_arity": 1.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 9,
+        "mean_leaf_depth": 9.0,
+        "strahler": 1
+       }
+      ],
+      "shaves": []
+     },
+     {
+      "trees": [
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       },
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       }
+      ],
+      "shaves": []
+     },
+     {
+      "trees": [
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       },
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       }
+      ],
+      "shaves": []
+     },
+     {
+      "trees": [
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       },
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       }
+      ],
+      "shaves": []
+     },
+     {
+      "trees": [
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       },
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       }
+      ],
+      "shaves": []
+     },
+     {
+      "trees": [
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       },
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       }
+      ],
+      "shaves": []
+     },
+     {
+      "trees": [
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       },
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       }
+      ],
+      "shaves": []
+     },
+     {
+      "trees": [
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       },
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       }
+      ],
+      "shaves": []
+     },
+     {
+      "trees": [
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       },
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       }
+      ],
+      "shaves": []
+     },
+     {
+      "trees": [
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       },
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       }
+      ],
+      "shaves": []
+     },
+     {
+      "trees": [
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       },
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       }
+      ],
+      "shaves": []
+     },
+     {
+      "trees": [
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       },
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       }
+      ],
+      "shaves": []
+     },
+     {
+      "trees": [
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       },
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       }
+      ],
+      "shaves": []
+     },
+     {
+      "trees": [
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       },
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       }
+      ],
+      "shaves": []
+     },
+     {
+      "trees": [
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       },
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       }
+      ],
+      "shaves": []
+     },
+     {
+      "trees": [
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       },
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       }
+      ],
+      "shaves": []
+     }
+    ]
+   },
+   "native_cli_seconds": 717.774,
+   "report_bytes": 3558572,
+   "peak_rss_mib": 39.73,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "Nester-mu-6",
+   "backend": "AD-sym",
+   "order": "table",
+   "seconds": 3600.006,
+   "timeout_seconds": 3600.0,
+   "memory_gib": 2,
+   "outcome": "timeout",
+   "stage": "native solve and JSON output"
+  },
+  {
+   "game": "Nester-mu-7",
+   "backend": "AD-sym",
+   "order": "table",
+   "outcome": "not measured",
+   "frontier": "Nester-mu-6",
+   "timeout_seconds": 3600.0,
+   "memory_gib": 2
+  },
+  {
+   "game": "Nester-mu-1",
+   "backend": "PM",
+   "order": "table",
+   "seconds": 0.161,
+   "timeout_seconds": 3600.0,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": [
+    3,
+    2
+   ],
+   "parameters": [
+    {
+     "k": 3,
+     "t": 2,
+     "bits": 0,
+     "depth": 2
+    },
+    {
+     "k": 3,
+     "t": 2,
+     "bits": 0,
+     "depth": 2
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    13,
+    0
+   ],
+   "winner_sha256": [
+    "b762e997c89e06c8e2f54d015ae208226f3099cac114245641578f183da0450a",
+    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": null,
+   "native_cli_seconds": 0.001,
+   "report_bytes": 1489,
+   "peak_rss_mib": 31.16,
+   "dispatch": {
+    "simd": 10,
+    "scalar": 8
+   },
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "Nester-mu-2",
+   "backend": "PM",
+   "order": "table",
+   "seconds": 0.175,
+   "timeout_seconds": 3600.0,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": [
+    4,
+    1
+   ],
+   "parameters": [
+    {
+     "k": 4,
+     "t": 1,
+     "bits": 0,
+     "depth": 6
+    },
+    {
+     "k": 4,
+     "t": 1,
+     "bits": 0,
+     "depth": 6
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    381,
+    54
+   ],
+   "winner_sha256": [
+    "5a61f2cd3c0235d03a16551dab2486d9fe86ef7031b8565f4eb0d253fab42794",
+    "18171b6209722283465a55d1fa682296e643838deb1bc49996c5c88ad49fb792"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": null,
+   "native_cli_seconds": 0.015,
+   "report_bytes": 28005,
+   "peak_rss_mib": 31.23,
+   "dispatch": {
+    "simd": 24,
+    "scalar": 14
+   },
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "Nester-mu-3",
+   "backend": "PM",
+   "order": "table",
+   "seconds": 0.51,
+   "timeout_seconds": 3600.0,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": [
+    3,
+    3
+   ],
+   "parameters": [
+    {
+     "k": 3,
+     "t": 3,
+     "bits": 0,
+     "depth": 7
+    },
+    {
+     "k": 3,
+     "t": 3,
+     "bits": 0,
+     "depth": 7
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    1860,
+    817
+   ],
+   "winner_sha256": [
+    "28fb57bb2e4cf8d049eb2e426e852ed29dc514a7659a997db7537e811d648b91",
+    "0d1cceb001929ac9b9c33e35346b3653e29ee1f827713a8648a2203a85fd62d2"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": null,
+   "native_cli_seconds": 0.343,
+   "report_bytes": 144493,
+   "peak_rss_mib": 31.92,
+   "dispatch": {
+    "simd": 34,
+    "scalar": 14
+   },
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "Nester-mu-4",
+   "backend": "PM",
+   "order": "table",
+   "seconds": 7.185,
+   "timeout_seconds": 3600.0,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": [
+    5,
+    2
+   ],
+   "parameters": [
+    {
+     "k": 5,
+     "t": 2,
+     "bits": 0,
+     "depth": 8
+    },
+    {
+     "k": 5,
+     "t": 2,
+     "bits": 0,
+     "depth": 8
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    7241,
+    6574
+   ],
+   "winner_sha256": [
+    "db86eb90a5aa4f6b486e5f38bdb72fa6f252b9b594c0508440c82cdc70f03324",
+    "b12ac785d0b438e2fc7af42232eec52f28ef27ebc16fcc6062ba33865b539da7"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": null,
+   "native_cli_seconds": 6.98,
+   "report_bytes": 539575,
+   "peak_rss_mib": 36.52,
+   "dispatch": {
+    "simd": 40,
+    "scalar": 14
+   },
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "Nester-mu-6",
+   "backend": "AD-sym+iter",
+   "order": "table",
+   "seconds": 3600.005,
+   "timeout_seconds": 3600.0,
+   "memory_gib": 2,
+   "outcome": "timeout",
+   "stage": "native solve and JSON output"
+  },
+  {
+   "game": "Nester-mu-7",
+   "backend": "AD-sym+iter",
+   "order": "table",
+   "outcome": "not measured",
+   "frontier": "Nester-mu-6",
+   "timeout_seconds": 3600.0,
+   "memory_gib": 2
+  },
+  {
+   "game": "Nester-mu-1",
+   "backend": "PM+iter",
+   "order": "table",
+   "seconds": 0.146,
+   "timeout_seconds": 3600.0,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 10,
+   "final_pair": [
+    3,
+    2
+   ],
+   "parameters": [
+    {
+     "k": 3,
+     "t": 2,
+     "bits": 0,
+     "depth": 2
+    },
+    {
+     "k": 3,
+     "t": 2,
+     "bits": 0,
+     "depth": 2
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    13,
+    0
+   ],
+   "winner_sha256": [
+    "b762e997c89e06c8e2f54d015ae208226f3099cac114245641578f183da0450a",
+    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": null,
+   "native_cli_seconds": 0.001,
+   "report_bytes": 3836,
+   "peak_rss_mib": 31.14,
+   "dispatch": {
+    "simd": 9,
+    "scalar": 10
+   },
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "Nester-mu-2",
+   "backend": "PM+iter",
+   "order": "table",
+   "seconds": 0.153,
+   "timeout_seconds": 3600.0,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 17,
+   "final_pair": [
+    2,
+    3
+   ],
+   "parameters": [
+    {
+     "k": 2,
+     "t": 3,
+     "bits": 0,
+     "depth": 6
+    },
+    {
+     "k": 2,
+     "t": 3,
+     "bits": 0,
+     "depth": 6
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    381,
+    54
+   ],
+   "winner_sha256": [
+    "5a61f2cd3c0235d03a16551dab2486d9fe86ef7031b8565f4eb0d253fab42794",
+    "18171b6209722283465a55d1fa682296e643838deb1bc49996c5c88ad49fb792"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": null,
+   "native_cli_seconds": 0.006,
+   "report_bytes": 57371,
+   "peak_rss_mib": 31.17,
+   "dispatch": {
+    "simd": 17,
+    "scalar": 16
+   },
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "Nester-mu-3",
+   "backend": "PM+iter",
+   "order": "table",
+   "seconds": 0.253,
+   "timeout_seconds": 3600.0,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 26,
+   "final_pair": [
+    3,
+    3
+   ],
+   "parameters": [
+    {
+     "k": 3,
+     "t": 3,
+     "bits": 0,
+     "depth": 7
+    },
+    {
+     "k": 3,
+     "t": 3,
+     "bits": 0,
+     "depth": 7
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    1860,
+    817
+   ],
+   "winner_sha256": [
+    "28fb57bb2e4cf8d049eb2e426e852ed29dc514a7659a997db7537e811d648b91",
+    "0d1cceb001929ac9b9c33e35346b3653e29ee1f827713a8648a2203a85fd62d2"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": null,
+   "native_cli_seconds": 0.092,
+   "report_bytes": 320673,
+   "peak_rss_mib": 31.29,
+   "dispatch": {
+    "simd": 35,
+    "scalar": 16
+   },
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "Nester-mu-4",
+   "backend": "PM+iter",
+   "order": "table",
+   "seconds": 1.547,
+   "timeout_seconds": 3600.0,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 29,
+   "final_pair": [
+    3,
+    4
+   ],
+   "parameters": [
+    {
+     "k": 3,
+     "t": 4,
+     "bits": 0,
+     "depth": 8
+    },
+    {
+     "k": 3,
+     "t": 4,
+     "bits": 0,
+     "depth": 8
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    7241,
+    6574
+   ],
+   "winner_sha256": [
+    "db86eb90a5aa4f6b486e5f38bdb72fa6f252b9b594c0508440c82cdc70f03324",
+    "b12ac785d0b438e2fc7af42232eec52f28ef27ebc16fcc6062ba33865b539da7"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": null,
+   "native_cli_seconds": 1.311,
+   "report_bytes": 1631558,
+   "peak_rss_mib": 34.54,
+   "dispatch": {
+    "simd": 41,
+    "scalar": 16
+   },
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "Nester-mu-5",
+   "backend": "PM+iter",
+   "order": "table",
+   "seconds": 32.674,
+   "timeout_seconds": 3600.0,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 35,
+   "final_pair": [
+    4,
+    4
+   ],
+   "parameters": [
+    {
+     "k": 4,
+     "t": 4,
+     "bits": 0,
+     "depth": 9
+    },
+    {
+     "k": 4,
+     "t": 4,
+     "bits": 0,
+     "depth": 9
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    28511,
+    32163
+   ],
+   "winner_sha256": [
+    "ed09f7f72c31c82b7992833ed38dc6b03fbbeec5cbfe4e05ea7dc7e87086d254",
+    "af9e6820ab82e713ade489db2321ea9733c443568653c4a7449789db422be997"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": null,
+   "native_cli_seconds": 32.144,
+   "report_bytes": 7234539,
+   "peak_rss_mib": 42.15,
+   "dispatch": {
+    "simd": 53,
+    "scalar": 16
+   },
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "Nester-mu-5",
+   "backend": "PM",
+   "order": "table",
+   "seconds": 297.113,
+   "timeout_seconds": 3600.0,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": [
+    5,
+    3
+   ],
+   "parameters": [
+    {
+     "k": 5,
+     "t": 3,
+     "bits": 0,
+     "depth": 9
+    },
+    {
+     "k": 5,
+     "t": 3,
+     "bits": 0,
+     "depth": 9
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    28511,
+    32163
+   ],
+   "winner_sha256": [
+    "ed09f7f72c31c82b7992833ed38dc6b03fbbeec5cbfe4e05ea7dc7e87086d254",
+    "af9e6820ab82e713ade489db2321ea9733c443568653c4a7449789db422be997"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": null,
+   "native_cli_seconds": 296.776,
+   "report_bytes": 2014888,
+   "peak_rss_mib": 52.8,
+   "dispatch": {
+    "simd": 52,
+    "scalar": 14
+   },
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "Nester-mu-6",
+   "backend": "PM+iter",
+   "order": "table",
+   "seconds": 934.594,
+   "timeout_seconds": 3600.0,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 40,
+   "final_pair": [
+    4,
+    6
+   ],
+   "parameters": [
+    {
+     "k": 4,
+     "t": 6,
+     "bits": 0,
+     "depth": 10
+    },
+    {
+     "k": 4,
+     "t": 6,
+     "bits": 0,
+     "depth": 10
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    97442,
+    161728
+   ],
+   "winner_sha256": [
+    "3cf8208da3588c8bdf00aa0b55d705f43ebc2c9cddaa7bbe6e8d34c355af6448",
+    "f2f41183b226ed0fbd2682b0ab0eb627ce1b6a0d32a0c2c35b7c930c5ecfeb61"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": null,
+   "native_cli_seconds": 932.787,
+   "report_bytes": 32906404,
+   "peak_rss_mib": 86.25,
+   "dispatch": {
+    "simd": 63,
+    "scalar": 16
+   },
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "Nester-mu-6",
+   "backend": "PM",
+   "order": "table",
+   "seconds": 3600.005,
+   "timeout_seconds": 3600.0,
+   "memory_gib": 2,
+   "outcome": "timeout",
+   "stage": "native solve and JSON output"
+  },
+  {
+   "game": "Nester-mu-7",
+   "backend": "PM",
+   "order": "table",
+   "outcome": "not measured",
+   "frontier": "Nester-mu-6",
+   "timeout_seconds": 3600.0,
+   "memory_gib": 2
+  },
+  {
+   "game": "Nester-mu-1",
+   "backend": "AD",
+   "order": "monotone-tab",
+   "seconds": 0.148,
+   "timeout_seconds": 3600.0,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": [
+    1,
+    0
+   ],
+   "parameters": [
+    {
+     "H": 3,
+     "K": 1,
+     "t": 0
+    },
+    {
+     "H": 2,
+     "K": 1,
+     "t": 0
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    13,
+    0
+   ],
+   "winner_sha256": [
+    "b762e997c89e06c8e2f54d015ae208226f3099cac114245641578f183da0450a",
+    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": {
+    "trees": [
+     {
+      "nodes": 3,
+      "leaves": 1,
+      "internal_nodes": 2,
+      "height": 3,
+      "width": 1,
+      "max_arity": 1,
+      "mean_internal_arity": 1.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 3,
+      "mean_leaf_depth": 3.0,
+      "strahler": 1
+     },
+     {
+      "nodes": 0,
+      "leaves": 0,
+      "internal_nodes": 0,
+      "height": 0,
+      "width": 0,
+      "max_arity": 0,
+      "mean_internal_arity": 0.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 0,
+      "mean_leaf_depth": 0.0,
+      "strahler": 0
+     }
+    ],
+    "shaves": []
+   },
+   "native_cli_seconds": 0.001,
+   "report_bytes": 1204,
+   "peak_rss_mib": 31.22,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "Nester-mu-2",
+   "backend": "AD",
+   "order": "monotone-tab",
+   "seconds": 0.172,
+   "timeout_seconds": 3600.0,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": [
+    2,
+    1
+   ],
+   "parameters": [
+    {
+     "H": 7,
+     "K": 2,
+     "t": 1
+    },
+    {
+     "H": 6,
+     "K": 2,
+     "t": 1
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    381,
+    54
+   ],
+   "winner_sha256": [
+    "5a61f2cd3c0235d03a16551dab2486d9fe86ef7031b8565f4eb0d253fab42794",
+    "18171b6209722283465a55d1fa682296e643838deb1bc49996c5c88ad49fb792"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": {
+    "trees": [
+     {
+      "nodes": 12,
+      "leaves": 3,
+      "internal_nodes": 9,
+      "height": 7,
+      "width": 3,
+      "max_arity": 3,
+      "mean_internal_arity": 1.222,
+      "branching_nodes": 1,
+      "min_leaf_depth": 3,
+      "mean_leaf_depth": 4.667,
+      "strahler": 2
+     },
+     {
+      "nodes": 6,
+      "leaves": 1,
+      "internal_nodes": 5,
+      "height": 6,
+      "width": 1,
+      "max_arity": 1,
+      "mean_internal_arity": 1.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 6,
+      "mean_leaf_depth": 6.0,
+      "strahler": 1
+     }
+    ],
+    "shaves": []
+   },
+   "native_cli_seconds": 0.026,
+   "report_bytes": 5054,
+   "peak_rss_mib": 31.18,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "Nester-mu-3",
+   "backend": "AD",
+   "order": "monotone-tab",
+   "seconds": 0.762,
+   "timeout_seconds": 3600.0,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": [
+    2,
+    1
+   ],
+   "parameters": [
+    {
+     "H": 8,
+     "K": 2,
+     "t": 1
+    },
+    {
+     "H": 7,
+     "K": 2,
+     "t": 1
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    1860,
+    817
+   ],
+   "winner_sha256": [
+    "28fb57bb2e4cf8d049eb2e426e852ed29dc514a7659a997db7537e811d648b91",
+    "0d1cceb001929ac9b9c33e35346b3653e29ee1f827713a8648a2203a85fd62d2"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": {
+    "trees": [
+     {
+      "nodes": 22,
+      "leaves": 7,
+      "internal_nodes": 15,
+      "height": 8,
+      "width": 6,
+      "max_arity": 5,
+      "mean_internal_arity": 1.4,
+      "branching_nodes": 3,
+      "min_leaf_depth": 3,
+      "mean_leaf_depth": 4.857,
+      "strahler": 2
+     },
+     {
+      "nodes": 7,
+      "leaves": 1,
+      "internal_nodes": 6,
+      "height": 7,
+      "width": 1,
+      "max_arity": 1,
+      "mean_internal_arity": 1.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 7,
+      "mean_leaf_depth": 7.0,
+      "strahler": 1
+     }
+    ],
+    "shaves": []
+   },
+   "native_cli_seconds": 0.611,
+   "report_bytes": 26790,
+   "peak_rss_mib": 31.18,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "Nester-mu-7",
+   "backend": "PM+iter",
+   "order": "table",
+   "seconds": 3600.005,
+   "timeout_seconds": 3600.0,
+   "memory_gib": 2,
+   "outcome": "timeout",
+   "stage": "native solve and JSON output"
+  },
+  {
+   "game": "Nester-mu-1",
+   "backend": "AD+iter",
+   "order": "monotone-tab",
+   "seconds": 0.147,
+   "timeout_seconds": 3600.0,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": [
+    1,
+    0
+   ],
+   "parameters": [
+    {
+     "H": 3,
+     "K": 1,
+     "t": 0
+    },
+    {
+     "H": 2,
+     "K": 1,
+     "t": 0
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    13,
+    0
+   ],
+   "winner_sha256": [
+    "b762e997c89e06c8e2f54d015ae208226f3099cac114245641578f183da0450a",
+    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": {
+    "trees": [
+     {
+      "nodes": 3,
+      "leaves": 1,
+      "internal_nodes": 2,
+      "height": 3,
+      "width": 1,
+      "max_arity": 1,
+      "mean_internal_arity": 1.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 3,
+      "mean_leaf_depth": 3.0,
+      "strahler": 1
+     },
+     {
+      "nodes": 0,
+      "leaves": 0,
+      "internal_nodes": 0,
+      "height": 0,
+      "width": 0,
+      "max_arity": 0,
+      "mean_internal_arity": 0.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 0,
+      "mean_leaf_depth": 0.0,
+      "strahler": 0
+     }
+    ],
+    "shaves": []
+   },
+   "native_cli_seconds": 0.001,
+   "report_bytes": 1219,
+   "peak_rss_mib": 31.14,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "Nester-mu-2",
+   "backend": "AD+iter",
+   "order": "monotone-tab",
+   "seconds": 0.154,
+   "timeout_seconds": 3600.0,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 3,
+   "final_pair": [
+    1,
+    0
+   ],
+   "parameters": [
+    {
+     "H": 7,
+     "K": 1,
+     "t": 0
+    },
+    {
+     "H": 6,
+     "K": 1,
+     "t": 0
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    381,
+    54
+   ],
+   "winner_sha256": [
+    "5a61f2cd3c0235d03a16551dab2486d9fe86ef7031b8565f4eb0d253fab42794",
+    "18171b6209722283465a55d1fa682296e643838deb1bc49996c5c88ad49fb792"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": {
+    "trees": [
+     {
+      "nodes": 3,
+      "leaves": 1,
+      "internal_nodes": 2,
+      "height": 3,
+      "width": 1,
+      "max_arity": 1,
+      "mean_internal_arity": 1.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 3,
+      "mean_leaf_depth": 3.0,
+      "strahler": 1
+     },
+     {
+      "nodes": 0,
+      "leaves": 0,
+      "internal_nodes": 0,
+      "height": 0,
+      "width": 0,
+      "max_arity": 0,
+      "mean_internal_arity": 0.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 0,
+      "mean_leaf_depth": 0.0,
+      "strahler": 0
+     }
+    ],
+    "shaves": [
+     {
+      "trees": [
+       {
+        "nodes": 7,
+        "leaves": 1,
+        "internal_nodes": 6,
+        "height": 7,
+        "width": 1,
+        "max_arity": 1,
+        "mean_internal_arity": 1.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 7,
+        "mean_leaf_depth": 7.0,
+        "strahler": 1
+       },
+       {
+        "nodes": 6,
+        "leaves": 1,
+        "internal_nodes": 5,
+        "height": 6,
+        "width": 1,
+        "max_arity": 1,
+        "mean_internal_arity": 1.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 6,
+        "mean_leaf_depth": 6.0,
+        "strahler": 1
+       }
+      ],
+      "shaves": []
+     },
+     {
+      "trees": [
+       {
+        "nodes": 4,
+        "leaves": 1,
+        "internal_nodes": 3,
+        "height": 4,
+        "width": 1,
+        "max_arity": 1,
+        "mean_internal_arity": 1.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 4,
+        "mean_leaf_depth": 4.0,
+        "strahler": 1
+       },
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       }
+      ],
+      "shaves": []
+     }
+    ]
+   },
+   "native_cli_seconds": 0.006,
+   "report_bytes": 9208,
+   "peak_rss_mib": 31.35,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "Nester-mu-3",
+   "backend": "AD+iter",
+   "order": "monotone-tab",
+   "seconds": 0.612,
+   "timeout_seconds": 3600.0,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 3,
+   "final_pair": [
+    2,
+    1
+   ],
+   "parameters": [
+    {
+     "H": 8,
+     "K": 2,
+     "t": 1
+    },
+    {
+     "H": 7,
+     "K": 2,
+     "t": 1
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    1860,
+    817
+   ],
+   "winner_sha256": [
+    "28fb57bb2e4cf8d049eb2e426e852ed29dc514a7659a997db7537e811d648b91",
+    "0d1cceb001929ac9b9c33e35346b3653e29ee1f827713a8648a2203a85fd62d2"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": {
+    "trees": [
+     {
+      "nodes": 15,
+      "leaves": 6,
+      "internal_nodes": 9,
+      "height": 5,
+      "width": 5,
+      "max_arity": 5,
+      "mean_internal_arity": 1.556,
+      "branching_nodes": 2,
+      "min_leaf_depth": 3,
+      "mean_leaf_depth": 4.333,
+      "strahler": 2
+     },
+     {
+      "nodes": 0,
+      "leaves": 0,
+      "internal_nodes": 0,
+      "height": 0,
+      "width": 0,
+      "max_arity": 0,
+      "mean_internal_arity": 0.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 0,
+      "mean_leaf_depth": 0.0,
+      "strahler": 0
+     }
+    ],
+    "shaves": [
+     {
+      "trees": [
+       {
+        "nodes": 8,
+        "leaves": 1,
+        "internal_nodes": 7,
+        "height": 8,
+        "width": 1,
+        "max_arity": 1,
+        "mean_internal_arity": 1.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 8,
+        "mean_leaf_depth": 8.0,
+        "strahler": 1
+       },
+       {
+        "nodes": 7,
+        "leaves": 1,
+        "internal_nodes": 6,
+        "height": 7,
+        "width": 1,
+        "max_arity": 1,
+        "mean_internal_arity": 1.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 7,
+        "mean_leaf_depth": 7.0,
+        "strahler": 1
+       }
+      ],
+      "shaves": []
+     },
+     {
+      "trees": [
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       },
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       }
+      ],
+      "shaves": []
+     }
+    ]
+   },
+   "native_cli_seconds": 0.46,
+   "report_bytes": 48621,
+   "peak_rss_mib": 31.64,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "Nester-mu-4",
+   "backend": "AD+iter",
+   "order": "monotone-tab",
+   "seconds": 9.778,
+   "timeout_seconds": 3600.0,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 4,
+   "final_pair": [
+    2,
+    1
+   ],
+   "parameters": [
+    {
+     "H": 9,
+     "K": 2,
+     "t": 1
+    },
+    {
+     "H": 8,
+     "K": 2,
+     "t": 1
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    7241,
+    6574
+   ],
+   "winner_sha256": [
+    "db86eb90a5aa4f6b486e5f38bdb72fa6f252b9b594c0508440c82cdc70f03324",
+    "b12ac785d0b438e2fc7af42232eec52f28ef27ebc16fcc6062ba33865b539da7"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": {
+    "trees": [
+     {
+      "nodes": 12,
+      "leaves": 4,
+      "internal_nodes": 8,
+      "height": 6,
+      "width": 3,
+      "max_arity": 3,
+      "mean_internal_arity": 1.375,
+      "branching_nodes": 2,
+      "min_leaf_depth": 3,
+      "mean_leaf_depth": 4.75,
+      "strahler": 2
+     },
+     {
+      "nodes": 0,
+      "leaves": 0,
+      "internal_nodes": 0,
+      "height": 0,
+      "width": 0,
+      "max_arity": 0,
+      "mean_internal_arity": 0.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 0,
+      "mean_leaf_depth": 0.0,
+      "strahler": 0
+     }
+    ],
+    "shaves": [
+     {
+      "trees": [
+       {
+        "nodes": 9,
+        "leaves": 1,
+        "internal_nodes": 8,
+        "height": 9,
+        "width": 1,
+        "max_arity": 1,
+        "mean_internal_arity": 1.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 9,
+        "mean_leaf_depth": 9.0,
+        "strahler": 1
+       },
+       {
+        "nodes": 8,
+        "leaves": 1,
+        "internal_nodes": 7,
+        "height": 8,
+        "width": 1,
+        "max_arity": 1,
+        "mean_internal_arity": 1.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 8,
+        "mean_leaf_depth": 8.0,
+        "strahler": 1
+       }
+      ],
+      "shaves": []
+     },
+     {
+      "trees": [
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       },
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       }
+      ],
+      "shaves": []
+     },
+     {
+      "trees": [
+       {
+        "nodes": 21,
+        "leaves": 8,
+        "internal_nodes": 13,
+        "height": 6,
+        "width": 6,
+        "max_arity": 5,
+        "mean_internal_arity": 1.538,
+        "branching_nodes": 3,
+        "min_leaf_depth": 3,
+        "mean_leaf_depth": 5.125,
+        "strahler": 2
+       },
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       }
+      ],
+      "shaves": []
+     }
+    ]
+   },
+   "native_cli_seconds": 9.601,
+   "report_bytes": 294729,
+   "peak_rss_mib": 32.04,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "Nester-mu-4",
+   "backend": "AD",
+   "order": "monotone-tab",
+   "seconds": 1233.677,
+   "timeout_seconds": 3600.0,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": [
+    3,
+    2
+   ],
+   "parameters": [
+    {
+     "H": 9,
+     "K": 3,
+     "t": 2
+    },
+    {
+     "H": 8,
+     "K": 3,
+     "t": 2
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    7241,
+    6574
+   ],
+   "winner_sha256": [
+    "db86eb90a5aa4f6b486e5f38bdb72fa6f252b9b594c0508440c82cdc70f03324",
+    "b12ac785d0b438e2fc7af42232eec52f28ef27ebc16fcc6062ba33865b539da7"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": {
+    "trees": [
+     {
+      "nodes": 40,
+      "leaves": 13,
+      "internal_nodes": 27,
+      "height": 9,
+      "width": 10,
+      "max_arity": 5,
+      "mean_internal_arity": 1.444,
+      "branching_nodes": 6,
+      "min_leaf_depth": 3,
+      "mean_leaf_depth": 5.308,
+      "strahler": 3
+     },
+     {
+      "nodes": 8,
+      "leaves": 1,
+      "internal_nodes": 7,
+      "height": 8,
+      "width": 1,
+      "max_arity": 1,
+      "mean_internal_arity": 1.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 8,
+      "mean_leaf_depth": 8.0,
+      "strahler": 1
+     }
+    ],
+    "shaves": []
+   },
+   "native_cli_seconds": 1233.503,
+   "report_bytes": 146578,
+   "peak_rss_mib": 32.2,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "Nester-mu-5",
+   "backend": "AD+iter",
+   "order": "monotone-tab",
+   "seconds": 3600.005,
+   "timeout_seconds": 3600.0,
+   "memory_gib": 2,
+   "outcome": "timeout",
+   "stage": "native solve and JSON output"
+  },
+  {
+   "game": "Nester-mu-6",
+   "backend": "AD+iter",
+   "order": "monotone-tab",
+   "outcome": "not measured",
+   "frontier": "Nester-mu-5",
+   "timeout_seconds": 3600.0,
+   "memory_gib": 2
+  },
+  {
+   "game": "Nester-mu-7",
+   "backend": "AD+iter",
+   "order": "monotone-tab",
+   "outcome": "not measured",
+   "frontier": "Nester-mu-5",
+   "timeout_seconds": 3600.0,
+   "memory_gib": 2
+  },
+  {
+   "game": "Nester-mu-1",
+   "backend": "AD-sym",
+   "order": "monotone-tab",
+   "seconds": 0.166,
+   "timeout_seconds": 3600.0,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": [
+    1,
+    0
+   ],
+   "parameters": [
+    {
+     "H": 3,
+     "K": 1,
+     "t": 0
+    },
+    {
+     "H": 2,
+     "K": 1,
+     "t": 0
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    13,
+    0
+   ],
+   "winner_sha256": [
+    "b762e997c89e06c8e2f54d015ae208226f3099cac114245641578f183da0450a",
+    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": {
+    "trees": [
+     {
+      "nodes": 3,
+      "leaves": 1,
+      "internal_nodes": 2,
+      "height": 3,
+      "width": 1,
+      "max_arity": 1,
+      "mean_internal_arity": 1.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 3,
+      "mean_leaf_depth": 3.0,
+      "strahler": 1
+     },
+     {
+      "nodes": 0,
+      "leaves": 0,
+      "internal_nodes": 0,
+      "height": 0,
+      "width": 0,
+      "max_arity": 0,
+      "mean_internal_arity": 0.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 0,
+      "mean_leaf_depth": 0.0,
+      "strahler": 0
+     }
+    ],
+    "shaves": []
+   },
+   "native_cli_seconds": 0.001,
+   "report_bytes": 1212,
+   "peak_rss_mib": 31.13,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "Nester-mu-2",
+   "backend": "AD-sym",
+   "order": "monotone-tab",
+   "seconds": 0.166,
+   "timeout_seconds": 3600.0,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": [
+    2,
+    1
+   ],
+   "parameters": [
+    {
+     "H": 7,
+     "K": 2,
+     "t": 1
+    },
+    {
+     "H": 6,
+     "K": 2,
+     "t": 1
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    381,
+    54
+   ],
+   "winner_sha256": [
+    "5a61f2cd3c0235d03a16551dab2486d9fe86ef7031b8565f4eb0d253fab42794",
+    "18171b6209722283465a55d1fa682296e643838deb1bc49996c5c88ad49fb792"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": {
+    "trees": [
+     {
+      "nodes": 12,
+      "leaves": 3,
+      "internal_nodes": 9,
+      "height": 7,
+      "width": 3,
+      "max_arity": 3,
+      "mean_internal_arity": 1.222,
+      "branching_nodes": 1,
+      "min_leaf_depth": 3,
+      "mean_leaf_depth": 4.667,
+      "strahler": 2
+     },
+     {
+      "nodes": 6,
+      "leaves": 1,
+      "internal_nodes": 5,
+      "height": 6,
+      "width": 1,
+      "max_arity": 1,
+      "mean_internal_arity": 1.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 6,
+      "mean_leaf_depth": 6.0,
+      "strahler": 1
+     }
+    ],
+    "shaves": []
+   },
+   "native_cli_seconds": 0.006,
+   "report_bytes": 5062,
+   "peak_rss_mib": 31.21,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "Nester-mu-3",
+   "backend": "AD-sym",
+   "order": "monotone-tab",
+   "seconds": 0.236,
+   "timeout_seconds": 3600.0,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": [
+    2,
+    1
+   ],
+   "parameters": [
+    {
+     "H": 8,
+     "K": 2,
+     "t": 1
+    },
+    {
+     "H": 7,
+     "K": 2,
+     "t": 1
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    1860,
+    817
+   ],
+   "winner_sha256": [
+    "28fb57bb2e4cf8d049eb2e426e852ed29dc514a7659a997db7537e811d648b91",
+    "0d1cceb001929ac9b9c33e35346b3653e29ee1f827713a8648a2203a85fd62d2"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": {
+    "trees": [
+     {
+      "nodes": 22,
+      "leaves": 7,
+      "internal_nodes": 15,
+      "height": 8,
+      "width": 6,
+      "max_arity": 5,
+      "mean_internal_arity": 1.4,
+      "branching_nodes": 3,
+      "min_leaf_depth": 3,
+      "mean_leaf_depth": 4.857,
+      "strahler": 2
+     },
+     {
+      "nodes": 7,
+      "leaves": 1,
+      "internal_nodes": 6,
+      "height": 7,
+      "width": 1,
+      "max_arity": 1,
+      "mean_internal_arity": 1.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 7,
+      "mean_leaf_depth": 7.0,
+      "strahler": 1
+     }
+    ],
+    "shaves": []
+   },
+   "native_cli_seconds": 0.071,
+   "report_bytes": 26798,
+   "peak_rss_mib": 31.11,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "Nester-mu-4",
+   "backend": "AD-sym",
+   "order": "monotone-tab",
+   "seconds": 184.45,
+   "timeout_seconds": 3600.0,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": [
+    3,
+    2
+   ],
+   "parameters": [
+    {
+     "H": 9,
+     "K": 3,
+     "t": 2
+    },
+    {
+     "H": 8,
+     "K": 3,
+     "t": 2
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    7241,
+    6574
+   ],
+   "winner_sha256": [
+    "db86eb90a5aa4f6b486e5f38bdb72fa6f252b9b594c0508440c82cdc70f03324",
+    "b12ac785d0b438e2fc7af42232eec52f28ef27ebc16fcc6062ba33865b539da7"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": {
+    "trees": [
+     {
+      "nodes": 40,
+      "leaves": 13,
+      "internal_nodes": 27,
+      "height": 9,
+      "width": 10,
+      "max_arity": 5,
+      "mean_internal_arity": 1.444,
+      "branching_nodes": 6,
+      "min_leaf_depth": 3,
+      "mean_leaf_depth": 5.308,
+      "strahler": 3
+     },
+     {
+      "nodes": 8,
+      "leaves": 1,
+      "internal_nodes": 7,
+      "height": 8,
+      "width": 1,
+      "max_arity": 1,
+      "mean_internal_arity": 1.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 8,
+      "mean_leaf_depth": 8.0,
+      "strahler": 1
+     }
+    ],
+    "shaves": []
+   },
+   "native_cli_seconds": 184.252,
+   "report_bytes": 146586,
+   "peak_rss_mib": 60.97,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "Nester-mu-5",
+   "backend": "AD",
+   "order": "monotone-tab",
+   "seconds": 3600.005,
+   "timeout_seconds": 3600.0,
+   "memory_gib": 2,
+   "outcome": "timeout",
+   "stage": "native solve and JSON output"
+  },
+  {
+   "game": "Nester-mu-6",
+   "backend": "AD",
+   "order": "monotone-tab",
+   "outcome": "not measured",
+   "frontier": "Nester-mu-5",
+   "timeout_seconds": 3600.0,
+   "memory_gib": 2
+  },
+  {
+   "game": "Nester-mu-7",
+   "backend": "AD",
+   "order": "monotone-tab",
+   "outcome": "not measured",
+   "frontier": "Nester-mu-5",
+   "timeout_seconds": 3600.0,
+   "memory_gib": 2
+  },
+  {
+   "game": "Nester-mu-1",
+   "backend": "AD-sym+iter",
+   "order": "monotone-tab",
+   "seconds": 0.168,
+   "timeout_seconds": 3600.0,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": [
+    1,
+    0
+   ],
+   "parameters": [
+    {
+     "H": 3,
+     "K": 1,
+     "t": 0
+    },
+    {
+     "H": 2,
+     "K": 1,
+     "t": 0
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    13,
+    0
+   ],
+   "winner_sha256": [
+    "b762e997c89e06c8e2f54d015ae208226f3099cac114245641578f183da0450a",
+    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": {
+    "trees": [
+     {
+      "nodes": 3,
+      "leaves": 1,
+      "internal_nodes": 2,
+      "height": 3,
+      "width": 1,
+      "max_arity": 1,
+      "mean_internal_arity": 1.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 3,
+      "mean_leaf_depth": 3.0,
+      "strahler": 1
+     },
+     {
+      "nodes": 0,
+      "leaves": 0,
+      "internal_nodes": 0,
+      "height": 0,
+      "width": 0,
+      "max_arity": 0,
+      "mean_internal_arity": 0.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 0,
+      "mean_leaf_depth": 0.0,
+      "strahler": 0
+     }
+    ],
+    "shaves": []
+   },
+   "native_cli_seconds": 0.001,
+   "report_bytes": 1227,
+   "peak_rss_mib": 31.15,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "Nester-mu-2",
+   "backend": "AD-sym+iter",
+   "order": "monotone-tab",
+   "seconds": 0.164,
+   "timeout_seconds": 3600.0,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 3,
+   "final_pair": [
+    1,
+    0
+   ],
+   "parameters": [
+    {
+     "H": 7,
+     "K": 1,
+     "t": 0
+    },
+    {
+     "H": 6,
+     "K": 1,
+     "t": 0
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    381,
+    54
+   ],
+   "winner_sha256": [
+    "5a61f2cd3c0235d03a16551dab2486d9fe86ef7031b8565f4eb0d253fab42794",
+    "18171b6209722283465a55d1fa682296e643838deb1bc49996c5c88ad49fb792"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": {
+    "trees": [
+     {
+      "nodes": 3,
+      "leaves": 1,
+      "internal_nodes": 2,
+      "height": 3,
+      "width": 1,
+      "max_arity": 1,
+      "mean_internal_arity": 1.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 3,
+      "mean_leaf_depth": 3.0,
+      "strahler": 1
+     },
+     {
+      "nodes": 0,
+      "leaves": 0,
+      "internal_nodes": 0,
+      "height": 0,
+      "width": 0,
+      "max_arity": 0,
+      "mean_internal_arity": 0.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 0,
+      "mean_leaf_depth": 0.0,
+      "strahler": 0
+     }
+    ],
+    "shaves": [
+     {
+      "trees": [
+       {
+        "nodes": 7,
+        "leaves": 1,
+        "internal_nodes": 6,
+        "height": 7,
+        "width": 1,
+        "max_arity": 1,
+        "mean_internal_arity": 1.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 7,
+        "mean_leaf_depth": 7.0,
+        "strahler": 1
+       },
+       {
+        "nodes": 6,
+        "leaves": 1,
+        "internal_nodes": 5,
+        "height": 6,
+        "width": 1,
+        "max_arity": 1,
+        "mean_internal_arity": 1.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 6,
+        "mean_leaf_depth": 6.0,
+        "strahler": 1
+       }
+      ],
+      "shaves": []
+     },
+     {
+      "trees": [
+       {
+        "nodes": 4,
+        "leaves": 1,
+        "internal_nodes": 3,
+        "height": 4,
+        "width": 1,
+        "max_arity": 1,
+        "mean_internal_arity": 1.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 4,
+        "mean_leaf_depth": 4.0,
+        "strahler": 1
+       },
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       }
+      ],
+      "shaves": []
+     }
+    ]
+   },
+   "native_cli_seconds": 0.005,
+   "report_bytes": 9216,
+   "peak_rss_mib": 31.23,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "Nester-mu-3",
+   "backend": "AD-sym+iter",
+   "order": "monotone-tab",
+   "seconds": 0.243,
+   "timeout_seconds": 3600.0,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 3,
+   "final_pair": [
+    2,
+    1
+   ],
+   "parameters": [
+    {
+     "H": 8,
+     "K": 2,
+     "t": 1
+    },
+    {
+     "H": 7,
+     "K": 2,
+     "t": 1
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    1860,
+    817
+   ],
+   "winner_sha256": [
+    "28fb57bb2e4cf8d049eb2e426e852ed29dc514a7659a997db7537e811d648b91",
+    "0d1cceb001929ac9b9c33e35346b3653e29ee1f827713a8648a2203a85fd62d2"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": {
+    "trees": [
+     {
+      "nodes": 15,
+      "leaves": 6,
+      "internal_nodes": 9,
+      "height": 5,
+      "width": 5,
+      "max_arity": 5,
+      "mean_internal_arity": 1.556,
+      "branching_nodes": 2,
+      "min_leaf_depth": 3,
+      "mean_leaf_depth": 4.333,
+      "strahler": 2
+     },
+     {
+      "nodes": 0,
+      "leaves": 0,
+      "internal_nodes": 0,
+      "height": 0,
+      "width": 0,
+      "max_arity": 0,
+      "mean_internal_arity": 0.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 0,
+      "mean_leaf_depth": 0.0,
+      "strahler": 0
+     }
+    ],
+    "shaves": [
+     {
+      "trees": [
+       {
+        "nodes": 8,
+        "leaves": 1,
+        "internal_nodes": 7,
+        "height": 8,
+        "width": 1,
+        "max_arity": 1,
+        "mean_internal_arity": 1.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 8,
+        "mean_leaf_depth": 8.0,
+        "strahler": 1
+       },
+       {
+        "nodes": 7,
+        "leaves": 1,
+        "internal_nodes": 6,
+        "height": 7,
+        "width": 1,
+        "max_arity": 1,
+        "mean_internal_arity": 1.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 7,
+        "mean_leaf_depth": 7.0,
+        "strahler": 1
+       }
+      ],
+      "shaves": []
+     },
+     {
+      "trees": [
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       },
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       }
+      ],
+      "shaves": []
+     }
+    ]
+   },
+   "native_cli_seconds": 0.078,
+   "report_bytes": 48629,
+   "peak_rss_mib": 31.59,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "Nester-mu-4",
+   "backend": "AD-sym+iter",
+   "order": "monotone-tab",
+   "seconds": 2.65,
+   "timeout_seconds": 3600.0,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 4,
+   "final_pair": [
+    2,
+    1
+   ],
+   "parameters": [
+    {
+     "H": 9,
+     "K": 2,
+     "t": 1
+    },
+    {
+     "H": 8,
+     "K": 2,
+     "t": 1
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    7241,
+    6574
+   ],
+   "winner_sha256": [
+    "db86eb90a5aa4f6b486e5f38bdb72fa6f252b9b594c0508440c82cdc70f03324",
+    "b12ac785d0b438e2fc7af42232eec52f28ef27ebc16fcc6062ba33865b539da7"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": {
+    "trees": [
+     {
+      "nodes": 12,
+      "leaves": 4,
+      "internal_nodes": 8,
+      "height": 6,
+      "width": 3,
+      "max_arity": 3,
+      "mean_internal_arity": 1.375,
+      "branching_nodes": 2,
+      "min_leaf_depth": 3,
+      "mean_leaf_depth": 4.75,
+      "strahler": 2
+     },
+     {
+      "nodes": 0,
+      "leaves": 0,
+      "internal_nodes": 0,
+      "height": 0,
+      "width": 0,
+      "max_arity": 0,
+      "mean_internal_arity": 0.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 0,
+      "mean_leaf_depth": 0.0,
+      "strahler": 0
+     }
+    ],
+    "shaves": [
+     {
+      "trees": [
+       {
+        "nodes": 9,
+        "leaves": 1,
+        "internal_nodes": 8,
+        "height": 9,
+        "width": 1,
+        "max_arity": 1,
+        "mean_internal_arity": 1.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 9,
+        "mean_leaf_depth": 9.0,
+        "strahler": 1
+       },
+       {
+        "nodes": 8,
+        "leaves": 1,
+        "internal_nodes": 7,
+        "height": 8,
+        "width": 1,
+        "max_arity": 1,
+        "mean_internal_arity": 1.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 8,
+        "mean_leaf_depth": 8.0,
+        "strahler": 1
+       }
+      ],
+      "shaves": []
+     },
+     {
+      "trees": [
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       },
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       }
+      ],
+      "shaves": []
+     },
+     {
+      "trees": [
+       {
+        "nodes": 21,
+        "leaves": 8,
+        "internal_nodes": 13,
+        "height": 6,
+        "width": 6,
+        "max_arity": 5,
+        "mean_internal_arity": 1.538,
+        "branching_nodes": 3,
+        "min_leaf_depth": 3,
+        "mean_leaf_depth": 5.125,
+        "strahler": 2
+       },
+       {
+        "nodes": 0,
+        "leaves": 0,
+        "internal_nodes": 0,
+        "height": 0,
+        "width": 0,
+        "max_arity": 0,
+        "mean_internal_arity": 0.0,
+        "branching_nodes": 0,
+        "min_leaf_depth": 0,
+        "mean_leaf_depth": 0.0,
+        "strahler": 0
+       }
+      ],
+      "shaves": []
+     }
+    ]
+   },
+   "native_cli_seconds": 2.459,
+   "report_bytes": 294737,
+   "peak_rss_mib": 32.01,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "Nester-mu-5",
+   "backend": "AD-sym",
+   "order": "monotone-tab",
+   "seconds": 3600.005,
+   "timeout_seconds": 3600.0,
+   "memory_gib": 2,
+   "outcome": "timeout",
+   "stage": "native solve and JSON output"
+  },
+  {
+   "game": "Nester-mu-6",
+   "backend": "AD-sym",
+   "order": "monotone-tab",
+   "outcome": "not measured",
+   "frontier": "Nester-mu-5",
+   "timeout_seconds": 3600.0,
+   "memory_gib": 2
+  },
+  {
+   "game": "Nester-mu-7",
+   "backend": "AD-sym",
+   "order": "monotone-tab",
+   "outcome": "not measured",
+   "frontier": "Nester-mu-5",
+   "timeout_seconds": 3600.0,
+   "memory_gib": 2
+  },
+  {
+   "game": "Nester-mu-1",
+   "backend": "PM",
+   "order": "monotone-tab",
+   "seconds": 0.217,
+   "timeout_seconds": 3600.0,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": [
+    3,
+    2
+   ],
+   "parameters": [
+    {
+     "k": 3,
+     "t": 2,
+     "bits": 0,
+     "depth": 2
+    },
+    {
+     "k": 3,
+     "t": 2,
+     "bits": 0,
+     "depth": 2
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    13,
+    0
+   ],
+   "winner_sha256": [
+    "b762e997c89e06c8e2f54d015ae208226f3099cac114245641578f183da0450a",
+    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": null,
+   "native_cli_seconds": 0.001,
+   "report_bytes": 1496,
+   "peak_rss_mib": 30.96,
+   "dispatch": {
+    "simd": 4,
+    "scalar": 2
+   },
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "Nester-mu-2",
+   "backend": "PM",
+   "order": "monotone-tab",
+   "seconds": 0.189,
+   "timeout_seconds": 3600.0,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": [
+    3,
+    2
+   ],
+   "parameters": [
+    {
+     "k": 3,
+     "t": 2,
+     "bits": 0,
+     "depth": 6
+    },
+    {
+     "k": 3,
+     "t": 2,
+     "bits": 0,
+     "depth": 6
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    381,
+    54
+   ],
+   "winner_sha256": [
+    "5a61f2cd3c0235d03a16551dab2486d9fe86ef7031b8565f4eb0d253fab42794",
+    "18171b6209722283465a55d1fa682296e643838deb1bc49996c5c88ad49fb792"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": null,
+   "native_cli_seconds": 0.031,
+   "report_bytes": 33901,
+   "peak_rss_mib": 31.17,
+   "dispatch": {
+    "simd": 14,
+    "scalar": 4
+   },
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "Nester-mu-3",
+   "backend": "PM",
+   "order": "monotone-tab",
+   "seconds": 0.41,
+   "timeout_seconds": 3600.0,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": [
+    3,
+    3
+   ],
+   "parameters": [
+    {
+     "k": 3,
+     "t": 3,
+     "bits": 0,
+     "depth": 7
+    },
+    {
+     "k": 3,
+     "t": 3,
+     "bits": 0,
+     "depth": 7
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    1860,
+    817
+   ],
+   "winner_sha256": [
+    "28fb57bb2e4cf8d049eb2e426e852ed29dc514a7659a997db7537e811d648b91",
+    "0d1cceb001929ac9b9c33e35346b3653e29ee1f827713a8648a2203a85fd62d2"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": null,
+   "native_cli_seconds": 0.246,
+   "report_bytes": 144500,
+   "peak_rss_mib": 31.87,
+   "dispatch": {
+    "simd": 16,
+    "scalar": 4
+   },
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "Nester-mu-4",
+   "backend": "PM",
+   "order": "monotone-tab",
+   "seconds": 4.806,
+   "timeout_seconds": 3600.0,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": [
+    4,
+    3
+   ],
+   "parameters": [
+    {
+     "k": 4,
+     "t": 3,
+     "bits": 0,
+     "depth": 8
+    },
+    {
+     "k": 4,
+     "t": 3,
+     "bits": 0,
+     "depth": 8
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    7241,
+    6574
+   ],
+   "winner_sha256": [
+    "db86eb90a5aa4f6b486e5f38bdb72fa6f252b9b594c0508440c82cdc70f03324",
+    "b12ac785d0b438e2fc7af42232eec52f28ef27ebc16fcc6062ba33865b539da7"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": null,
+   "native_cli_seconds": 4.603,
+   "report_bytes": 591516,
+   "peak_rss_mib": 37.09,
+   "dispatch": {
+    "simd": 18,
+    "scalar": 4
+   },
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "Nester-mu-5",
+   "backend": "PM",
+   "order": "monotone-tab",
+   "seconds": 110.047,
+   "timeout_seconds": 3600.0,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": [
+    5,
+    3
+   ],
+   "parameters": [
+    {
+     "k": 5,
+     "t": 3,
+     "bits": 0,
+     "depth": 9
+    },
+    {
+     "k": 5,
+     "t": 3,
+     "bits": 0,
+     "depth": 9
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    28511,
+    32163
+   ],
+   "winner_sha256": [
+    "ed09f7f72c31c82b7992833ed38dc6b03fbbeec5cbfe4e05ea7dc7e87086d254",
+    "af9e6820ab82e713ade489db2321ea9733c443568653c4a7449789db422be997"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": null,
+   "native_cli_seconds": 109.645,
+   "report_bytes": 2014895,
+   "peak_rss_mib": 52.7,
+   "dispatch": {
+    "simd": 22,
+    "scalar": 4
+   },
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "Nester-mu-5",
+   "backend": "AD-sym+iter",
+   "order": "monotone-tab",
+   "seconds": 3600.008,
+   "timeout_seconds": 3600.0,
+   "memory_gib": 2,
+   "outcome": "timeout",
+   "stage": "native solve and JSON output"
+  },
+  {
+   "game": "Nester-mu-6",
+   "backend": "AD-sym+iter",
+   "order": "monotone-tab",
+   "outcome": "not measured",
+   "frontier": "Nester-mu-5",
+   "timeout_seconds": 3600.0,
+   "memory_gib": 2
+  },
+  {
+   "game": "Nester-mu-7",
+   "backend": "AD-sym+iter",
+   "order": "monotone-tab",
+   "outcome": "not measured",
+   "frontier": "Nester-mu-5",
+   "timeout_seconds": 3600.0,
+   "memory_gib": 2
+  },
+  {
+   "game": "Nester-mu-1",
+   "backend": "PM+iter",
+   "order": "monotone-tab",
+   "seconds": 0.151,
+   "timeout_seconds": 3600.0,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 4,
+   "final_pair": [
+    3,
+    2
+   ],
+   "parameters": [
+    {
+     "k": 3,
+     "t": 2,
+     "bits": 0,
+     "depth": 2
+    },
+    {
+     "k": 3,
+     "t": 2,
+     "bits": 0,
+     "depth": 2
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    13,
+    0
+   ],
+   "winner_sha256": [
+    "b762e997c89e06c8e2f54d015ae208226f3099cac114245641578f183da0450a",
+    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": null,
+   "native_cli_seconds": 0.001,
+   "report_bytes": 2312,
+   "peak_rss_mib": 31.14,
+   "dispatch": {
+    "simd": 3,
+    "scalar": 4
+   },
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "Nester-mu-2",
+   "backend": "PM+iter",
+   "order": "monotone-tab",
+   "seconds": 0.162,
+   "timeout_seconds": 3600.0,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 6,
+   "final_pair": [
+    2,
+    3
+   ],
+   "parameters": [
+    {
+     "k": 2,
+     "t": 3,
+     "bits": 0,
+     "depth": 6
+    },
+    {
+     "k": 2,
+     "t": 3,
+     "bits": 0,
+     "depth": 6
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    381,
+    54
+   ],
+   "winner_sha256": [
+    "5a61f2cd3c0235d03a16551dab2486d9fe86ef7031b8565f4eb0d253fab42794",
+    "18171b6209722283465a55d1fa682296e643838deb1bc49996c5c88ad49fb792"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": null,
+   "native_cli_seconds": 0.004,
+   "report_bytes": 39231,
+   "peak_rss_mib": 31.06,
+   "dispatch": {
+    "simd": 7,
+    "scalar": 4
+   },
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "Nester-mu-3",
+   "backend": "PM+iter",
+   "order": "monotone-tab",
+   "seconds": 0.268,
+   "timeout_seconds": 3600.0,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 11,
+   "final_pair": [
+    3,
+    3
+   ],
+   "parameters": [
+    {
+     "k": 3,
+     "t": 3,
+     "bits": 0,
+     "depth": 7
+    },
+    {
+     "k": 3,
+     "t": 3,
+     "bits": 0,
+     "depth": 7
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    1860,
+    817
+   ],
+   "winner_sha256": [
+    "28fb57bb2e4cf8d049eb2e426e852ed29dc514a7659a997db7537e811d648b91",
+    "0d1cceb001929ac9b9c33e35346b3653e29ee1f827713a8648a2203a85fd62d2"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": null,
+   "native_cli_seconds": 0.101,
+   "report_bytes": 231254,
+   "peak_rss_mib": 31.92,
+   "dispatch": {
+    "simd": 15,
+    "scalar": 6
+   },
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "Nester-mu-4",
+   "backend": "PM+iter",
+   "order": "monotone-tab",
+   "seconds": 1.064,
+   "timeout_seconds": 3600.0,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 12,
+   "final_pair": [
+    4,
+    3
+   ],
+   "parameters": [
+    {
+     "k": 4,
+     "t": 3,
+     "bits": 0,
+     "depth": 8
+    },
+    {
+     "k": 4,
+     "t": 3,
+     "bits": 0,
+     "depth": 8
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    7241,
+    6574
+   ],
+   "winner_sha256": [
+    "db86eb90a5aa4f6b486e5f38bdb72fa6f252b9b594c0508440c82cdc70f03324",
+    "b12ac785d0b438e2fc7af42232eec52f28ef27ebc16fcc6062ba33865b539da7"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": null,
+   "native_cli_seconds": 0.844,
+   "report_bytes": 1004709,
+   "peak_rss_mib": 36.83,
+   "dispatch": {
+    "simd": 17,
+    "scalar": 6
+   },
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "Nester-mu-5",
+   "backend": "PM+iter",
+   "order": "monotone-tab",
+   "seconds": 9.108,
+   "timeout_seconds": 3600.0,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 15,
+   "final_pair": [
+    5,
+    3
+   ],
+   "parameters": [
+    {
+     "k": 5,
+     "t": 3,
+     "bits": 0,
+     "depth": 9
+    },
+    {
+     "k": 5,
+     "t": 3,
+     "bits": 0,
+     "depth": 9
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    28511,
+    32163
+   ],
+   "winner_sha256": [
+    "ed09f7f72c31c82b7992833ed38dc6b03fbbeec5cbfe4e05ea7dc7e87086d254",
+    "af9e6820ab82e713ade489db2321ea9733c443568653c4a7449789db422be997"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": null,
+   "native_cli_seconds": 8.704,
+   "report_bytes": 4065492,
+   "peak_rss_mib": 41.8,
+   "dispatch": {
+    "simd": 23,
+    "scalar": 6
+   },
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "Nester-mu-6",
+   "backend": "PM+iter",
+   "order": "monotone-tab",
+   "seconds": 563.119,
+   "timeout_seconds": 3600.0,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 20,
+   "final_pair": [
+    6,
+    4
+   ],
+   "parameters": [
+    {
+     "k": 6,
+     "t": 4,
+     "bits": 0,
+     "depth": 10
+    },
+    {
+     "k": 6,
+     "t": 4,
+     "bits": 0,
+     "depth": 10
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    97442,
+    161728
+   ],
+   "winner_sha256": [
+    "3cf8208da3588c8bdf00aa0b55d705f43ebc2c9cddaa7bbe6e8d34c355af6448",
+    "f2f41183b226ed0fbd2682b0ab0eb627ce1b6a0d32a0c2c35b7c930c5ecfeb61"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": null,
+   "native_cli_seconds": 561.829,
+   "report_bytes": 19813634,
+   "peak_rss_mib": 83.59,
+   "dispatch": {
+    "simd": 33,
+    "scalar": 6
+   },
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "Nester-mu-6",
+   "backend": "PM",
+   "order": "monotone-tab",
+   "seconds": 3600.005,
+   "timeout_seconds": 3600.0,
+   "memory_gib": 2,
+   "outcome": "timeout",
+   "stage": "native solve and JSON output"
+  },
+  {
+   "game": "Nester-mu-7",
+   "backend": "PM",
+   "order": "monotone-tab",
+   "outcome": "not measured",
+   "frontier": "Nester-mu-6",
+   "timeout_seconds": 3600.0,
+   "memory_gib": 2
+  },
+  {
+   "game": "Nester-mu-7",
+   "backend": "PM+iter",
+   "order": "monotone-tab",
+   "seconds": 3600.007,
+   "timeout_seconds": 3600.0,
+   "memory_gib": 2,
+   "outcome": "timeout",
+   "stage": "native solve and JSON output"
+  }
+ ],
+ "fixed_rows": [],
+ "followup_rows": []
+}

@@ -42,6 +42,13 @@ covers plain Nester-6 and compact Nester-7 at (4,3).
 [Nester recordings and compact fixture](nester/README.md)
 After its precomputed prefix, `monotone-tab` uses `table`'s positive-`t` ratio fallback.
 
+MLSolver’s μ-first Nester series has two adaptive sweeps, a fixed-host
+exclusion sweep and a serial Zielonka comparison.
+[One-minute orders and maps](nester-mu/results-60s.json) ·
+[One-hour orders](nester-mu/adaptive-3600s.json) ·
+[Fixed hosts at the cap](nester-mu/fixed-tmax-3600s.json) ·
+[Serial Zielonka](nester-mu/zielonka-serial-600s.json)
+
 CABP keeps branching and strong bisimulation as separate series. Ordinary
 ladders cover every published rung count from 100 to 50,000; recursive ladders
 grow through n=300. The notebooks read bundled measurements and winner

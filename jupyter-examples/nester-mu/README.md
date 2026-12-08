@@ -40,13 +40,21 @@ systemd-run --user --scope -q -p MemoryMax=2G nice -n 19 env OCAMLRUNPARAM=o=40 
     python3 scripts/gen_nester_mu.py
 ```
 
-Local Zielonka supplies the bundled winner bitsets for n=1…3. Every baseline
-records a verified Oink reference when Oink finishes and compares local
-Zielonka against it. Adaptive and fixed recordings make their own bounded
-local reference attempts. Solved references are saved under `references/`
-by content hash. Each bitset also identifies its compressed input.
+## Recordings
 
-## Run the queue
+| File | Completed measurements |
+|---|---|
+| [results-60s.json](results-60s.json) | 59 adaptive attempts across two orders and six methods, plus 203 fixed pairs on n=4,5 |
+| [adaptive-3600s.json](adaptive-3600s.json) | 69 adaptive attempts across the same orders and methods |
+| [fixed-tmax-3600s.json](fixed-tmax-3600s.json) | 14 timed probes at k=2,3 on n=3…6, 12 earlier solve witnesses and 6 memory preflights |
+| [zielonka-serial-600s.json](zielonka-serial-600s.json) | Local and Oink Zielonka on all seven games, one run at a time |
+
+The manifest pins the original local Zielonka bitsets for n=1…3. The four
+recordings also cite winner bitsets for the larger games they cover.
+Each bitset identifies its compressed input. Local and Oink Zielonka agree
+on all seven partitions. [Winner bitsets](references/)
+
+## Reproduce the recordings
 
 From this worktree, launch when two solver slots are available.
 
@@ -86,9 +94,9 @@ PM build stamp for the audited canonical-prefix kernel before accepting PM exclu
 | Exclusion | Up to 4 serial references and 20 measured pairs at 1 h | 14 h |
 | **Total** | **Before frontier stops and solve-witness pruning** | **68 h 59 min** |
 
-The 2 GiB preflight already rules out 12 of the 32 exclusion probes.
-Fully measured maps, late frontier stops and full deadlines give the budget
-above. Actual elapsed time also includes setup and checkpoint I/O.
+Of the 32 proposed cap probes, 12 exceeded the 2 GiB host estimate.
+Six of those had earlier solve witnesses. The budget assumes fully measured
+maps, late frontier stops and full deadlines. Actual elapsed time also includes setup and checkpoint I/O.
 
 For a serial smoke run on n=1…3, use
 
