@@ -11,7 +11,7 @@ The archive has n=1…7; requested n=8 is absent.
 **Provenance check.** Keiren passed the expanded `NesterSpec.form(n)` to
 `mlsolver -ve --validity lmmc -pg`, adding `--option comp` for compact games.
 MLSolver's stdout became the `.gm` file directly. All seven plain games and
-all four bundled compact games matched byte for byte, including the `bzip2 -9`
+all four archived compact games matched byte for byte, including the `bzip2 -9`
 files. Local Zielonka runs gave identical winning regions on both copies
 through n=5. In both formulas, the manifest's n is the number of binders
 in each copy of F in `F | ~F`, indexed from 1 through n. Keiren's
@@ -65,7 +65,7 @@ systemd-run --user --scope -q -p MemoryMax=2G nice -n 19 env OCAMLRUNPARAM=o=40 
 with every original column and row preserved. Its solver_build column records
 an older solver. Notebook 07 reads the full repository CSV (also bundled in
 the notebooks zip), falling back to this extract with a message if it is absent.
-The compressed games are unchanged from the downloaded archive.
+The eleven archived fixtures retain their original compressed bytes.
 
 Notebook 08 uses all seven plain games. `plain-manifest.json` records their
 SHA-256 checksums, graph sizes, normalized priority bounds and theoretical
@@ -74,6 +74,18 @@ host caps. `lexicographic-results-simd-600s.json` contains the current compariso
 frontiers. All six methods are rerun from n=1 after the portable lifting changes,
 with the same 600-second / 2-GiB limits and two workers. Earlier completed cases
 retain their host choices, trees, winners and other non-timing metrics.
+
+Notebook 08 also compares AD at fixed (4,3) on plain Nester-6 and compact
+Nester-7. MLSolver 1.2 generated the compact fixture from Keiren’s formula
+with `--option comp`. The generation record includes checksums for Nester-7
+and the one-hour generation timeout on Nester-8. The compact winner bitset
+is under `references/`. [Compact Nester-7](Nestern=7_compact.gm.bz2) ·
+[Generation record](compact-generation-provenance.json) ·
+[Nester-6 symmetric runs](fixed-ad-4-3-n6-3600s.json) ·
+[AD comparison and lexicographic follow-ups](fixed-compact-and-n6-ad.json)
+
+The notebook reads the saved [Nester-1 host drawings](nester-1-host-views.json)
+and [Nester-3 answer trees](nester-3-ad-sym-views.json).
 
 To repeat the experiment with the checkout's library selected, use a new output
 path so the committed measurements stay intact:

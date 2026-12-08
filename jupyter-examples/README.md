@@ -37,7 +37,9 @@ The recorded table-order and fixed-pair comparisons in notebooks 08, 09, 10 and 
 canonical-prefix STRPM (60 seconds, 2 GiB each). Build differences prevent
 direct PM timing comparisons with each family's lexicographic and ratio sweeps.
 Nester allows ten minutes per [lexicographic](nester/lexicographic-results-simd-600s.json)
-or [ratio](nester/ratio-results-600s.json) case.
+or [ratio](nester/ratio-results-600s.json) case. The one-hour AD comparison
+covers plain Nester-6 and compact Nester-7 at (4,3).
+[Nester recordings and compact fixture](nester/README.md)
 After its precomputed prefix, `monotone-tab` uses `table`'s positive-`t` ratio fallback.
 
 CABP keeps branching and strong bisimulation as separate series. Ordinary

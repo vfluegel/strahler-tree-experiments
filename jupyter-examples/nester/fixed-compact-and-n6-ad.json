@@ -1,0 +1,989 @@
+{
+  "family": "nester",
+  "complete": true,
+  "jobs": 1,
+  "timeout_seconds": 3600,
+  "memory_gib": 2,
+  "tasks_max": 8,
+  "scope_prefix": [
+    "systemd-run",
+    "--user",
+    "--scope",
+    "-q",
+    "-p",
+    "MemoryMax=2G",
+    "-p",
+    "TasksMax=8",
+    "nice",
+    "-n",
+    "19",
+    "timeout",
+    "3600"
+  ],
+  "machine": "Linux x86_64, 4 CPUs",
+  "build_dir": ".cache/cabp/native-new",
+  "build_provenance": {
+    "pg2adot": {
+      "source_commit": "4936190fc865ad61db35fc3f9ed65bdbc5d11774",
+      "patch_sha256": "0e5a0314aba5fa8dfe3cf07af065f6feacaf3cde3d024187338cc8a9490c4b3a",
+      "sha256": "51d3fee21d281a7e21c2274ca34488c0545d5173aa7ec9e050c75db49b77cfe6"
+    },
+    "pg2pmdot": {
+      "source_commit": "4936190fc865ad61db35fc3f9ed65bdbc5d11774",
+      "patch_sha256": "0e5a0314aba5fa8dfe3cf07af065f6feacaf3cde3d024187338cc8a9490c4b3a",
+      "sha256": "3078513c20424a394a505ca9bc4e03e553ef1d748954ccb17dc8f8752c6a1a54"
+    }
+  },
+  "binary_sha256": {
+    "pg2adot": "51d3fee21d281a7e21c2274ca34488c0545d5173aa7ec9e050c75db49b77cfe6",
+    "pg2pmdot": "3078513c20424a394a505ca9bc4e03e553ef1d748954ccb17dc8f8752c6a1a54"
+  },
+  "version": "pg2adot 0.4.2.dev72+g4936190.dirty (git v0.4.1-72-g4936190-dirty)",
+  "tool_sha256": {
+    ".cache/nester-compact-serial/driver.py": "fb163d37ff715ee469dfb62470994fb26e445aedb898f8f9d4c7d679be2459d4",
+    "jupyter-examples/family_pair_plan.py": "f7108aa9c05fa4641a54fa44e81f5617b0ee1cfe0cdcf890de06714d6b9e2bf5",
+    "jupyter-examples/family_benchmarks.py": "2f74226452f4c02fb3a8caa87bdb28e37c3b001e8b0694faab8fa97ae0985cfb",
+    "jupyter-examples/lexicographic_nester.py": "e9ad18e57989440d53d63e7d56c51302657e77a7ad037494348b002ce9d4670c"
+  },
+  "reference_algorithm": "zielonka",
+  "fixture_sha256": {
+    "Nester-6": "0f4fab008559614a8e3d663bf525752ca70a62929cae538a637131595f9b68b9",
+    "Nester-7-compact": "729b0f304a68020e4c770086b4e484abf53d59839f1739b25b2e029ea99618fe"
+  },
+  "timing": "New solve rows measure scope launch through native verification, output and independent winner reduction on a prepared input. native_cli_seconds ends at process exit. Reused times follow the source recording.",
+  "verification": "Native certificate verification enabled. Compare every certified vertex to the reference bitsets, including all shaves, and validate the partition with unresolved IDs.",
+  "preflight": "family_pair_plan.memory_plan on fixed or initial adaptive pair. Zielonka has no universal host.",
+  "adaptive_cli": "The pinned CLI rejects --adaptive-t together with --search=lexicographic. --search=lexicographic enables adaptive mode and accepts --start-k and --start-t.",
+  "smoke": {
+    "file": "Nestern=2_compact.gm.bz2",
+    "timeout_seconds": 10,
+    "ps_peak_processes": 3,
+    "ps_peak_driver_processes": 1,
+    "ps_peak_solver_processes": 1,
+    "results": [
+      {
+        "backend": "zielonka",
+        "mode": "reference",
+        "outcome": "solved",
+        "won": [
+          168,
+          23
+        ],
+        "independent_winner_check": false
+      },
+      {
+        "backend": "AD+iter",
+        "mode": "fixed",
+        "outcome": "solved",
+        "won": [
+          168,
+          23
+        ],
+        "independent_winner_check": true
+      },
+      {
+        "backend": "AD-sym+iter",
+        "mode": "adaptive",
+        "outcome": "solved",
+        "won": [
+          168,
+          23
+        ],
+        "independent_winner_check": true
+      }
+    ]
+  },
+  "generator_provenance": {
+    "archive": "Keiren\u2019s 2018 MLSolver archive contains compact Nester n=1\u20134. Both compact n=7 and n=8 are absent.",
+    "archive_doi": "10.6084/m9.figshare.6004130.v1",
+    "generator": "MLSolver 1.2",
+    "ocaml": "4.00.1",
+    "environment": {
+      "OCAMLRUNPARAM": "o=40"
+    },
+    "formula_source": "Keiren NesterSpec.form(n)",
+    "sha256_by_file": {
+      ".cache/mlsolver/mlsolver/bin/mlsolver": "0e20e640c49da302afa96c34e98bf9ca3d55469dd1851c78ba81073ba6ce84da",
+      ".cache/mlsolver/mlsolver.tgz": "d92cf78567a6b261f5135edd0791f2f8d60b23c2eeade83eb379164f08af2f8b",
+      ".cache/mlsolver/pgsolver.tgz": "5f55823820c95196936bc2c62f062ce90a27e222ee2e2e7f3aa065d682a2b634",
+      ".cache/mlsolver/ocaml-4.00.1.tar.gz": "b48d5c7d3bf4a0cd6125f8fdfc1f654dd65586087399dc9f14716d7b9535e87a",
+      ".cache/mlsolver/install/bin/ocamlopt": "46aa1764f8de893b6d2498945747bc29eccda39119d02cf271fbabd8cee4ea92",
+      ".cache/mlsolver/install/bin/ocamlopt.opt": "e6a7a463ecf8bc319d82a0d2431ac464a354bbc139a0d8af57671b2754040572",
+      ".cache/mlsolver/keiren/cases/mlsolver/formulas/__init__.py": "4c335428097a1108f1e2a52558ce5498f9448decd9e42224eee462bfd14b80a0"
+    },
+    "formula_expansion_sha256": "7e2715244b89df78e05a7a60309e31ccd7a99e500fe049fe401521438cf17d75",
+    "memory_gib": 2,
+    "tasks_max": 8,
+    "timeout_seconds": 3600,
+    "compression": "bzip2 -9",
+    "games": [
+      {
+        "n": 7,
+        "id": "Nester-7-compact",
+        "formula": "((nu X_1.(mu X_2.(nu X_3.(mu X_4.(nu X_5.(mu X_6.(nu X_7.(q_1 | (<a>(X_1 & (q_2 | (<a>(X_2 & (q_3 | (<a>(X_3 & (q_4 | (<a>(X_4 & (q_5 | (<a>(X_5 & (q_6 | (<a>(X_6 & (q_7 | (<a>(X_7)))))))))))))))))))))))))))) | ~(nu X_1.(mu X_2.(nu X_3.(mu X_4.(nu X_5.(mu X_6.(nu X_7.(q_1 | (<a>(X_1 & (q_2 | (<a>(X_2 & (q_3 | (<a>(X_3 & (q_4 | (<a>(X_4 & (q_5 | (<a>(X_5 & (q_6 | (<a>(X_6 & (q_7 | (<a>(X_7)))))))))))))))))))))))))))))",
+        "command": [
+          "systemd-run",
+          "--user",
+          "--scope",
+          "-q",
+          "-p",
+          "MemoryMax=2G",
+          "-p",
+          "TasksMax=8",
+          "nice",
+          "-n",
+          "19",
+          "timeout",
+          "3600",
+          "env",
+          "OCAMLRUNPARAM=o=40",
+          "/home/gaperez/GIT-repos/strahler-tree-experiments-cabp/.cache/mlsolver/mlsolver/bin/mlsolver",
+          "-ve",
+          "--option",
+          "comp",
+          "--validity",
+          "lmmc",
+          "-pg",
+          "((nu X_1.(mu X_2.(nu X_3.(mu X_4.(nu X_5.(mu X_6.(nu X_7.(q_1 | (<a>(X_1 & (q_2 | (<a>(X_2 & (q_3 | (<a>(X_3 & (q_4 | (<a>(X_4 & (q_5 | (<a>(X_5 & (q_6 | (<a>(X_6 & (q_7 | (<a>(X_7)))))))))))))))))))))))))))) | ~(nu X_1.(mu X_2.(nu X_3.(mu X_4.(nu X_5.(mu X_6.(nu X_7.(q_1 | (<a>(X_1 & (q_2 | (<a>(X_2 & (q_3 | (<a>(X_3 & (q_4 | (<a>(X_4 & (q_5 | (<a>(X_5 & (q_6 | (<a>(X_6 & (q_7 | (<a>(X_7)))))))))))))))))))))))))))))"
+        ],
+        "started_utc": "2026-12-08T16:16:12.363920+00:00",
+        "returncode": 0,
+        "mlsolver_seconds": 384.4,
+        "seconds": 385.533,
+        "compression_command": [
+          "systemd-run",
+          "--user",
+          "--scope",
+          "-q",
+          "-p",
+          "MemoryMax=2G",
+          "-p",
+          "TasksMax=8",
+          "nice",
+          "-n",
+          "19",
+          "timeout",
+          "3215.600",
+          "bzip2",
+          "-9",
+          "-c",
+          "/home/gaperez/GIT-repos/strahler-tree-experiments-cabp/.cache/nester-compact-serial/Nestern=7_compact.gm"
+        ],
+        "compression_returncode": 0,
+        "compression_seconds": 1.133,
+        "vertices": 426185,
+        "edges": 986070,
+        "priorities": 19,
+        "priority_values": [
+          0,
+          1,
+          1915,
+          1917,
+          1918,
+          1919,
+          1920,
+          1921,
+          1922,
+          1923,
+          1924,
+          1925,
+          1926,
+          1927,
+          1928,
+          1929,
+          1930,
+          1931,
+          1932
+        ],
+        "normalized_maximum": 20,
+        "t_max": 18,
+        "AD_height": [
+          11,
+          11
+        ],
+        "PM_depth": [
+          10,
+          11
+        ],
+        "AD_k_max": [
+          11,
+          11
+        ],
+        "PM_k_max": [
+          11,
+          12
+        ],
+        "outcome": "generated",
+        "file": "Nestern=7_compact.gm.bz2",
+        "gm_sha256": "b7af9a8148edd1dd03a3ab5115a5a7e21029ece069d520eb951cfe50bc159e2e",
+        "sha256": "729b0f304a68020e4c770086b4e484abf53d59839f1739b25b2e029ea99618fe",
+        "gm_bytes": 12042074,
+        "compressed_bytes": 3200611,
+        "systemd_accounting": {
+          "unit": "run-p340869-i334692.scope",
+          "memory_peak_bytes": 2147483648,
+          "swap_peak_bytes": 459878400,
+          "cpu_seconds": 381.668
+        },
+        "stdout_bytes": 12042074
+      },
+      {
+        "n": 8,
+        "id": "Nester-8-compact",
+        "formula": "((nu X_1.(mu X_2.(nu X_3.(mu X_4.(nu X_5.(mu X_6.(nu X_7.(mu X_8.(q_1 | (<a>(X_1 & (q_2 | (<a>(X_2 & (q_3 | (<a>(X_3 & (q_4 | (<a>(X_4 & (q_5 | (<a>(X_5 & (q_6 | (<a>(X_6 & (q_7 | (<a>(X_7 & (q_8 | (<a>(X_8)))))))))))))))))))))))))))))))) | ~(nu X_1.(mu X_2.(nu X_3.(mu X_4.(nu X_5.(mu X_6.(nu X_7.(mu X_8.(q_1 | (<a>(X_1 & (q_2 | (<a>(X_2 & (q_3 | (<a>(X_3 & (q_4 | (<a>(X_4 & (q_5 | (<a>(X_5 & (q_6 | (<a>(X_6 & (q_7 | (<a>(X_7 & (q_8 | (<a>(X_8)))))))))))))))))))))))))))))))))",
+        "command": [
+          "systemd-run",
+          "--user",
+          "--scope",
+          "-q",
+          "-p",
+          "MemoryMax=2G",
+          "-p",
+          "TasksMax=8",
+          "nice",
+          "-n",
+          "19",
+          "timeout",
+          "3600",
+          "env",
+          "OCAMLRUNPARAM=o=40",
+          "/home/gaperez/GIT-repos/strahler-tree-experiments-cabp/.cache/mlsolver/mlsolver/bin/mlsolver",
+          "-ve",
+          "--option",
+          "comp",
+          "--validity",
+          "lmmc",
+          "-pg",
+          "((nu X_1.(mu X_2.(nu X_3.(mu X_4.(nu X_5.(mu X_6.(nu X_7.(mu X_8.(q_1 | (<a>(X_1 & (q_2 | (<a>(X_2 & (q_3 | (<a>(X_3 & (q_4 | (<a>(X_4 & (q_5 | (<a>(X_5 & (q_6 | (<a>(X_6 & (q_7 | (<a>(X_7 & (q_8 | (<a>(X_8)))))))))))))))))))))))))))))))) | ~(nu X_1.(mu X_2.(nu X_3.(mu X_4.(nu X_5.(mu X_6.(nu X_7.(mu X_8.(q_1 | (<a>(X_1 & (q_2 | (<a>(X_2 & (q_3 | (<a>(X_3 & (q_4 | (<a>(X_4 & (q_5 | (<a>(X_5 & (q_6 | (<a>(X_6 & (q_7 | (<a>(X_7 & (q_8 | (<a>(X_8)))))))))))))))))))))))))))))))))"
+        ],
+        "started_utc": "2026-12-08T16:22:38.620094+00:00",
+        "returncode": 124,
+        "mlsolver_seconds": 3600.768,
+        "seconds": 3600.768,
+        "outcome": "timeout",
+        "detail": "ing...609000\nBuilding...610000\nBuilding...611000\nBuilding...612000\nBuilding...613000\nBuilding...614000\nBuilding...615000\nBuilding...616000\nBuilding...617000\nBuilding...618000\nBuilding...619000\nBuilding...620000\nBuilding...621000\nBuilding...622000\nBuilding...623000\nBuilding...624000\nBuilding...625000\nBuilding...626000\nBuilding...627000\nBuilding...628000\nBuilding...629000\nBuilding...630000\nBuilding...631000\nBuilding...632000\nBuilding...633000\nBuilding...634000\nBuilding...635000\nBuilding...636000\nBuilding...637000\nBuilding...638000\nBuilding...639000\nBuilding...640000\nBuilding...641000\nBuilding...642000\nBuilding...643000\nBuilding...644000\nBuilding...645000\nBuilding...646000\nBuilding...647000\nBuilding...648000\nBuilding...649000\nBuilding...650000\nBuilding...651000\nBuilding...652000\nBuilding...653000\nBuilding...654000\nBuilding...655000\nBuilding...656000\nBuilding...657000\nBuilding...658000\nBuilding...659000\nBuilding...660000\nBuilding...661000\nBuilding...662000\nBuilding...663000\nBuilding...664000\nBuilding...665000\nBuilding...666000\nBuilding...667000\nBuilding...668000\nBuilding...669000\nBuilding...670000\nBuilding...671000\nBuilding...672000\nBuilding...673000\nBuilding...674000\nBuilding...675000",
+        "systemd_accounting": {
+          "unit": "run-p341232-i343590.scope",
+          "memory_peak_bytes": 2147483648,
+          "swap_peak_bytes": 2892439552,
+          "cpu_seconds": 3567.505
+        },
+        "stdout_bytes": 0,
+        "last_build_counter": 675000
+      }
+    ],
+    "scope_memory_accounting": "MemoryMax=2G limits resident cgroup memory. systemd_accounting reports swap separately.",
+    "keiren_generator_commit": "c3579ea8c2e04f569efeaf96a07108b166fe2ffe"
+  },
+  "references": [
+    {
+      "game": "Nester-6",
+      "seconds": 5.613,
+      "timeout_seconds": 3600.0,
+      "memory_gib": 2,
+      "outcome": "solved",
+      "rounds": 1,
+      "final_pair": null,
+      "parameters": [
+        {},
+        {}
+      ],
+      "unresolved": 0,
+      "won": [
+        105536,
+        153919
+      ],
+      "winner_sha256": [
+        "ad95040c2239e1c9d43c83b3ca10b14b413926cb223071c0a0dc166198602320",
+        "a77c28e01f229a1fdc3baa343b8cded6e2af3c096a149b2d79e6f65689a369a5"
+      ],
+      "native_verification": true,
+      "independent_winner_check": false,
+      "reference_shape": null,
+      "metrics": {
+        "trees": [
+          {
+            "nodes": 113,
+            "leaves": 47,
+            "internal_nodes": 66,
+            "height": 11,
+            "width": 28,
+            "max_arity": 6,
+            "mean_internal_arity": 1.697,
+            "branching_nodes": 26,
+            "min_leaf_depth": 3,
+            "mean_leaf_depth": 6.383,
+            "strahler": 4
+          },
+          {
+            "nodes": 10,
+            "leaves": 1,
+            "internal_nodes": 9,
+            "height": 10,
+            "width": 1,
+            "max_arity": 1,
+            "mean_internal_arity": 1.0,
+            "branching_nodes": 0,
+            "min_leaf_depth": 10,
+            "mean_leaf_depth": 10.0,
+            "strahler": 1
+          }
+        ],
+        "shaves": []
+      },
+      "native_cli_seconds": 4.936,
+      "report_bytes": 3416090,
+      "peak_rss_mib": 37.24,
+      "dispatch": null,
+      "stage": "solution reduction and winner validation",
+      "bitset_file": "references/f7654e4724579f344f72aa78915543af8254172606630dee23c0a564d8ac248a.winners.gz",
+      "bitset_sha256": "f7654e4724579f344f72aa78915543af8254172606630dee23c0a564d8ac248a",
+      "reused": true,
+      "backend": "zielonka",
+      "mode": "reference",
+      "source_recording": "fixed-ad-4-3-n6-3600s.json",
+      "source_recording_sha256": "62a3842ecc5470c853b316b69561ebb1830d8beebbb75d5a255f753152d7780a"
+    },
+    {
+      "game": "Nester-7-compact",
+      "backend": "zielonka",
+      "mode": "reference",
+      "order": null,
+      "command": [
+        "systemd-run",
+        "--user",
+        "--scope",
+        "-q",
+        "-p",
+        "MemoryMax=2G",
+        "-p",
+        "TasksMax=8",
+        "nice",
+        "-n",
+        "19",
+        "timeout",
+        "3600",
+        "/home/gaperez/GIT-repos/strahler-tree-experiments-cabp/.cache/cabp/native-new/pg2adot",
+        "--format=winners",
+        "--stats",
+        "--algorithm=zielonka",
+        "/home/gaperez/GIT-repos/strahler-tree-experiments-cabp/.cache/nester-compact-serial/Nestern=7_compact.gm"
+      ],
+      "timeout_seconds": 3600,
+      "memory_gib": 2,
+      "tasks_max": 8,
+      "seconds": 15.896,
+      "rounds": 1,
+      "parameters": null,
+      "unresolved": 0,
+      "native_verification": true,
+      "independent_winner_check": false,
+      "launched": true,
+      "estimated_host_bytes": 0,
+      "preflight": "Zielonka allocates no universal host",
+      "started_utc": "2026-12-08T17:22:39.514313+00:00",
+      "returncode": 0,
+      "native_cli_seconds": 15.417,
+      "report_bytes": 2872270,
+      "local_solve_seconds": 14.867380671,
+      "outcome": "solved",
+      "final_pair": null,
+      "won": [
+        134326,
+        291859
+      ],
+      "winner_sha256": [
+        "f27ab7bdec7c87634e359d28dc0f41e64081900041943b25b15bafdd9b671aed",
+        "6bb89111852936a597f7e11284426b155d08a87c5e05a5bd450b1cd421ce6588"
+      ],
+      "reference_shape": [],
+      "metrics": null,
+      "bitset_file": "references/e74c014d507be37591b00e2b10000de4b38fcf5d89bbc26c66e5500651c5673f.winners.gz",
+      "bitset_sha256": "e74c014d507be37591b00e2b10000de4b38fcf5d89bbc26c66e5500651c5673f",
+      "systemd_accounting": {
+        "unit": "run-p342915-i338440.scope",
+        "memory_peak_bytes": 92962816,
+        "swap_peak_bytes": 0,
+        "cpu_seconds": 15.267
+      }
+    }
+  ],
+  "fixed_rows": [
+    {
+      "game": "Nester-6",
+      "backend": "AD",
+      "mode": "fixed",
+      "order": null,
+      "timeout_seconds": 3600,
+      "memory_gib": 2,
+      "command": [
+        "/home/gaperez/GIT-repos/strahler-tree-experiments-cabp/.cache/cabp/native-new/pg2adot",
+        "--format=json",
+        "--stats",
+        "--algorithm=lifting",
+        "--max-host-leaves=18446744073709551615",
+        "--tree-k=4",
+        "--tree-t=3",
+        "/home/gaperez/GIT-repos/strahler-tree-experiments-cabp/.cache/compact-nester-zC81LFin/input-6.gm"
+      ],
+      "estimated_host_bytes": 48742536,
+      "fixed_pair": [
+        4,
+        3
+      ],
+      "launched": true,
+      "outcome": "timeout",
+      "seconds": 3600.0,
+      "returncode": 124,
+      "rounds": null,
+      "parameters": null,
+      "unresolved": null,
+      "native_verification": null,
+      "independent_winner_check": null,
+      "reused": true,
+      "source_recording": ".cache/compact-nester-zC81LFin/6-AD-fixed.json",
+      "source_recording_sha256": "a0166885c5ca272fb2eaa63ddf555b7321e2d4347693d489b1f79dedf82c1235",
+      "note": "Two other solver jobs shared the machine. A runaway process consumed memory near the end of this run."
+    },
+    {
+      "game": "Nester-6",
+      "backend": "AD+iter",
+      "mode": "fixed",
+      "order": null,
+      "command": [
+        "systemd-run",
+        "--user",
+        "--scope",
+        "-q",
+        "-p",
+        "MemoryMax=2G",
+        "-p",
+        "TasksMax=8",
+        "nice",
+        "-n",
+        "19",
+        "timeout",
+        "3600",
+        "/home/gaperez/GIT-repos/strahler-tree-experiments-cabp/.cache/cabp/native-new/pg2adot",
+        "--format=json",
+        "--stats",
+        "--algorithm=lifting",
+        "--max-host-leaves=18446744073709551615",
+        "--tree-k=4",
+        "--tree-t=3",
+        "--iter-shave",
+        "/home/gaperez/GIT-repos/strahler-tree-experiments-cabp/.cache/nester-compact-serial/Nestern=6.gm"
+      ],
+      "timeout_seconds": 3600,
+      "memory_gib": 2,
+      "tasks_max": 8,
+      "seconds": 3600.028,
+      "rounds": null,
+      "parameters": null,
+      "unresolved": null,
+      "native_verification": null,
+      "independent_winner_check": null,
+      "launched": true,
+      "fixed_pair": [
+        4,
+        3
+      ],
+      "estimated_host_bytes": 48742536,
+      "started_utc": "2026-12-08T15:16:02.653425+00:00",
+      "returncode": 124,
+      "native_cli_seconds": 3600.027,
+      "report_bytes": 0,
+      "outcome": "timeout",
+      "detail": "",
+      "systemd_accounting": {
+        "unit": "run-p338476-i334111.scope",
+        "memory_peak_bytes": 97112064,
+        "swap_peak_bytes": 0,
+        "cpu_seconds": 3573.19
+      }
+    },
+    {
+      "game": "Nester-7-compact",
+      "backend": "AD",
+      "mode": "fixed",
+      "order": null,
+      "command": [
+        "systemd-run",
+        "--user",
+        "--scope",
+        "-q",
+        "-p",
+        "MemoryMax=2G",
+        "-p",
+        "TasksMax=8",
+        "nice",
+        "-n",
+        "19",
+        "timeout",
+        "3600",
+        "/home/gaperez/GIT-repos/strahler-tree-experiments-cabp/.cache/cabp/native-new/pg2adot",
+        "--format=json",
+        "--stats",
+        "--algorithm=lifting",
+        "--max-host-leaves=18446744073709551615",
+        "--tree-k=4",
+        "--tree-t=3",
+        "/home/gaperez/GIT-repos/strahler-tree-experiments-cabp/.cache/nester-compact-serial/Nestern=7_compact.gm"
+      ],
+      "timeout_seconds": 3600,
+      "memory_gib": 2,
+      "tasks_max": 8,
+      "seconds": 3600.024,
+      "rounds": null,
+      "parameters": null,
+      "unresolved": null,
+      "native_verification": null,
+      "independent_winner_check": null,
+      "launched": true,
+      "fixed_pair": [
+        4,
+        3
+      ],
+      "estimated_host_bytes": 59618320,
+      "started_utc": "2026-12-08T17:22:55.412050+00:00",
+      "returncode": 124,
+      "native_cli_seconds": 3600.024,
+      "report_bytes": 0,
+      "outcome": "timeout",
+      "detail": "",
+      "systemd_accounting": {
+        "unit": "run-p342918-i338441.scope",
+        "memory_peak_bytes": 125755392,
+        "swap_peak_bytes": 0,
+        "cpu_seconds": 3577.327
+      }
+    },
+    {
+      "game": "Nester-7-compact",
+      "backend": "AD+iter",
+      "mode": "fixed",
+      "order": null,
+      "command": [
+        "systemd-run",
+        "--user",
+        "--scope",
+        "-q",
+        "-p",
+        "MemoryMax=2G",
+        "-p",
+        "TasksMax=8",
+        "nice",
+        "-n",
+        "19",
+        "timeout",
+        "3600",
+        "/home/gaperez/GIT-repos/strahler-tree-experiments-cabp/.cache/cabp/native-new/pg2adot",
+        "--format=json",
+        "--stats",
+        "--algorithm=lifting",
+        "--max-host-leaves=18446744073709551615",
+        "--tree-k=4",
+        "--tree-t=3",
+        "--iter-shave",
+        "/home/gaperez/GIT-repos/strahler-tree-experiments-cabp/.cache/nester-compact-serial/Nestern=7_compact.gm"
+      ],
+      "timeout_seconds": 3600,
+      "memory_gib": 2,
+      "tasks_max": 8,
+      "seconds": 3600.036,
+      "rounds": null,
+      "parameters": null,
+      "unresolved": null,
+      "native_verification": null,
+      "independent_winner_check": null,
+      "launched": true,
+      "fixed_pair": [
+        4,
+        3
+      ],
+      "estimated_host_bytes": 59618320,
+      "started_utc": "2026-12-08T18:22:55.437535+00:00",
+      "returncode": 124,
+      "native_cli_seconds": 3600.036,
+      "report_bytes": 0,
+      "outcome": "timeout",
+      "detail": "",
+      "systemd_accounting": {
+        "unit": "run-p344386-i345002.scope",
+        "memory_peak_bytes": 125833216,
+        "swap_peak_bytes": 0,
+        "cpu_seconds": 3579.646
+      }
+    },
+    {
+      "game": "Nester-7-compact",
+      "backend": "AD-sym",
+      "mode": "fixed",
+      "order": null,
+      "command": [
+        "systemd-run",
+        "--user",
+        "--scope",
+        "-q",
+        "-p",
+        "MemoryMax=2G",
+        "-p",
+        "TasksMax=8",
+        "nice",
+        "-n",
+        "19",
+        "timeout",
+        "3600",
+        "/home/gaperez/GIT-repos/strahler-tree-experiments-cabp/.cache/cabp/native-new/pg2adot",
+        "--format=json",
+        "--stats",
+        "--algorithm=lifting-sym",
+        "--max-host-leaves=18446744073709551615",
+        "--tree-k=4",
+        "--tree-t=3",
+        "/home/gaperez/GIT-repos/strahler-tree-experiments-cabp/.cache/nester-compact-serial/Nestern=7_compact.gm"
+      ],
+      "timeout_seconds": 3600,
+      "memory_gib": 2,
+      "tasks_max": 8,
+      "seconds": 146.52,
+      "rounds": 1,
+      "parameters": [
+        {
+          "H": 11,
+          "K": 4,
+          "t": 3
+        },
+        {
+          "H": 11,
+          "K": 4,
+          "t": 3
+        }
+      ],
+      "unresolved": 0,
+      "native_verification": true,
+      "independent_winner_check": true,
+      "launched": true,
+      "fixed_pair": [
+        4,
+        3
+      ],
+      "estimated_host_bytes": 119236640,
+      "started_utc": "2026-12-08T19:22:55.475898+00:00",
+      "returncode": 0,
+      "native_cli_seconds": 146.001,
+      "report_bytes": 5774745,
+      "outcome": "solved",
+      "final_pair": [
+        4,
+        3
+      ],
+      "won": [
+        134326,
+        291859
+      ],
+      "winner_sha256": [
+        "f27ab7bdec7c87634e359d28dc0f41e64081900041943b25b15bafdd9b671aed",
+        "6bb89111852936a597f7e11284426b155d08a87c5e05a5bd450b1cd421ce6588"
+      ],
+      "reference_shape": null,
+      "metrics": {
+        "trees": [
+          {
+            "nodes": 715,
+            "leaves": 287,
+            "internal_nodes": 428,
+            "height": 11,
+            "width": 173,
+            "max_arity": 24,
+            "mean_internal_arity": 1.668,
+            "branching_nodes": 98,
+            "min_leaf_depth": 2,
+            "mean_leaf_depth": 5.833,
+            "strahler": 4
+          },
+          {
+            "nodes": 11,
+            "leaves": 1,
+            "internal_nodes": 10,
+            "height": 11,
+            "width": 1,
+            "max_arity": 1,
+            "mean_internal_arity": 1.0,
+            "branching_nodes": 0,
+            "min_leaf_depth": 11,
+            "mean_leaf_depth": 11.0,
+            "strahler": 1
+          }
+        ],
+        "shaves": []
+      },
+      "systemd_accounting": {
+        "unit": "run-p346426-i338918.scope",
+        "memory_peak_bytes": 337534976,
+        "swap_peak_bytes": 0,
+        "cpu_seconds": 145.065
+      }
+    },
+    {
+      "game": "Nester-7-compact",
+      "backend": "AD-sym+iter",
+      "mode": "fixed",
+      "order": null,
+      "command": [
+        "systemd-run",
+        "--user",
+        "--scope",
+        "-q",
+        "-p",
+        "MemoryMax=2G",
+        "-p",
+        "TasksMax=8",
+        "nice",
+        "-n",
+        "19",
+        "timeout",
+        "3600",
+        "/home/gaperez/GIT-repos/strahler-tree-experiments-cabp/.cache/cabp/native-new/pg2adot",
+        "--format=json",
+        "--stats",
+        "--algorithm=lifting-sym",
+        "--max-host-leaves=18446744073709551615",
+        "--tree-k=4",
+        "--tree-t=3",
+        "--iter-shave",
+        "/home/gaperez/GIT-repos/strahler-tree-experiments-cabp/.cache/nester-compact-serial/Nestern=7_compact.gm"
+      ],
+      "timeout_seconds": 3600,
+      "memory_gib": 2,
+      "tasks_max": 8,
+      "seconds": 138.446,
+      "rounds": 1,
+      "parameters": [
+        {
+          "H": 11,
+          "K": 4,
+          "t": 3
+        },
+        {
+          "H": 11,
+          "K": 4,
+          "t": 3
+        }
+      ],
+      "unresolved": 0,
+      "native_verification": true,
+      "independent_winner_check": true,
+      "launched": true,
+      "fixed_pair": [
+        4,
+        3
+      ],
+      "estimated_host_bytes": 119236640,
+      "started_utc": "2026-12-08T19:25:21.996922+00:00",
+      "returncode": 0,
+      "native_cli_seconds": 137.914,
+      "report_bytes": 5774760,
+      "outcome": "solved",
+      "final_pair": [
+        4,
+        3
+      ],
+      "won": [
+        134326,
+        291859
+      ],
+      "winner_sha256": [
+        "f27ab7bdec7c87634e359d28dc0f41e64081900041943b25b15bafdd9b671aed",
+        "6bb89111852936a597f7e11284426b155d08a87c5e05a5bd450b1cd421ce6588"
+      ],
+      "reference_shape": null,
+      "metrics": {
+        "trees": [
+          {
+            "nodes": 715,
+            "leaves": 287,
+            "internal_nodes": 428,
+            "height": 11,
+            "width": 173,
+            "max_arity": 24,
+            "mean_internal_arity": 1.668,
+            "branching_nodes": 98,
+            "min_leaf_depth": 2,
+            "mean_leaf_depth": 5.833,
+            "strahler": 4
+          },
+          {
+            "nodes": 11,
+            "leaves": 1,
+            "internal_nodes": 10,
+            "height": 11,
+            "width": 1,
+            "max_arity": 1,
+            "mean_internal_arity": 1.0,
+            "branching_nodes": 0,
+            "min_leaf_depth": 11,
+            "mean_leaf_depth": 11.0,
+            "strahler": 1
+          }
+        ],
+        "shaves": []
+      },
+      "round_progress": [
+        426185
+      ],
+      "systemd_accounting": {
+        "unit": "run-p346501-i338924.scope",
+        "memory_peak_bytes": 337600512,
+        "swap_peak_bytes": 0,
+        "cpu_seconds": 137.246
+      }
+    }
+  ],
+  "followup_rows": [
+    {
+      "game": "Nester-7-compact",
+      "backend": "AD",
+      "mode": "adaptive",
+      "order": "lexicographic",
+      "command": [
+        "systemd-run",
+        "--user",
+        "--scope",
+        "-q",
+        "-p",
+        "MemoryMax=2G",
+        "-p",
+        "TasksMax=8",
+        "nice",
+        "-n",
+        "19",
+        "timeout",
+        "3600",
+        "/home/gaperez/GIT-repos/strahler-tree-experiments-cabp/.cache/cabp/native-new/pg2adot",
+        "--format=json",
+        "--stats",
+        "--algorithm=lifting",
+        "--max-host-leaves=18446744073709551615",
+        "--search=lexicographic",
+        "--start-k=4",
+        "--start-t=3",
+        "/home/gaperez/GIT-repos/strahler-tree-experiments-cabp/.cache/nester-compact-serial/Nestern=7_compact.gm"
+      ],
+      "timeout_seconds": 3600,
+      "memory_gib": 2,
+      "tasks_max": 8,
+      "seconds": 3600.029,
+      "rounds": null,
+      "parameters": null,
+      "unresolved": null,
+      "native_verification": null,
+      "independent_winner_check": null,
+      "launched": true,
+      "start_pair": [
+        4,
+        3
+      ],
+      "estimated_host_bytes": 59618320,
+      "started_utc": "2026-12-08T19:27:40.444751+00:00",
+      "returncode": 124,
+      "native_cli_seconds": 3600.028,
+      "report_bytes": 0,
+      "outcome": "timeout",
+      "detail": "",
+      "systemd_accounting": {
+        "unit": "run-p346576-i345368.scope",
+        "memory_peak_bytes": 125562880,
+        "swap_peak_bytes": 0,
+        "cpu_seconds": 3578.836
+      }
+    },
+    {
+      "game": "Nester-7-compact",
+      "backend": "AD+iter",
+      "mode": "adaptive",
+      "order": "lexicographic",
+      "command": [
+        "systemd-run",
+        "--user",
+        "--scope",
+        "-q",
+        "-p",
+        "MemoryMax=2G",
+        "-p",
+        "TasksMax=8",
+        "nice",
+        "-n",
+        "19",
+        "timeout",
+        "3600",
+        "/home/gaperez/GIT-repos/strahler-tree-experiments-cabp/.cache/cabp/native-new/pg2adot",
+        "--format=json",
+        "--stats",
+        "--algorithm=lifting",
+        "--max-host-leaves=18446744073709551615",
+        "--iter-shave",
+        "--search=lexicographic",
+        "--start-k=4",
+        "--start-t=3",
+        "/home/gaperez/GIT-repos/strahler-tree-experiments-cabp/.cache/nester-compact-serial/Nestern=7_compact.gm"
+      ],
+      "timeout_seconds": 3600,
+      "memory_gib": 2,
+      "tasks_max": 8,
+      "seconds": 3600.029,
+      "rounds": null,
+      "parameters": null,
+      "unresolved": null,
+      "native_verification": null,
+      "independent_winner_check": null,
+      "launched": true,
+      "start_pair": [
+        4,
+        3
+      ],
+      "estimated_host_bytes": 59618320,
+      "started_utc": "2026-12-08T20:27:40.475504+00:00",
+      "returncode": 124,
+      "native_cli_seconds": 3600.029,
+      "report_bytes": 0,
+      "outcome": "timeout",
+      "detail": "",
+      "systemd_accounting": {
+        "unit": "run-p348833-i339357.scope",
+        "memory_peak_bytes": 125698048,
+        "swap_peak_bytes": 0,
+        "cpu_seconds": 3581.568
+      }
+    }
+  ],
+  "fallback_after": [
+    "partial",
+    "timeout",
+    "memory",
+    "killed (SIGKILL)",
+    "memory (preflight)"
+  ],
+  "recorded_utc": "2026-12-08T21:27:51.237068+00:00",
+  "unmeasured": [
+    {
+      "game": "Nester-8-compact",
+      "reason": "generation timeout",
+      "stages": [
+        "Zielonka reference",
+        "fixed solves",
+        "conditional adaptive follow-ups"
+      ],
+      "backends": [
+        "AD",
+        "AD+iter",
+        "AD-sym",
+        "AD-sym+iter"
+      ],
+      "requested_pair": [
+        5,
+        4
+      ]
+    }
+  ]
+}

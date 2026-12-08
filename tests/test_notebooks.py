@@ -321,8 +321,13 @@ def test_notebook07_helpers():
     row = next(r for r in KARY_MEASUREMENTS['rows'] if r['k'] == 4 and r['algorithm'] == 'lifting-sym' and r['kary'] == 2)
     assert complete and counts == {key: row[key] for key in counts}
     assert historical_maxima() and {r['solver_build'] for r in history()}
-    assert len(list((EXAMPLES / 'nester').glob('*.gm.bz2'))) == 11
     assert _strahler({'children': [{'node': {}}, {'node': {}}]}) == 2
+
+
+def test_nester_fixtures():
+    plain = {f'Nestern={n}.gm.bz2' for n in range(1, 8)}
+    compact = {f'Nestern={n}_compact.gm.bz2' for n in (1, 2, 3, 4, 7)}
+    assert {p.name for p in (EXAMPLES / 'nester').glob('*.gm.bz2')} == plain | compact
 
 
 def test_worker_deadline_keeps_the_last_finished_attempt(monkeypatch):
