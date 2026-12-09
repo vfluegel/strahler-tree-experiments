@@ -12,23 +12,32 @@ these caps separately. [AD host selection](../../../src/ad_lift_solve.c#L558-L59
 
 The adaptive searches without shaving (AD `--adaptive-t`, PM `--search=lexicographic`) haven't been run yet. Notebook 12 lists them as a missing comparison.
 
-Each heat-map cell counts games by search endpoint (upper bound) for that backend's search and shaving policy. The campaign did not measure minimum (k,t) pairs.
+The search endpoint is the pair (k,t) that completed the run. Each heat-map cell counts games with that search endpoint.
 
 | Backend | Search |
 | --- | --- |
-| Plain PM (`pm-strahler`) | The `pg2pmdot` default uses an Oink-style ratio-ordered best-first queue starting at (1,1). After an incomplete solve it queues (k+1,t) and (k,t+1) within the caps. Every pair starts cold on the whole game, without shaving. The endpoint is the first pair in queue order that solves it. [Search loop](../../../src/pm_solve.c#L100-L217) · [Queue ordering](../../../src/parameter_queue.h#L35-L103) |
+| Plain PM (`pm-strahler`) | The `pg2pmdot` default uses an Oink-style ratio-ordered best-first queue starting at (1,1). After an incomplete solve it queues (k+1,t) and (k,t+1) within the caps. Every pair starts cold on the whole game, without shaving. The first successful pair in queue order is a whole-game witness. [Search loop](../../../src/pm_solve.c#L100-L217) · [Queue ordering](../../../src/parameter_queue.h#L35-L103) |
 | AD+iter (`lifting-adaptive+iter`) | `--adaptive-t --iter-shave` searches only t, starting at 0. Each player's original height H gives K = min(H, t+1). The k axis shows the larger derived K. [Host selection](../../../src/ad_lift_solve.c#L425-L448) · [Shaving loop](../../../src/ad_lift_solve.c#L713-L844) |
 | PM+iter (`pm-strahler-adaptive+iter`) | `--search=lexicographic --iter-shave` starts at (1,0) and repeats productive pairs. When shaving stalls it advances t at fixed k, moving to (k+1,0) after the t cap. [PM search loop](../../../src/pm_solve.c#L100-L204) |
 
-For both iterative backends the endpoint is where the last shave finished. Wins from earlier pairs carry forward, including vertices won by attraction. The endpoint pair alone need not solve the original game in one pass. If the run finishes at (1,0), that first pair sufficed, possibly over several shaves. [Collector's endpoint calculation](../../../scripts/kt_heatmap.py#L156-L217)
+With shaving, wins and their attractors carry forward. The search endpoint marks the end of the successful search prefix. One Keiren PM+iter run visited (1,21) before finishing at (2,1). On Nester-3 it visited (2,11) and finished at (3,3). Fixed-pair sufficiency on the original game requires a separate check. A run that finishes at its first pair, (1,0), used that pair throughout. [Collector’s search endpoint calculation](../../../scripts/kt_heatmap.py#L177-L240)
 
 A lower bound on k would require verified partial results for the smaller k values, each tested on the original game at (k, t_max) under the same shaving policy. The campaign does not record these fixed-pair checks. A timeout rules out no pair. [Fixed-k host embeddings](../../../docs/host-monotonicity.md)
 
-| Search endpoint upper bounds (max k and max t separately) | Keiren k | Keiren t | SYNTCOMP k | SYNTCOMP t |
+| Search endpoints (max k and max t separately) | Keiren k | Keiren t | SYNTCOMP k | SYNTCOMP t |
 | --- | ---: | ---: | ---: | ---: |
 | Plain PM | 4 | 9 | 4 | 7 |
 | AD+iter | 2 | 2 | 3 | 3 |
 | PM+iter | 3 | 6 | 2 | 6 |
+
+The next table covers the same completed games and reports each coordinate’s largest visit. The two maxima can occur on different games or rounds. For AD+iter and PM+iter we use `pairs_used`. Plain AD uses its universal caps throughout. For plain PM we replay the ratio queue through each recorded search endpoint because the journal omits earlier pairs.
+
+| Visited hosts | Keiren max k | Keiren max t | SYNTCOMP max k | SYNTCOMP max t |
+| --- | ---: | ---: | ---: | ---: |
+| Plain AD | 6 | 23 | 5 | 13 |
+| Plain PM (queue replay) | 4 | 9 | 4 | 7 |
+| AD+iter | 2 | 2 | 3 | 3 |
+| PM+iter | 3 | 21 | 2 | 20 |
 
 Only the two Keiren encodings of nine-disk Towers of Hanoi reach t above 8 in
 plain PM. Both finish at (2,9), with depth 1 for both players. Each player counts
@@ -46,7 +55,7 @@ python3 scripts/kt_heatmap.py --set keiren --validate
 python3 scripts/kt_heatmap.py --set syntcomp --validate
 ```
 
-Full coverage requires one outcome per game on each of the four backends. A game stopped during preparation still has an outcome. The validator exits unsuccessfully for missing outcomes, a torn row or a winner contradiction.
+Full coverage requires one outcome per release member on each of the four backends. The validator takes Keiren IDs from the release results CSV and SYNTCOMP IDs from the [.ehoa member list](syntcomp-v2026-members.txt) extracted from the digest-verified v2026 ZIP. A game stopped during preparation still has an outcome. The validator exits unsuccessfully for missing outcomes, a torn row or a winner contradiction.
 
 ## Launch from the repository root
 

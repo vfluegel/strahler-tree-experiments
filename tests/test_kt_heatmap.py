@@ -472,6 +472,12 @@ def test_replay_checks_completed_pairs_counts_and_game_replacement(tmp_path):
     assert rows[backend][GAME]['final_pair'] == [2, 1]
 
 
+def test_plain_pm_visited_maxima_include_earlier_trials():
+    row = dict(backend='pm-strahler', final_pair=[4, 2], winner_check='reference',
+               won=[16, 0], parameters={'odd': {'depth': 3}})
+    assert maps.visited_maxima({GAME: row}) == (4, 4)
+
+
 def test_historical_completion_consistency(tmp_path):
     header = dict(HEADER, schema=1)
     row = dict(single_vertex_completion('lifting'), game=GAME, backend='lifting', vertices=1,

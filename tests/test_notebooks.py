@@ -193,7 +193,12 @@ def test_kt_heatmap_saved_counts_match_full_journals():
               if (html := out.get('data', {}).get('text/html'))]
     count_maps = [p.findall('table') for p in panels if p.tag == 'div']
     cap_tables = [p for p in panels if p.findtext('thead/tr/th') == 'Plain AD universal host cap k']
-    for dataset, tables, caps in zip(SETS, count_maps, cap_tables, strict=True):
+    visits = [p for p in panels if p.findtext('thead/tr/th') == 'Visited hosts on completed games']
+    expected_visits = {'keiren': [(6, 23), (4, 9), (2, 2), (3, 21)],
+                       'syntcomp': [(5, 13), (4, 7), (3, 3), (2, 20)]}
+    for dataset, tables, caps, visited in zip(SETS, count_maps, cap_tables, visits, strict=True):
+        assert [(row[0].text, int(row[1].text), int(row[2].text)) for row in visited.findall('tbody/tr')] == [
+            (label, *pair) for label, pair in zip(LABELS.values(), expected_visits[dataset], strict=True)]
         _, runs = read_recording(EXAMPLES / 'data/kt-heatmap' / f'{dataset}.jsonl', dataset, strict=True)
         universal = runs.pop('lifting')
         assert {int(k.text): int(n.text) for k, n in caps.findall('tbody/tr')} == Counter(
@@ -201,7 +206,7 @@ def test_kt_heatmap_saved_counts_match_full_journals():
             if r['outcome'] == 'complete' and r['winner_check'] != 'contradiction')
         for (backend, rows), grid in zip(runs.items(), tables, strict=True):
             qualifier = ' (derived k)' if backend == 'lifting-adaptive+iter' else ''
-            assert grid.findtext('caption') == f'{LABELS[backend]}{qualifier} · search endpoint (upper bound)'
+            assert grid.findtext('caption') == f'{LABELS[backend]}{qualifier} · search endpoint'
             ts = [int(th.text) for th in grid.findall('thead/tr/th')[1:]]
             cells = {(int(tr[0].text), t): int(td.text) for tr in grid.findall('tbody/tr')
                      for t, td in zip(ts, tr[1:], strict=True) if int(td.text)}

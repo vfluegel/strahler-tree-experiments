@@ -4,6 +4,14 @@ from html import escape
 from pathlib import Path
 import csv
 import json
+import sys
+
+# In the notebook ZIP gen_host_order.py sits alongside this module.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
+try:
+    from gen_host_order import ratio_order
+finally:
+    sys.path.pop(0)
 
 LABELS = {'lifting': 'AD', 'pm-strahler': 'PM', 'lifting-adaptive+iter': 'AD adaptive + iter',
           'pm-strahler-adaptive+iter': 'PM adaptive + iter'}
@@ -66,6 +74,9 @@ def check_completion(row, vertices):
                 and side['t'] >= 0 and 1 <= side[k_field] <= side[height_field] + int(pm)
                 and (pm or side[k_field] == min(side['H'], side['t'] + 1))):
             raise ValueError(f'Invalid player parameters for {row["game"]}, {name}')
+    even_height, odd_height = (parameters[side][height_field] for side in ('even', 'odd'))
+    if (even_height - odd_height not in (0, -1 if pm else 1) or odd_height < 1):
+        raise ValueError(f'Invalid player heights for {row["game"]}, {name}')
     pair = joint_pair(parameters, k_field)
     k, t = pair
     t_max = sum(won).bit_length() - 1
@@ -244,6 +255,29 @@ def histogram(rows, games):
                    if rows[g]['final_pair'] and rows[g]['winner_check'] != 'contradiction')
 
 
+def visited_maxima(rows):
+    """Separate coordinate maxima over the same completions as the endpoint maps."""
+    maxima = []
+    for row in rows.values():
+        if not row['final_pair'] or row['winner_check'] == 'contradiction':
+            continue
+        endpoint = tuple(row['final_pair'])
+        if row['backend'] == 'pm-strahler':
+            # The cold PM run emits only its endpoint. Replay its bounded integer-ratio heap.
+            t_cap = sum(row['won']).bit_length() - 1
+            k_cap = min(t_cap + 2, row['parameters']['odd']['depth'] + 1)
+            order = ratio_order(k_cap, max(1, t_cap))
+            pairs = order[:order.index(endpoint) + 1]
+        elif row['backend'] in ITERATIVE:
+            pairs = row['pairs_used']
+        else:
+            pairs = [endpoint]
+        k = max(pair[0] for pair in pairs)
+        t = max(pair[1] for pair in pairs)
+        maxima.append((k, t))
+    return (max(k for k, _ in maxima), max(t for _, t in maxima)) if maxima else (None, None)
+
+
 def pair_notes(runs, counts):
     for name, cells in counts.items():
         if cells:
@@ -268,7 +302,7 @@ def pair_notes(runs, counts):
 def heatmap(title, counts, k_max, t_max, scale, *, signed=False, unsolved=None):
     cell = '<td style="text-align:center;min-width:2.1em;background:{};color:{}">{}</td>'
     parts = ['<table style="border-collapse:separate;text-align:center">',
-             f'<caption>{escape(title)} · search endpoint (upper bound)</caption>',
+             f'<caption>{escape(title)} · search endpoint</caption>',
              '<thead><tr><th>Endpoint k &#8593; / t &#8594;</th>',
              *(f'<th>{t}</th>' for t in range(t_max + 1)), '</tr></thead><tbody>']
     for k in range(k_max, 0, -1):
