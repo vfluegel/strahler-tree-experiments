@@ -1,0 +1,516 @@
+"""Heat-map preparation, checkpoint replay and winner adjudication."""
+import bz2
+from hashlib import sha256
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+from types import SimpleNamespace
+import zipfile
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'scripts'))
+import kt_heatmap as kt
+import kt_maps as maps
+
+BUILD = Path(os.environ.get('STRAHLER_BUILD_DIR', ROOT / 'build')).resolve()
+native = pytest.mark.skipif(any(not (BUILD / b).is_file() for b in ('pg2adot', 'pg2pmdot')),
+                            reason='build the native solvers')
+HEADER = dict(schema=2, set='keiren', jobs=1)
+GAME = 'games/example.gm'
+
+
+def args(*backends):
+    return SimpleNamespace(seconds=5, jobs=1, scratch_bytes=16 << 20, set='keiren',
+                           backends=backends, retry_failed=False)
+
+
+def test_sample_survives_resume_and_catalog_reordering():
+    paths = ['archive/one.gm', 'archive/two.gm', 'archive/three.gm', 'other.gm']
+    pattern = re.compile('^archive/')
+    selected = kt.select_games(paths, pattern, 2)
+    ranked = sorted(paths[:3], key=lambda p: sha256(p.encode()).digest())
+    assert selected == set(ranked[:2])
+    recorded = {ranked[1]}
+    resumed = kt.select_games(reversed(paths), pattern, 2)
+    assert resumed == selected and resumed - recorded == {ranked[0]}
+    assert kt.select_games(paths, pattern, None) == set(paths[:3])
+
+
+def test_incomplete_coverage_and_outcome_groups(tmp_path):
+    header = HEADER | {'expected_games': 1}
+    checkpoint = dict(type='game', attempt=1, game=GAME, preparation='conversion timeout', pg_sha256=None)
+    path = tmp_path / 'progress.jsonl'
+    with path.open('wb') as stream:
+        for row in (header, checkpoint):
+            kt.append(stream, row)
+    replay, runs = maps.read_recording(path, 'keiren')
+    assert replay['attempted_games'] == 1
+    complete, message = maps.campaign_status('keiren', {GAME}, replay['attempted_games'], runs)
+    assert not complete and 'Incomplete campaign' in message and '0 of 4' in message
+    row = dict(game=GAME, attempt=1, pg_sha256=None, outcome='conversion timeout', final_pair=None)
+    with path.open('ab') as stream:
+        for b in kt.BACKENDS[:-1]:
+            kt.append(stream, row | {'backend': b})
+    _, runs = maps.read_recording(path, 'keiren')
+    assert not maps.campaign_status('keiren', {GAME}, 1, runs)[0]
+    with path.open('ab') as stream:
+        kt.append(stream, row | {'backend': kt.BACKENDS[-1]})
+    _, runs = maps.read_recording(path, 'keiren')
+    assert maps.campaign_status('keiren', {GAME}, 1, runs)[0]
+    catalog = maps.release_games('keiren')
+    with pytest.raises(ValueError, match='expected_games'):
+        maps.read_recording(path, 'keiren', catalog=catalog)
+    assert not maps.campaign_status('keiren', {'other.gm'}, 1, runs)[0]
+    with pytest.raises(ValueError, match='unknown keiren release member'):
+        maps.read_recording(path, 'keiren', catalog={'other.gm'})
+    statuses = ['complete', 'partial', 'timeout', 'out of memory', 'crash', 'unsupported acceptance',
+                'conversion out of memory', 'conversion timeout', 'input memory limit', 'priority depth limit']
+    rows = {o: dict(outcome=o, seconds=1 if i < 5 else None) for i, o in enumerate(statuses)}
+    assert maps.outcomes(rows, 11) == {
+        'Recorded': 10, 'Solver runs': 5, 'Solved': 1, 'Partial': 1, 'Timeout': 1, 'Failed': 7,
+        'Conversion': 3, 'Memory': 2, 'Crash': 1, 'Other failures': 1, 'Missing': 1}
+
+
+@native
+@pytest.mark.parametrize('name', (*kt.BACKENDS, 'zielonka'))
+def test_verified_stats_only(name):
+    binary, *flags, fmt = kt.commands()[name]
+    assert fmt == '--format=stats'
+    cli = [BUILD / binary, *flags]
+    game = ROOT / 'tests/games/strahler_two.pg'
+    def run(*options):
+        return subprocess.run([*cli, *options, game], capture_output=True, timeout=5)
+    dot = run('--stats')
+    stats = run(fmt)
+    assert dot.returncode == stats.returncode == 0
+    assert dot.stdout and stats.stdout == b''
+    assert stats.stderr == dot.stderr and b'start:' in stats.stderr
+    rejected = run(fmt, '--no-verify')
+    assert rejected.returncode == 2 and b'verification' in rejected.stderr
+
+
+def test_unequal_ad_ks(tmp_path):
+    stats = tmp_path / 'rounds'
+    stats.write_text('iter-shave: round=1 t=0 shaved=1 even=1 odd=0\n'
+                     'iter-shave: round=2 t=1 shaved=3 even=1 odd=2\n'
+                     'lifting even: H=1 K=1 t=1\nlifting odd: H=2 K=2 t=1\n'
+                     'start: vertex=0 winner=even\n')
+    row = kt.stats_summary('lifting-adaptive+iter', stats, 'complete', 4)
+    assert row['pairs_used'] == [(1, 0), (2, 1)]
+    assert row['final_pair'] == [2, 1] and row['won'] == [2, 2]
+
+
+@pytest.mark.parametrize('vertices', ['0 0 0 0;\n', '0 0 0 0;\n0 0 0 0;\n',
+                                      '0 0 0 0;\n2 0 0 0;\n', '0 0 0 2;\n1 0 0 0;\n'])
+def test_invalid_zero_exit_conversion(tmp_path, vertices):
+    pg = tmp_path / 'input.part'
+    pg.write_text('parity 2;\n' + vertices)
+    state = dict(conversion=dict(returncode=0, outcome='complete'))
+    outcome = kt.inspect_pg(state, pg, True, args(), lambda: None, 1 << 20)
+    assert outcome == 'conversion invalid output'
+    assert state['conversion']['outcome'] == 'invalid output' and 'vertices' not in state
+
+
+@native
+def test_restart_after_one_backend(tmp_path):
+    work = tmp_path / 'scratch'
+    work.mkdir()
+    game = 'games/example.gm'
+    pg = (ROOT / 'tests/games/strahler_two.pg').read_bytes()
+    path = tmp_path / 'journal'
+    commands = {name: [BUILD / binary, *flags] for name, (binary, *flags) in kt.commands().items()}
+    cfg = args('pm-strahler')
+    with zipfile.ZipFile(tmp_path / 'inputs', 'w') as archive, path.open('a+b') as stream:
+        archive.writestr(game + '.bz2', bz2.compress(pg))
+        member = archive.getinfo(game + '.bz2')
+        state, rows = kt.resume(stream, HEADER)
+        kt.measure_game(cfg, archive, member, game, 'part', work, None, {}, commands,
+                        state, rows, stream, lambda: None)
+        first = path.read_bytes()
+        stream.write(b'{"game":')
+    # A stopped worker has published its verified PG and only the first backend row.
+    cached = work / ('game-' + sha256(game.encode()).hexdigest())
+    cached.mkdir()
+    (cached / 'input.pg').write_bytes(pg)
+    cfg.backends = ('pm-strahler', 'lifting')
+    with path.open('a+b') as stream:
+        state, rows = kt.resume(stream, HEADER)
+        assert path.read_bytes() == first
+        kt.measure_game(cfg, None, member, game, 'part', work, None, {}, commands,
+                        state, rows, stream, lambda: None)
+        assert path.read_bytes().startswith(first)
+        new, = map(json.loads, path.read_bytes()[len(first):].splitlines())
+        assert (new['backend'], new['outcome'], new['pg_sha256']) == ('lifting', 'complete', sha256(pg).hexdigest())
+        with pytest.raises(ValueError, match='provenance'):
+            kt.resume(stream, HEADER | {'jobs': 2})
+    _, runs = maps.read_recording(path, 'keiren')
+    assert runs['lifting'][game]['reference'] == runs['pm-strahler'][game]['reference']
+    with pytest.raises(ValueError, match='differs from checkpoint'):
+        maps.apply_record(state, rows, new | {'pg_sha256': '0' * 64})
+
+
+def test_failed_conversion_resume_and_retry(tmp_path):
+    cfg = args('lifting', 'pm-strahler')
+    cfg.set = 'syntcomp'
+    game = 'example.ehoa'
+    hoa = b'HOA: v1\nacc-name: Rabin 1\n'
+    checkpoint = dict(type='game', attempt=1, game=game, archive='part', member=game,
+                      preparation='conversion timeout', conversion={'outcome': 'timeout'},
+                      reference=None, pg_sha256=None, ehoa_sha256=sha256(hoa).hexdigest())
+    first = dict(game=game, backend='lifting', attempt=1, pg_sha256=None, final_pair=None,
+                 outcome='conversion timeout', seconds=None)
+    with zipfile.ZipFile(tmp_path / 'zip', 'w') as archive, (tmp_path / 'journal').open('a+b') as stream:
+        archive.writestr(game, hoa)
+        member = archive.getinfo(game)
+        header = HEADER | {'set': 'syntcomp'}
+        for row in (header, checkpoint, first):
+            kt.append(stream, row)
+        state, runs = kt.resume(stream, header)
+        kt.measure_game(cfg, None, member, game, 'part', tmp_path, 'knor', {}, {}, state, runs, stream, lambda: None)
+        assert runs['pm-strahler'][game]['outcome'] == 'conversion timeout'
+        cfg.retry_failed = True
+        cfg.backends = ['pm-strahler']
+        kt.measure_game(cfg, archive, member, game, 'part', tmp_path, 'knor', {}, {}, state, runs, stream, lambda: None)
+        state, runs = kt.resume(stream, header)
+        assert state[game]['conversion']['detail'] == 'Rabin'
+        for b in ('lifting', 'pm-strahler'):
+            assert runs[b][game]['attempt'] == 2 and runs[b][game]['outcome'] == 'unsupported acceptance'
+
+
+def test_skip_proofs_and_known_reference():
+    index = kt.keiren_index(ROOT / 'keiren/results.csv')
+    assert sum(kt.skip_reason(i, 'lifting') == 'priority depth limit' for i in index.values()) == 115
+    largest = max(index.values(), key=lambda i: i.get('edges', 0))
+    assert all(kt.skip_reason(largest, b) == 'input memory limit' for b in (*kt.BACKENDS, 'zielonka'))
+    assert kt.skip_reason({'distinct_priorities': 1025, 'maximum_priority': 1024}, 'lifting') is None
+    assert kt.skip_reason({'distinct_priorities': 2000}, 'pm-strahler') is None
+    for game, won in maps.OINK.items():
+        ref = kt.reference(dict(game=game, **index[game]), {}, None, args(), lambda: None)
+        assert ref['published_start'] == 'odd' and (ref['start_winner'], ref['won']) == ('even', won)
+
+
+@pytest.mark.parametrize('ref', [{'source': 'zielonka', 'outcome': 'timeout'},
+                                 {'source': 'reference_solution', 'start_winner': 'even'}])
+def test_cross_checks_before_histograms(ref):
+    base = dict(pg_sha256='a' * 64, outcome='complete', final_pair=[1, 0], reference=ref,
+                start_winner='even', won=[2, 1])
+    runs = {'ad': {'g': base.copy()}, 'pm': {'g': base | {'won': [1, 2]}}}
+    maps.adjudicate(runs)
+    assert all(rows['g']['winner_check'] == 'contradiction' and not maps.histogram(rows, rows)
+               for rows in runs.values())
+    runs['pm']['g']['won'] = [2, 1]
+    maps.adjudicate(runs)
+    assert all(maps.histogram(rows, rows).total() == 1 for rows in runs.values())
+    single = {'ad': {'g': base | {'reference': {'outcome': 'timeout'}}}}
+    maps.adjudicate(single)
+    assert single['ad']['g']['winner_check'] == 'unchecked'
+
+
+def test_scratch_and_member_failures_leave_later_members_schedulable(tmp_path):
+    cfg = args('lifting')
+    cfg.set = 'syntcomp'
+    cfg.scratch_bytes = 40
+    work = tmp_path / 'scratch'
+    work.mkdir()
+    with zipfile.ZipFile(tmp_path / 'zip', 'w') as archive, (tmp_path / 'journal').open('a+b') as stream:
+        state, rows = kt.resume(stream, HEADER | {'set': 'syntcomp'})
+        for game, data, expected in [('large', b'X' * 41, 'scratch limit'),
+                                     ('bad', b'acc-name:\n', 'member error'),
+                                     ('next', b'acc-name: generalized-Buchi 2\n', 'unsupported acceptance')]:
+            archive.writestr(game, data)
+            kt.measure_game(cfg, archive, archive.getinfo(game), game, 'part', work, 'knor', {}, {},
+                            state, rows, stream, lambda: None)
+            assert rows['lifting'][game]['outcome'] == expected
+            assert rows['lifting'][game]['seconds'] is None
+            assert kt.retryable_outcome(state[game]['preparation']) == (game != 'next')
+        assert len(rows['lifting']) == 3 and not list(work.iterdir())
+
+
+def test_reference_mismatch_quarantines_all_raw_pairs():
+    row = dict(pg_sha256='a' * 64, outcome='complete', final_pair=[2, 1],
+               start_winner='odd', won=[0, 3], reference={'start_winner': 'even'})
+    runs = {'ad': {'g': row.copy()}, 'pm': {'g': row.copy()}}
+    maps.adjudicate(runs)
+    assert all(r['g']['reference_agrees'] is False and r['g']['final_pair'] == [2, 1]
+               and not maps.histogram(r, r) for r in runs.values())
+
+
+def test_native_scratch_limit_is_hard(tmp_path):
+    out = tmp_path / 'out'
+    limit = 1 << 20
+    query = 'import resource; print(*resource.getrlimit(resource.RLIMIT_FSIZE))'
+    result = kt.run_native([sys.executable, '-c', query], kt.DEVNULL, out, tmp_path / 'err',
+                           5, lambda: None, limit, solver=False)
+    assert result['outcome'] == 'complete' and out.read_text().split() == [str(limit)] * 2
+
+
+def single_vertex_completion(name):
+    fields = dict(k=1, depth=1) if name.startswith('pm-') else dict(K=1, H=1)
+    t = int(name == 'pm-strahler')
+    return dict(outcome='complete', final_pair=[1, t], won=[1, 0], start_winner='even',
+                parameters={p: dict(fields, t=t) for p in kt.PLAYERS},
+                pairs_used=[[1, 0]] if name in maps.ITERATIVE else None)
+
+
+def measure_local(tmp_path, cfg, pg):
+    path = tmp_path / 'journal'
+    work = tmp_path / 'scratch'
+    work.mkdir(exist_ok=True)
+    with zipfile.ZipFile(tmp_path / 'inputs', 'w') as archive, path.open('a+b') as stream:
+        archive.writestr(GAME + '.bz2', bz2.compress(pg))
+        state, rows = kt.resume(stream, HEADER)
+        offset = stream.tell()
+        kt.measure_game(cfg, archive, archive.getinfo(GAME + '.bz2'), GAME, 'part', work, None,
+                        {GAME: dict(vertices=1, edges=1, distinct_priorities=1, maximum_priority=0)},
+                        kt.commands(), state, rows, stream, lambda: None)
+    return [json.loads(line) for line in path.read_bytes()[offset:].splitlines()]
+
+
+def test_restore_failure_preserves_measurements_until_hash_matches(tmp_path, monkeypatch):
+    pg = (ROOT / 'tests/games/even_loop.pg').read_bytes()
+    cfg = args('pm-strahler')
+    calls = []
+
+    def solve(name, command, game, *unused):
+        assert game.read_bytes() == pg
+        calls.append(name)
+        return single_vertex_completion(name)
+
+    monkeypatch.setattr(kt, 'solve', solve)
+    measure_local(tmp_path, cfg, pg)
+    path = tmp_path / 'journal'
+    _, first = maps.read_recording(path, 'keiren')
+    cfg.backends = ('pm-strahler', 'lifting')
+
+    def offline(*unused):
+        raise OSError('offline')
+
+    with monkeypatch.context() as patch:
+        patch.setattr(kt, 'extract', offline)
+        failure, = measure_local(tmp_path, cfg, pg)
+        assert failure['detail'] == 'offline'
+    mismatch, = measure_local(tmp_path, cfg, pg + b'\n')
+    assert 'pg_sha256 mismatch' in mismatch['detail']
+    for event in (failure, mismatch):
+        assert event['type'] == 'restore_failure' and event['backends'] == ['lifting']
+        assert event['attempt'] == 1 and event['pg_sha256'] == sha256(pg).hexdigest()
+    _, restored = maps.read_recording(path, 'keiren')
+    assert restored == first
+    assert maps.histogram(restored['pm-strahler'], [GAME]) == {(1, 1): 1}
+    new, = measure_local(tmp_path, cfg, pg)
+    assert (new['backend'], new['attempt'], new['pg_sha256']) == ('lifting', 1, mismatch['pg_sha256'])
+    _, final = maps.read_recording(path, 'keiren')
+    assert final['pm-strahler'] == first['pm-strahler']
+    assert final['lifting'][GAME]['reference'] == first['pm-strahler'][GAME]['reference']
+    assert calls == ['zielonka', 'pm-strahler', 'lifting']
+
+
+@pytest.mark.parametrize('failed', ['zielonka', 'pm-strahler'])
+def test_retry_only_failed_solver_on_pinned_pg(tmp_path, monkeypatch, failed):
+    cfg = args(*kt.BACKENDS)
+    pg = (ROOT / 'tests/games/even_loop.pg').read_bytes()
+    calls = []
+
+    def solve(name, command, game, *unused):
+        assert game.read_bytes() == pg
+        calls.append(name)
+        if name == failed and calls.count(name) == 1:
+            return dict(outcome='timeout', seconds=5)
+        if failed == 'pm-strahler' and name == 'lifting':
+            return dict(outcome='partial', seconds=1)
+        return single_vertex_completion(name) | dict(seconds=len(calls))
+
+    monkeypatch.setattr(kt, 'solve', solve)
+    records = measure_local(tmp_path, cfg, pg)
+    path = tmp_path / 'journal'
+    _, first = maps.read_recording(path, 'keiren')
+    duplicate, = (r for r in records if r.get('outcome') == 'timeout'
+                  or (r.get('reference') or {}).get('outcome') == 'timeout')
+    with path.open('a+b') as stream:
+        state, rows = kt.resume(stream, HEADER)
+        with pytest.raises(ValueError, match='Duplicate record'):
+            maps.apply_record(state, rows, duplicate)
+    calls_before = len(calls)
+    assert measure_local(tmp_path, cfg, pg) == []
+    cfg.retry_failed = True
+    mismatch, = measure_local(tmp_path, cfg, pg + b'\n')
+    assert mismatch['type'] == 'restore_failure' and 'pg_sha256 mismatch' in mismatch['detail']
+    assert maps.read_recording(path, 'keiren')[1] == first
+    replacement, = measure_local(tmp_path, cfg, pg)
+    assert calls[calls_before:] == [failed]
+    assert replacement['retry'] and replacement['attempt'] == 1 and replacement['pg_sha256'] == sha256(pg).hexdigest()
+    assert replacement.get('backend', replacement.get('type')) == ('reference' if failed == 'zielonka' else failed)
+    _, final = maps.read_recording(path, 'keiren')
+    for name in kt.BACKENDS:
+        row = final[name][GAME]
+        if first[name][GAME]['outcome'] == 'partial':
+            assert row == first[name][GAME]
+            continue
+        assert row['winner_check'] == 'reference' and row['outcome'] == 'complete'
+        if name != failed:
+            assert row['seconds'] == first[name][GAME]['seconds']
+    assert measure_local(tmp_path, cfg, pg) == []
+
+
+def stamp(binary):
+    binary.with_suffix('.provenance.json').write_text(json.dumps(dict(
+        sha256=kt.sha256(binary), source_commit='a' * 40, patch_sha256='b' * 64)))
+
+
+@native
+def test_archive_listing_failures_continue_and_recover(tmp_path, monkeypatch):
+    parts = ('unavailable', 'empty', 'later')
+    catalog = {name: {} for name in [GAME, *(f'{p}/games/recovered.gm' for p in parts[:2])]}
+    monkeypatch.setattr(kt, 'keiren_index', lambda _: catalog)
+    monkeypatch.setattr(kt.keiren, 'ARCHIVES', {part: part for part in parts})
+    monkeypatch.setattr(kt.keiren, 'remote_zip', lambda part, check: zipfile.ZipFile(tmp_path / part))
+    pg = (ROOT / 'tests/games/even_loop.pg').read_bytes()
+    for part in parts[1:]:
+        with zipfile.ZipFile(tmp_path / part, 'w') as archive:
+            if part == 'later':
+                archive.writestr(GAME + '.bz2', bz2.compress(pg))
+    cfg = args('lifting')
+    cfg.build_dir, cfg.games, cfg.max_games = tmp_path, re.compile('example'), 1
+    for name in ('pg2adot', 'pg2pmdot'):
+        binary = tmp_path / name
+        binary.symlink_to(BUILD / name)
+        stamp(binary)
+    work = tmp_path / 'scratch'
+    work.mkdir()
+    path = tmp_path / 'journal'
+    with path.open('a+b') as stream:
+        for backend in ('lifting', 'pm-strahler'):
+            cfg.backends = [backend]
+            with pytest.raises(ValueError, match='Incomplete campaign.*unavailable, empty'):
+                kt.collect(cfg, stream, work, lambda: None)
+            rows = list(map(json.loads, path.read_bytes().splitlines()))
+            assert rows[-1]['backend'] == backend and rows[-1]['outcome'] == 'complete'
+            errors = [r for r in rows if r.get('type') == 'archive_error']
+            assert [r['archive'] for r in errors[-2:]] == list(parts[:2])
+            assert 'Empty Figshare part' in errors[-1]['detail']
+        for part in parts[:2]:
+            with zipfile.ZipFile(tmp_path / part, 'w') as archive:
+                archive.writestr(f'{part}/games/recovered.gm.bz2', bz2.compress(pg))
+        cfg.games, cfg.max_games = re.compile('games/'), None
+        kt.collect(cfg, stream, work, lambda: None)
+    _, runs = maps.read_recording(path, 'keiren')
+    assert list(runs['lifting']) == [GAME]
+    assert len(runs['pm-strahler']) == 3
+
+
+@pytest.mark.parametrize('dataset', kt.COUNTS)
+def test_stats_preflight_rejects_stamped_old_build_before_dataset(tmp_path, monkeypatch, dataset):
+    cfg = args('lifting')
+    cfg.set, cfg.build_dir = dataset, tmp_path
+    for name in ('pg2adot', 'pg2pmdot'):
+        binary = tmp_path / name
+        binary.write_text('#!/bin/sh\necho "unknown option --format=stats" >&2\nexit 2\n')
+        binary.chmod(0o755)
+        stamp(binary)
+    cfg.knor = tmp_path / 'pg2adot'
+    monkeypatch.setattr(kt, 'keiren_index', lambda *_: pytest.fail('opened Keiren index'))
+    monkeypatch.setattr(kt, 'keiren_members', lambda *_: pytest.fail('opened dataset'))
+    work = tmp_path / 'scratch'
+    work.mkdir()
+    with (tmp_path / 'journal').open('a+b') as stream:
+        with pytest.raises(ValueError, match='--format=stats preflight failed.*unknown option'):
+            kt.collect(cfg, stream, work, lambda: None)
+        assert stream.tell() == 0
+
+
+@pytest.mark.parametrize('dataset,expected', [('keiren', 461), ('syntcomp', 213)])
+def test_published_universal_hosts(dataset, expected):
+    catalog = maps.release_games(dataset)
+    header, runs = maps.read_recording(kt.DATA / f'{dataset}.jsonl', dataset, strict=True, catalog=catalog)
+    assert maps.campaign_status(dataset, catalog, header['attempted_games'], runs)[0]
+    assert all(maps.summary(rows)[3] == 0 for rows in runs.values())
+    solved = [r for r in runs['lifting'].values() if r['outcome'] == 'complete']
+    assert len(solved) == expected
+    for row in solved:
+        t = row['vertices'].bit_length() - 1
+        assert row['final_pair'][1] == t
+        for p in row['parameters'].values():
+            assert (p['t'], p['K']) == (t, min(p['H'], t + 1))
+
+
+def test_replay_checks_completed_pairs_counts_and_game_replacement(tmp_path):
+    rows = {b: {} for b in kt.BACKENDS}
+    state = {}
+    checkpoint = dict(type='game', attempt=1, game=GAME, pg_sha256='a' * 64,
+                      vertices=2, preparation='ready', reference={'start_winner': 'even'})
+    maps.apply_record(state, rows, checkpoint)
+    backend = 'pm-strahler-adaptive+iter'
+    row = dict(game=GAME, backend=backend, attempt=1, pg_sha256=checkpoint['pg_sha256'],
+               outcome='complete', final_pair=[2, 1], won=[2, 0], start_winner='even',
+               parameters={side: dict(k=2, t=1, depth=1) for side in kt.PLAYERS},
+               pairs_used=[[1, 0], [1, 1], [2, 0], [2, 1]])
+    for change in (dict(final_pair=[1, 1]), dict(pairs_used=[[1, 0]]), dict(won=[3, 0]),
+                   dict(won=[3, -1]), dict(start_winner='odd')):
+        with pytest.raises(ValueError):
+            maps.apply_record(state, rows, row | change)
+    for change in (dict(pairs_used=[[1, 0], [2, 1]]),
+                   dict(pairs_used=[[1, 0], [1, 2], [2, 0], [2, 1]]),
+                   dict(reference={'start_winner': 'odd'}), dict(vertices=3), dict(ehoa_sha256='other')):
+        with (tmp_path / 'journal').open('a+b') as stream, pytest.raises(ValueError):
+            kt.record(stream, state, rows, row | change)
+        assert not (tmp_path / 'journal').read_bytes() and GAME not in rows[backend]
+    for name in kt.BACKENDS:
+        bad = single_vertex_completion(name)
+        t = 0 if name == 'pm-strahler' else 2
+        for side in bad['parameters'].values():
+            side['t'] = t
+        with pytest.raises(ValueError, match='Invalid final pair'):
+            maps.check_completion(dict(bad, game=GAME, backend=name, final_pair=[1, t]), 1)
+    maps.apply_record(state, rows, row)
+    with pytest.raises(ValueError, match='checkpoint sequence'):
+        maps.apply_record(state, rows, checkpoint | dict(attempt=2))
+    assert rows[backend][GAME]['final_pair'] == [2, 1]
+
+
+@pytest.mark.parametrize('field,value', [('start_winner', 'even'), ('won', [8, 0])])
+def test_game_checkpoint_rejects_measurement_fields(field, value):
+    checkpoint = dict(type='game', game=GAME, attempt=1, preparation='ready', pg_sha256='a' * 64,
+                      reference={'start_winner': 'even'})
+    with pytest.raises(ValueError, match=field):
+        maps.apply_record({}, {}, checkpoint | {field: value})
+
+
+@pytest.mark.parametrize('backend,endpoint,parameters', [
+    ('pm-strahler', [4, 3], dict(k=4, t=3, depth=3)),
+    ('lifting', [3, 3], dict(K=3, t=3, H=3)),
+])
+def test_replay_checks_heights_against_compact_maximum(backend, endpoint, parameters):
+    common = dict(game=GAME, attempt=1, pg_sha256='a' * 64)
+    state, runs = {}, {backend: {}}
+    maps.apply_record(state, runs, dict(common, type='game', preparation='ready', vertices=8,
+                                       compact_maximum=2, reference={'start_winner': 'even'}))
+    row = dict(common, backend=backend, outcome='complete', final_pair=endpoint, start_winner='even',
+               won=[8, 0], parameters={side: parameters for side in kt.PLAYERS})
+    with pytest.raises(ValueError, match='compact maximum'):
+        maps.apply_record(state, runs, row)
+
+
+def test_plain_pm_visited_maxima_include_earlier_trials():
+    row = dict(backend='pm-strahler', final_pair=[4, 2], winner_check='reference',
+               won=[16, 0], parameters={'odd': {'depth': 3}})
+    assert maps.visited_maxima({GAME: row}) == (4, 4)
+
+
+def test_historical_completion_consistency(tmp_path):
+    header = dict(HEADER, schema=1)
+    row = dict(single_vertex_completion('lifting'), game=GAME, backend='lifting', vertices=1,
+               reference={'start_winner': 'even'}, pg_sha256='a' * 64)
+    path = tmp_path / 'old.jsonl'
+    with path.open('wb') as stream:
+        for record in (header, row):
+            kt.append(stream, record)
+    assert maps.read_recording(path, 'keiren')[1]['lifting'][GAME]['winner_check'] == 'reference'
+    with path.open('ab') as stream:
+        kt.append(stream, dict(row, game='other', final_pair=[6, 23]))
+    with pytest.raises(ValueError, match='Invalid final pair'):
+        maps.read_recording(path, 'keiren')

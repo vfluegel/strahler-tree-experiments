@@ -1,0 +1,15 @@
+Vertices=875281, priorities={0,1,2}, each cycle contains priority 0
+Round 1: active=875281 safe=15120 Odd attractor to safe=59472 native shaved=59472 exact_match=True
+Round 2: active=815809 safe=48960 Odd attractor to safe=63360 native shaved=63360 exact_match=True
+Round 3: active=752449 safe=15936 Odd attractor to safe=29184 native shaved=29184 exact_match=True
+Round 4: active=723265 safe=10560 Odd attractor to safe=29056 native shaved=29056 exact_match=True
+Round 5: active=694209 safe=28096 Odd attractor to safe=64320 native shaved=64320 exact_match=True
+Round 6: active=629889 safe=46144 Odd attractor to safe=102528 native shaved=102528 exact_match=True
+Round 7: active=527361 safe=52416 Odd attractor to safe=72192 native shaved=72192 exact_match=True
+Round 8: active=455169 safe=16928 Odd attractor to safe=46465 native shaved=46465 exact_match=True
+Round 9: active=408704 safe=42656 Odd attractor to safe=92800 native shaved=92800 exact_match=True
+Round 10: active=315904 safe=65568 Odd attractor to safe=132000 native shaved=132000 exact_match=True
+Round 11: active=183904 safe=66592 Odd attractor to safe=94432 native shaved=94432 exact_match=True
+Round 12: active=89472 safe=22208 Odd attractor to safe=40512 native shaved=40512 exact_match=True
+Round 13: active=48960 safe=21760 Odd attractor to safe=35328 native shaved=35328 exact_match=True
+Round 14: active=13632 safe=13632 Odd attractor to safe=13632 native shaved=13632 exact_match=True

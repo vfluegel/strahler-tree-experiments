@@ -1,7 +1,7 @@
 {
   "seed": 20261019,
   "parameters": {
-    "binary": "/tmp/strahler-research-bin/pg2adot",
+    "binary": "pg2adot",
     "seed": 20261019,
     "n": "1",
     "h": "1",
@@ -11,7 +11,7 @@
     "samples": 0,
     "cpu_seconds": 1200,
     "timeout": 2,
-    "output": "/tmp/disagreements-examples.json",
+    "output": "disagreements-examples.json",
     "no_shrink": false
   },
   "cpu_seconds": 2.59411,

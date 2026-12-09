@@ -1,0 +1,5 @@
+strahler: round=1 result=partial unresolved=815809
+even: k=2 t=7 depth=1 vertices=875281 lifts=79181953 attempts=131210987 non_top=0 top=875281 attracted=0
+odd: k=2 t=7 depth=2 vertices=875281 lifts=32265586 attempts=43841322 non_top=59472 top=815809 attracted=0
+start: vertex=0 winner=unresolved
+elapsed=13.05 maxrss_kib=250784 exit=0

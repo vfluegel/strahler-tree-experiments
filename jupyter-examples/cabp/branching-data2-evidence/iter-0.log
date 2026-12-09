@@ -1,0 +1,6 @@
+iter-shave: rounds=1 shaved=0
+strahler: round=1 result=partial unresolved=875281
+even: k=2 t=0 depth=1 vertices=875281 lifts=875281 attempts=2344322 non_top=0 top=875281 attracted=0
+odd: k=2 t=0 depth=2 vertices=875281 lifts=875281 attempts=2344322 non_top=0 top=875281 attracted=0
+start: vertex=0 winner=unresolved
+elapsed=1.27 maxrss_kib=240028 exit=0

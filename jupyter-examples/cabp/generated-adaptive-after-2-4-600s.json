@@ -1,0 +1,5058 @@
+{
+ "family": "cabp",
+ "timeout_seconds": 600,
+ "memory_gib": 2,
+ "jobs": 2,
+ "reference_algorithm": "zielonka",
+ "reference_timeout_seconds": 600,
+ "memory_cap_enforced": true,
+ "report_size_cap_gib": 2,
+ "python_version": "3.14.10",
+ "source_commit": "4936190fc865ad61db35fc3f9ed65bdbc5d11774",
+ "worker_bundle_sha256": "cc936b4c0f62617379cdb1759d6499cc41acef91f9af6f6c43bb3d11acbb79ac",
+ "worker_sha256": "c5fae9de0f67a998315992778a76ac371a29aeea017e3274bcde79121d81bcd6",
+ "pair_plan_sha256": "144dc661b4958dcd235d14b2c3f588dcccb8e6ebdb5d300cc1d697fd1d3d4a61",
+ "ijson_version": "3.6.0",
+ "machine": "Linux x86_64, 4 CPUs",
+ "fixture_sha256": {
+  "cabp-strong-bisim-data5": "72d065a6e43e9441208fdc76c0e3f43af1d93b43eb44ba3230704fe3dfb4e563",
+  "cabp-strong-bisim-data6": "844bd3e026f31a0370d0b2124c0dd7267d2d9bab3d02539227b0843aaf57ee36",
+  "cabp-strong-bisim-data8": "26add1f32d69e7b0d77375882c56d00891df5773ed82627edbabb50aed7df14c"
+ },
+ "pinned_fixtures": {
+  "cabp-strong-bisim-data5": "fixtures/72d065a6e43e9441208fdc76c0e3f43af1d93b43eb44ba3230704fe3dfb4e563/cabp-data5-strong-bisim.pg.bz2",
+  "cabp-strong-bisim-data6": "fixtures/844bd3e026f31a0370d0b2124c0dd7267d2d9bab3d02539227b0843aaf57ee36/cabp-data6-strong-bisim.pg.bz2",
+  "cabp-strong-bisim-data8": "fixtures/26add1f32d69e7b0d77375882c56d00891df5773ed82627edbabb50aed7df14c/cabp-data8-strong-bisim.pg.bz2"
+ },
+ "build_provenance": {
+  "pg2adot": {
+   "source_commit": "4936190fc865ad61db35fc3f9ed65bdbc5d11774",
+   "patch_sha256": "0e5a0314aba5fa8dfe3cf07af065f6feacaf3cde3d024187338cc8a9490c4b3a",
+   "sha256": "51d3fee21d281a7e21c2274ca34488c0545d5173aa7ec9e050c75db49b77cfe6"
+  },
+  "pg2pmdot": {
+   "source_commit": "4936190fc865ad61db35fc3f9ed65bdbc5d11774",
+   "patch_sha256": "0e5a0314aba5fa8dfe3cf07af065f6feacaf3cde3d024187338cc8a9490c4b3a",
+   "sha256": "3078513c20424a394a505ca9bc4e03e553ef1d748954ccb17dc8f8752c6a1a54"
+  }
+ },
+ "binary_sha256": {
+  "pg2adot": "51d3fee21d281a7e21c2274ca34488c0545d5173aa7ec9e050c75db49b77cfe6",
+  "pg2pmdot": "3078513c20424a394a505ca9bc4e03e553ef1d748954ccb17dc8f8752c6a1a54"
+ },
+ "version": "pg2adot 0.4.2.dev72+g4936190.dirty (git v0.4.1-72-g4936190-dirty)",
+ "pm_algorithm": "strahler",
+ "requested_pm_backend": "simd",
+ "lifting_backends": {
+  "STRAHLER_AD_BACKEND": "auto",
+  "STRAHLER_PM_BACKEND": "simd"
+ },
+ "timing": "End-to-end worker including decompression, solve, verification, output and winner checks. Local Zielonka uses verified winner-only JSON. local_solve_seconds times the decomposition before verification.",
+ "games": [
+  "cabp-strong-bisim-data5",
+  "cabp-strong-bisim-data6",
+  "cabp-strong-bisim-data8"
+ ],
+ "orders": [
+  "lexicographic",
+  "ratio",
+  "table",
+  "monotone-tab"
+ ],
+ "backends": [
+  "AD",
+  "AD+iter",
+  "AD-sym",
+  "AD-sym+iter",
+  "PM",
+  "PM+iter"
+ ],
+ "fixed_backends": [],
+ "pairs": null,
+ "strpm_kernel": "canonical-prefix",
+ "bundled_reference_sha256": {
+  "cabp-strong-bisim-data5": "57d56743bc8035441c5ae9ea96a15fb3e37384417e74ddfd744d79ac63206c62",
+  "cabp-strong-bisim-data6": "abc831471352f1000bddc7200fa9f7cbed644a3bd6617482fc4bcc4d9daa9cec",
+  "cabp-strong-bisim-data8": "ce0d076184db3363e659c17cefac7de427583075bc092066469be27398879fbc"
+ },
+ "frontier_anchor_sha256": {
+  "adaptive-data2-600s.json": "cdfb3be9807865f6f09b0aca991915fd9e9b7a235de218515af48904adfa1e57",
+  "adaptive-data4-600s.json": "21e485c7a2a9919a421f79451c548d2983e19a1417cbffbf39552424b30d6374"
+ },
+ "recorded_utc": "2026-12-08T05:40:45+00:00",
+ "complete": true,
+ "references": [
+  {
+   "game": "cabp-strong-bisim-data5",
+   "seconds": 1.759,
+   "timeout_seconds": 600,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": null,
+   "parameters": [
+    {},
+    {}
+   ],
+   "unresolved": 0,
+   "won": [
+    0,
+    480104
+   ],
+   "winner_sha256": [
+    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "837564b0760a6d3c047f91cec70855cf92e97310241cfeddb1c123dfaa365dc0"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": [
+    null,
+    {
+     "h": 3,
+     "H": 0,
+     "T": 0,
+     "S": 0,
+     "children": [
+      {
+       "h": 1,
+       "H": 1,
+       "T": 9242,
+       "S": 470861,
+       "children": []
+      }
+     ]
+    }
+   ],
+   "metrics": {
+    "trees": [
+     {
+      "nodes": 0,
+      "leaves": 0,
+      "internal_nodes": 0,
+      "height": 0,
+      "width": 0,
+      "max_arity": 0,
+      "mean_internal_arity": 0.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 0,
+      "mean_leaf_depth": 0.0,
+      "strahler": 0
+     },
+     {
+      "nodes": 2,
+      "leaves": 1,
+      "internal_nodes": 1,
+      "height": 2,
+      "width": 1,
+      "max_arity": 1,
+      "mean_internal_arity": 1.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 2,
+      "mean_leaf_depth": 2.0,
+      "strahler": 1
+     }
+    ],
+    "shaves": []
+   },
+   "native_cli_seconds": 0.477,
+   "report_bytes": 6500227,
+   "peak_rss_mib": 169.93,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation",
+   "bitset_file": "references/57d56743bc8035441c5ae9ea96a15fb3e37384417e74ddfd744d79ac63206c62.winners.gz",
+   "bitset_sha256": "57d56743bc8035441c5ae9ea96a15fb3e37384417e74ddfd744d79ac63206c62"
+  },
+  {
+   "game": "cabp-strong-bisim-data6",
+   "seconds": 2.326,
+   "timeout_seconds": 600,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": null,
+   "parameters": [
+    {},
+    {}
+   ],
+   "unresolved": 0,
+   "won": [
+    0,
+    643084
+   ],
+   "winner_sha256": [
+    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "cf4855a68c9e4e4024332d0e4b93a022265c07ce9a436d46803890ac3bab3565"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": [
+    null,
+    {
+     "h": 3,
+     "H": 0,
+     "T": 0,
+     "S": 0,
+     "children": [
+      {
+       "h": 1,
+       "H": 1,
+       "T": 12098,
+       "S": 630985,
+       "children": []
+      }
+     ]
+    }
+   ],
+   "metrics": {
+    "trees": [
+     {
+      "nodes": 0,
+      "leaves": 0,
+      "internal_nodes": 0,
+      "height": 0,
+      "width": 0,
+      "max_arity": 0,
+      "mean_internal_arity": 0.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 0,
+      "mean_leaf_depth": 0.0,
+      "strahler": 0
+     },
+     {
+      "nodes": 2,
+      "leaves": 1,
+      "internal_nodes": 1,
+      "height": 2,
+      "width": 1,
+      "max_arity": 1,
+      "mean_internal_arity": 1.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 2,
+      "mean_leaf_depth": 2.0,
+      "strahler": 1
+     }
+    ],
+    "shaves": []
+   },
+   "native_cli_seconds": 0.646,
+   "report_bytes": 8781948,
+   "peak_rss_mib": 169.93,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation",
+   "bitset_file": "references/abc831471352f1000bddc7200fa9f7cbed644a3bd6617482fc4bcc4d9daa9cec.winners.gz",
+   "bitset_sha256": "abc831471352f1000bddc7200fa9f7cbed644a3bd6617482fc4bcc4d9daa9cec"
+  },
+  {
+   "game": "cabp-strong-bisim-data8",
+   "seconds": 3.678,
+   "timeout_seconds": 600,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": null,
+   "parameters": [
+    {},
+    {}
+   ],
+   "unresolved": 0,
+   "won": [
+    0,
+    1036004
+   ],
+   "winner_sha256": [
+    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "67bc73d947f06bd0b64dc738f7aac56b46cecb61efc3e676ca43da3b0cb34c5b"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": [
+    null,
+    {
+     "h": 3,
+     "H": 0,
+     "T": 0,
+     "S": 0,
+     "children": [
+      {
+       "h": 1,
+       "H": 1,
+       "T": 18818,
+       "S": 1017185,
+       "children": []
+      }
+     ]
+    }
+   ],
+   "metrics": {
+    "trees": [
+     {
+      "nodes": 0,
+      "leaves": 0,
+      "internal_nodes": 0,
+      "height": 0,
+      "width": 0,
+      "max_arity": 0,
+      "mean_internal_arity": 0.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 0,
+      "mean_leaf_depth": 0.0,
+      "strahler": 0
+     },
+     {
+      "nodes": 2,
+      "leaves": 1,
+      "internal_nodes": 1,
+      "height": 2,
+      "width": 1,
+      "max_arity": 1,
+      "mean_internal_arity": 1.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 2,
+      "mean_leaf_depth": 2.0,
+      "strahler": 1
+     }
+    ],
+    "shaves": []
+   },
+   "native_cli_seconds": 1.057,
+   "report_bytes": 14354837,
+   "peak_rss_mib": 169.93,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation",
+   "bitset_file": "references/ce0d076184db3363e659c17cefac7de427583075bc092066469be27398879fbc.winners.gz",
+   "bitset_sha256": "ce0d076184db3363e659c17cefac7de427583075bc092066469be27398879fbc"
+  }
+ ],
+ "rows": [
+  {
+   "game": "cabp-strong-bisim-data5",
+   "backend": "AD",
+   "order": "lexicographic",
+   "seconds": 3.406,
+   "timeout_seconds": 600,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": [
+    1,
+    0
+   ],
+   "parameters": [
+    {
+     "H": 2,
+     "K": 1,
+     "t": 0
+    },
+    {
+     "H": 2,
+     "K": 1,
+     "t": 0
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    0,
+    480104
+   ],
+   "winner_sha256": [
+    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "837564b0760a6d3c047f91cec70855cf92e97310241cfeddb1c123dfaa365dc0"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": {
+    "trees": [
+     {
+      "nodes": 0,
+      "leaves": 0,
+      "internal_nodes": 0,
+      "height": 0,
+      "width": 0,
+      "max_arity": 0,
+      "mean_internal_arity": 0.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 0,
+      "mean_leaf_depth": 0.0,
+      "strahler": 0
+     },
+     {
+      "nodes": 2,
+      "leaves": 1,
+      "internal_nodes": 1,
+      "height": 2,
+      "width": 1,
+      "max_arity": 1,
+      "mean_internal_arity": 1.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 2,
+      "mean_leaf_depth": 2.0,
+      "strahler": 1
+     }
+    ],
+    "shaves": []
+   },
+   "native_cli_seconds": 2.177,
+   "report_bytes": 6500325,
+   "peak_rss_mib": 169.93,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "cabp-strong-bisim-data5",
+   "backend": "AD+iter",
+   "order": "lexicographic",
+   "seconds": 3.473,
+   "timeout_seconds": 600,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": [
+    1,
+    0
+   ],
+   "parameters": [
+    {
+     "H": 2,
+     "K": 1,
+     "t": 0
+    },
+    {
+     "H": 2,
+     "K": 1,
+     "t": 0
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    0,
+    480104
+   ],
+   "winner_sha256": [
+    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "837564b0760a6d3c047f91cec70855cf92e97310241cfeddb1c123dfaa365dc0"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": {
+    "trees": [
+     {
+      "nodes": 0,
+      "leaves": 0,
+      "internal_nodes": 0,
+      "height": 0,
+      "width": 0,
+      "max_arity": 0,
+      "mean_internal_arity": 0.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 0,
+      "mean_leaf_depth": 0.0,
+      "strahler": 0
+     },
+     {
+      "nodes": 2,
+      "leaves": 1,
+      "internal_nodes": 1,
+      "height": 2,
+      "width": 1,
+      "max_arity": 1,
+      "mean_internal_arity": 1.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 2,
+      "mean_leaf_depth": 2.0,
+      "strahler": 1
+     }
+    ],
+    "shaves": []
+   },
+   "native_cli_seconds": 2.239,
+   "report_bytes": 6500340,
+   "peak_rss_mib": 169.93,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "cabp-strong-bisim-data6",
+   "backend": "AD",
+   "order": "lexicographic",
+   "seconds": 4.548,
+   "timeout_seconds": 600,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": [
+    1,
+    0
+   ],
+   "parameters": [
+    {
+     "H": 2,
+     "K": 1,
+     "t": 0
+    },
+    {
+     "H": 2,
+     "K": 1,
+     "t": 0
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    0,
+    643084
+   ],
+   "winner_sha256": [
+    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "cf4855a68c9e4e4024332d0e4b93a022265c07ce9a436d46803890ac3bab3565"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": {
+    "trees": [
+     {
+      "nodes": 0,
+      "leaves": 0,
+      "internal_nodes": 0,
+      "height": 0,
+      "width": 0,
+      "max_arity": 0,
+      "mean_internal_arity": 0.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 0,
+      "mean_leaf_depth": 0.0,
+      "strahler": 0
+     },
+     {
+      "nodes": 2,
+      "leaves": 1,
+      "internal_nodes": 1,
+      "height": 2,
+      "width": 1,
+      "max_arity": 1,
+      "mean_internal_arity": 1.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 2,
+      "mean_leaf_depth": 2.0,
+      "strahler": 1
+     }
+    ],
+    "shaves": []
+   },
+   "native_cli_seconds": 2.956,
+   "report_bytes": 8782046,
+   "peak_rss_mib": 169.93,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "cabp-strong-bisim-data6",
+   "backend": "AD+iter",
+   "order": "lexicographic",
+   "seconds": 4.643,
+   "timeout_seconds": 600,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": [
+    1,
+    0
+   ],
+   "parameters": [
+    {
+     "H": 2,
+     "K": 1,
+     "t": 0
+    },
+    {
+     "H": 2,
+     "K": 1,
+     "t": 0
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    0,
+    643084
+   ],
+   "winner_sha256": [
+    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "cf4855a68c9e4e4024332d0e4b93a022265c07ce9a436d46803890ac3bab3565"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": {
+    "trees": [
+     {
+      "nodes": 0,
+      "leaves": 0,
+      "internal_nodes": 0,
+      "height": 0,
+      "width": 0,
+      "max_arity": 0,
+      "mean_internal_arity": 0.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 0,
+      "mean_leaf_depth": 0.0,
+      "strahler": 0
+     },
+     {
+      "nodes": 2,
+      "leaves": 1,
+      "internal_nodes": 1,
+      "height": 2,
+      "width": 1,
+      "max_arity": 1,
+      "mean_internal_arity": 1.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 2,
+      "mean_leaf_depth": 2.0,
+      "strahler": 1
+     }
+    ],
+    "shaves": []
+   },
+   "native_cli_seconds": 3.048,
+   "report_bytes": 8782061,
+   "peak_rss_mib": 169.93,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "cabp-strong-bisim-data8",
+   "backend": "AD",
+   "order": "lexicographic",
+   "seconds": 7.436,
+   "timeout_seconds": 600,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": [
+    1,
+    0
+   ],
+   "parameters": [
+    {
+     "H": 2,
+     "K": 1,
+     "t": 0
+    },
+    {
+     "H": 2,
+     "K": 1,
+     "t": 0
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    0,
+    1036004
+   ],
+   "winner_sha256": [
+    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "67bc73d947f06bd0b64dc738f7aac56b46cecb61efc3e676ca43da3b0cb34c5b"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": {
+    "trees": [
+     {
+      "nodes": 0,
+      "leaves": 0,
+      "internal_nodes": 0,
+      "height": 0,
+      "width": 0,
+      "max_arity": 0,
+      "mean_internal_arity": 0.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 0,
+      "mean_leaf_depth": 0.0,
+      "strahler": 0
+     },
+     {
+      "nodes": 2,
+      "leaves": 1,
+      "internal_nodes": 1,
+      "height": 2,
+      "width": 1,
+      "max_arity": 1,
+      "mean_internal_arity": 1.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 2,
+      "mean_leaf_depth": 2.0,
+      "strahler": 1
+     }
+    ],
+    "shaves": []
+   },
+   "native_cli_seconds": 4.955,
+   "report_bytes": 14354935,
+   "peak_rss_mib": 198.78,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "cabp-strong-bisim-data8",
+   "backend": "AD+iter",
+   "order": "lexicographic",
+   "seconds": 7.564,
+   "timeout_seconds": 600,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": [
+    1,
+    0
+   ],
+   "parameters": [
+    {
+     "H": 2,
+     "K": 1,
+     "t": 0
+    },
+    {
+     "H": 2,
+     "K": 1,
+     "t": 0
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    0,
+    1036004
+   ],
+   "winner_sha256": [
+    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "67bc73d947f06bd0b64dc738f7aac56b46cecb61efc3e676ca43da3b0cb34c5b"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": {
+    "trees": [
+     {
+      "nodes": 0,
+      "leaves": 0,
+      "internal_nodes": 0,
+      "height": 0,
+      "width": 0,
+      "max_arity": 0,
+      "mean_internal_arity": 0.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 0,
+      "mean_leaf_depth": 0.0,
+      "strahler": 0
+     },
+     {
+      "nodes": 2,
+      "leaves": 1,
+      "internal_nodes": 1,
+      "height": 2,
+      "width": 1,
+      "max_arity": 1,
+      "mean_internal_arity": 1.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 2,
+      "mean_leaf_depth": 2.0,
+      "strahler": 1
+     }
+    ],
+    "shaves": []
+   },
+   "native_cli_seconds": 5.094,
+   "report_bytes": 14354950,
+   "peak_rss_mib": 199.04,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "cabp-strong-bisim-data5",
+   "backend": "AD-sym",
+   "order": "lexicographic",
+   "seconds": 2.271,
+   "timeout_seconds": 600,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": [
+    1,
+    0
+   ],
+   "parameters": [
+    {
+     "H": 2,
+     "K": 1,
+     "t": 0
+    },
+    {
+     "H": 2,
+     "K": 1,
+     "t": 0
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    0,
+    480104
+   ],
+   "winner_sha256": [
+    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "837564b0760a6d3c047f91cec70855cf92e97310241cfeddb1c123dfaa365dc0"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": {
+    "trees": [
+     {
+      "nodes": 0,
+      "leaves": 0,
+      "internal_nodes": 0,
+      "height": 0,
+      "width": 0,
+      "max_arity": 0,
+      "mean_internal_arity": 0.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 0,
+      "mean_leaf_depth": 0.0,
+      "strahler": 0
+     },
+     {
+      "nodes": 2,
+      "leaves": 1,
+      "internal_nodes": 1,
+      "height": 2,
+      "width": 1,
+      "max_arity": 1,
+      "mean_internal_arity": 1.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 2,
+      "mean_leaf_depth": 2.0,
+      "strahler": 1
+     }
+    ],
+    "shaves": []
+   },
+   "native_cli_seconds": 1.054,
+   "report_bytes": 6500333,
+   "peak_rss_mib": 169.93,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "cabp-strong-bisim-data5",
+   "backend": "AD-sym+iter",
+   "order": "lexicographic",
+   "seconds": 2.325,
+   "timeout_seconds": 600,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": [
+    1,
+    0
+   ],
+   "parameters": [
+    {
+     "H": 2,
+     "K": 1,
+     "t": 0
+    },
+    {
+     "H": 2,
+     "K": 1,
+     "t": 0
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    0,
+    480104
+   ],
+   "winner_sha256": [
+    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "837564b0760a6d3c047f91cec70855cf92e97310241cfeddb1c123dfaa365dc0"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": {
+    "trees": [
+     {
+      "nodes": 0,
+      "leaves": 0,
+      "internal_nodes": 0,
+      "height": 0,
+      "width": 0,
+      "max_arity": 0,
+      "mean_internal_arity": 0.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 0,
+      "mean_leaf_depth": 0.0,
+      "strahler": 0
+     },
+     {
+      "nodes": 2,
+      "leaves": 1,
+      "internal_nodes": 1,
+      "height": 2,
+      "width": 1,
+      "max_arity": 1,
+      "mean_internal_arity": 1.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 2,
+      "mean_leaf_depth": 2.0,
+      "strahler": 1
+     }
+    ],
+    "shaves": []
+   },
+   "native_cli_seconds": 1.104,
+   "report_bytes": 6500348,
+   "peak_rss_mib": 169.93,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "cabp-strong-bisim-data6",
+   "backend": "AD-sym",
+   "order": "lexicographic",
+   "seconds": 3.01,
+   "timeout_seconds": 600,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": [
+    1,
+    0
+   ],
+   "parameters": [
+    {
+     "H": 2,
+     "K": 1,
+     "t": 0
+    },
+    {
+     "H": 2,
+     "K": 1,
+     "t": 0
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    0,
+    643084
+   ],
+   "winner_sha256": [
+    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "cf4855a68c9e4e4024332d0e4b93a022265c07ce9a436d46803890ac3bab3565"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": {
+    "trees": [
+     {
+      "nodes": 0,
+      "leaves": 0,
+      "internal_nodes": 0,
+      "height": 0,
+      "width": 0,
+      "max_arity": 0,
+      "mean_internal_arity": 0.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 0,
+      "mean_leaf_depth": 0.0,
+      "strahler": 0
+     },
+     {
+      "nodes": 2,
+      "leaves": 1,
+      "internal_nodes": 1,
+      "height": 2,
+      "width": 1,
+      "max_arity": 1,
+      "mean_internal_arity": 1.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 2,
+      "mean_leaf_depth": 2.0,
+      "strahler": 1
+     }
+    ],
+    "shaves": []
+   },
+   "native_cli_seconds": 1.411,
+   "report_bytes": 8782054,
+   "peak_rss_mib": 169.93,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "cabp-strong-bisim-data6",
+   "backend": "AD-sym+iter",
+   "order": "lexicographic",
+   "seconds": 3.095,
+   "timeout_seconds": 600,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": [
+    1,
+    0
+   ],
+   "parameters": [
+    {
+     "H": 2,
+     "K": 1,
+     "t": 0
+    },
+    {
+     "H": 2,
+     "K": 1,
+     "t": 0
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    0,
+    643084
+   ],
+   "winner_sha256": [
+    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "cf4855a68c9e4e4024332d0e4b93a022265c07ce9a436d46803890ac3bab3565"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": {
+    "trees": [
+     {
+      "nodes": 0,
+      "leaves": 0,
+      "internal_nodes": 0,
+      "height": 0,
+      "width": 0,
+      "max_arity": 0,
+      "mean_internal_arity": 0.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 0,
+      "mean_leaf_depth": 0.0,
+      "strahler": 0
+     },
+     {
+      "nodes": 2,
+      "leaves": 1,
+      "internal_nodes": 1,
+      "height": 2,
+      "width": 1,
+      "max_arity": 1,
+      "mean_internal_arity": 1.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 2,
+      "mean_leaf_depth": 2.0,
+      "strahler": 1
+     }
+    ],
+    "shaves": []
+   },
+   "native_cli_seconds": 1.501,
+   "report_bytes": 8782069,
+   "peak_rss_mib": 169.93,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "cabp-strong-bisim-data8",
+   "backend": "AD-sym",
+   "order": "lexicographic",
+   "seconds": 4.809,
+   "timeout_seconds": 600,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": [
+    1,
+    0
+   ],
+   "parameters": [
+    {
+     "H": 2,
+     "K": 1,
+     "t": 0
+    },
+    {
+     "H": 2,
+     "K": 1,
+     "t": 0
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    0,
+    1036004
+   ],
+   "winner_sha256": [
+    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "67bc73d947f06bd0b64dc738f7aac56b46cecb61efc3e676ca43da3b0cb34c5b"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": {
+    "trees": [
+     {
+      "nodes": 0,
+      "leaves": 0,
+      "internal_nodes": 0,
+      "height": 0,
+      "width": 0,
+      "max_arity": 0,
+      "mean_internal_arity": 0.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 0,
+      "mean_leaf_depth": 0.0,
+      "strahler": 0
+     },
+     {
+      "nodes": 2,
+      "leaves": 1,
+      "internal_nodes": 1,
+      "height": 2,
+      "width": 1,
+      "max_arity": 1,
+      "mean_internal_arity": 1.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 2,
+      "mean_leaf_depth": 2.0,
+      "strahler": 1
+     }
+    ],
+    "shaves": []
+   },
+   "native_cli_seconds": 2.327,
+   "report_bytes": 14354943,
+   "peak_rss_mib": 239.49,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "cabp-strong-bisim-data8",
+   "backend": "AD-sym+iter",
+   "order": "lexicographic",
+   "seconds": 4.992,
+   "timeout_seconds": 600,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": [
+    1,
+    0
+   ],
+   "parameters": [
+    {
+     "H": 2,
+     "K": 1,
+     "t": 0
+    },
+    {
+     "H": 2,
+     "K": 1,
+     "t": 0
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    0,
+    1036004
+   ],
+   "winner_sha256": [
+    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "67bc73d947f06bd0b64dc738f7aac56b46cecb61efc3e676ca43da3b0cb34c5b"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": {
+    "trees": [
+     {
+      "nodes": 0,
+      "leaves": 0,
+      "internal_nodes": 0,
+      "height": 0,
+      "width": 0,
+      "max_arity": 0,
+      "mean_internal_arity": 0.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 0,
+      "mean_leaf_depth": 0.0,
+      "strahler": 0
+     },
+     {
+      "nodes": 2,
+      "leaves": 1,
+      "internal_nodes": 1,
+      "height": 2,
+      "width": 1,
+      "max_arity": 1,
+      "mean_internal_arity": 1.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 2,
+      "mean_leaf_depth": 2.0,
+      "strahler": 1
+     }
+    ],
+    "shaves": []
+   },
+   "native_cli_seconds": 2.479,
+   "report_bytes": 14354958,
+   "peak_rss_mib": 239.56,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "cabp-strong-bisim-data5",
+   "backend": "PM+iter",
+   "order": "lexicographic",
+   "seconds": 12.276,
+   "timeout_seconds": 600,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 21,
+   "final_pair": [
+    2,
+    1
+   ],
+   "parameters": [
+    {
+     "k": 2,
+     "t": 1,
+     "bits": 1,
+     "depth": 1
+    },
+    {
+     "k": 2,
+     "t": 1,
+     "bits": 1,
+     "depth": 2
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    0,
+    480104
+   ],
+   "winner_sha256": [
+    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "837564b0760a6d3c047f91cec70855cf92e97310241cfeddb1c123dfaa365dc0"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": null,
+   "native_cli_seconds": 8.932,
+   "report_bytes": 68247906,
+   "peak_rss_mib": 187.85,
+   "dispatch": {
+    "simd": 4,
+    "scalar": 38
+   },
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "cabp-strong-bisim-data5",
+   "backend": "PM",
+   "order": "lexicographic",
+   "seconds": 14.444,
+   "timeout_seconds": 600,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": [
+    2,
+    5
+   ],
+   "parameters": [
+    {
+     "k": 2,
+     "t": 5,
+     "bits": 1,
+     "depth": 1
+    },
+    {
+     "k": 2,
+     "t": 5,
+     "bits": 1,
+     "depth": 2
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    0,
+    480104
+   ],
+   "winner_sha256": [
+    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "837564b0760a6d3c047f91cec70855cf92e97310241cfeddb1c123dfaa365dc0"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": null,
+   "native_cli_seconds": 13.408,
+   "report_bytes": 3258876,
+   "peak_rss_mib": 183.11,
+   "dispatch": {
+    "simd": 12,
+    "scalar": 38
+   },
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "cabp-strong-bisim-data6",
+   "backend": "PM+iter",
+   "order": "lexicographic",
+   "seconds": 17.875,
+   "timeout_seconds": 600,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 22,
+   "final_pair": [
+    2,
+    1
+   ],
+   "parameters": [
+    {
+     "k": 2,
+     "t": 1,
+     "bits": 1,
+     "depth": 1
+    },
+    {
+     "k": 2,
+     "t": 1,
+     "bits": 1,
+     "depth": 2
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    0,
+    643084
+   ],
+   "winner_sha256": [
+    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "cf4855a68c9e4e4024332d0e4b93a022265c07ce9a436d46803890ac3bab3565"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": null,
+   "native_cli_seconds": 13.263,
+   "report_bytes": 96596676,
+   "peak_rss_mib": 251.02,
+   "dispatch": {
+    "simd": 4,
+    "scalar": 40
+   },
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "cabp-strong-bisim-data6",
+   "backend": "PM",
+   "order": "lexicographic",
+   "seconds": 20.206,
+   "timeout_seconds": 600,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": [
+    2,
+    5
+   ],
+   "parameters": [
+    {
+     "k": 2,
+     "t": 5,
+     "bits": 1,
+     "depth": 1
+    },
+    {
+     "k": 2,
+     "t": 5,
+     "bits": 1,
+     "depth": 2
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    0,
+    643084
+   ],
+   "winner_sha256": [
+    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "cf4855a68c9e4e4024332d0e4b93a022265c07ce9a436d46803890ac3bab3565"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": null,
+   "native_cli_seconds": 18.838,
+   "report_bytes": 4399737,
+   "peak_rss_mib": 250.86,
+   "dispatch": {
+    "simd": 12,
+    "scalar": 40
+   },
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "cabp-strong-bisim-data8",
+   "backend": "PM+iter",
+   "order": "lexicographic",
+   "seconds": 29.099,
+   "timeout_seconds": 600,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 22,
+   "final_pair": [
+    2,
+    1
+   ],
+   "parameters": [
+    {
+     "k": 2,
+     "t": 1,
+     "bits": 1,
+     "depth": 1
+    },
+    {
+     "k": 2,
+     "t": 1,
+     "bits": 1,
+     "depth": 2
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    0,
+    1036004
+   ],
+   "winner_sha256": [
+    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "67bc73d947f06bd0b64dc738f7aac56b46cecb61efc3e676ca43da3b0cb34c5b"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": null,
+   "native_cli_seconds": 21.619,
+   "report_bytes": 157898445,
+   "peak_rss_mib": 403.24,
+   "dispatch": {
+    "simd": 4,
+    "scalar": 40
+   },
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "cabp-strong-bisim-data5",
+   "backend": "AD",
+   "order": "ratio",
+   "seconds": 3.274,
+   "timeout_seconds": 600,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": [
+    1,
+    1
+   ],
+   "parameters": [
+    {
+     "H": 2,
+     "K": 1,
+     "t": 1
+    },
+    {
+     "H": 2,
+     "K": 1,
+     "t": 1
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    0,
+    480104
+   ],
+   "winner_sha256": [
+    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "837564b0760a6d3c047f91cec70855cf92e97310241cfeddb1c123dfaa365dc0"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": {
+    "trees": [
+     {
+      "nodes": 0,
+      "leaves": 0,
+      "internal_nodes": 0,
+      "height": 0,
+      "width": 0,
+      "max_arity": 0,
+      "mean_internal_arity": 0.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 0,
+      "mean_leaf_depth": 0.0,
+      "strahler": 0
+     },
+     {
+      "nodes": 2,
+      "leaves": 1,
+      "internal_nodes": 1,
+      "height": 2,
+      "width": 1,
+      "max_arity": 1,
+      "mean_internal_arity": 1.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 2,
+      "mean_leaf_depth": 2.0,
+      "strahler": 1
+     }
+    ],
+    "shaves": []
+   },
+   "native_cli_seconds": 2.034,
+   "report_bytes": 6500339,
+   "peak_rss_mib": 169.93,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "cabp-strong-bisim-data6",
+   "backend": "AD",
+   "order": "ratio",
+   "seconds": 4.317,
+   "timeout_seconds": 600,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": [
+    1,
+    1
+   ],
+   "parameters": [
+    {
+     "H": 2,
+     "K": 1,
+     "t": 1
+    },
+    {
+     "H": 2,
+     "K": 1,
+     "t": 1
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    0,
+    643084
+   ],
+   "winner_sha256": [
+    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "cf4855a68c9e4e4024332d0e4b93a022265c07ce9a436d46803890ac3bab3565"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": {
+    "trees": [
+     {
+      "nodes": 0,
+      "leaves": 0,
+      "internal_nodes": 0,
+      "height": 0,
+      "width": 0,
+      "max_arity": 0,
+      "mean_internal_arity": 0.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 0,
+      "mean_leaf_depth": 0.0,
+      "strahler": 0
+     },
+     {
+      "nodes": 2,
+      "leaves": 1,
+      "internal_nodes": 1,
+      "height": 2,
+      "width": 1,
+      "max_arity": 1,
+      "mean_internal_arity": 1.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 2,
+      "mean_leaf_depth": 2.0,
+      "strahler": 1
+     }
+    ],
+    "shaves": []
+   },
+   "native_cli_seconds": 2.707,
+   "report_bytes": 8782060,
+   "peak_rss_mib": 169.93,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "cabp-strong-bisim-data8",
+   "backend": "PM",
+   "order": "lexicographic",
+   "seconds": 33.851,
+   "timeout_seconds": 600,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": [
+    2,
+    5
+   ],
+   "parameters": [
+    {
+     "k": 2,
+     "t": 5,
+     "bits": 1,
+     "depth": 1
+    },
+    {
+     "k": 2,
+     "t": 5,
+     "bits": 1,
+     "depth": 2
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    0,
+    1036004
+   ],
+   "winner_sha256": [
+    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "67bc73d947f06bd0b64dc738f7aac56b46cecb61efc3e676ca43da3b0cb34c5b"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": null,
+   "native_cli_seconds": 31.732,
+   "report_bytes": 7186182,
+   "peak_rss_mib": 403.0,
+   "dispatch": {
+    "simd": 12,
+    "scalar": 40
+   },
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "cabp-strong-bisim-data5",
+   "backend": "AD+iter",
+   "order": "ratio",
+   "seconds": 3.607,
+   "timeout_seconds": 600,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": [
+    1,
+    1
+   ],
+   "parameters": [
+    {
+     "H": 2,
+     "K": 1,
+     "t": 1
+    },
+    {
+     "H": 2,
+     "K": 1,
+     "t": 1
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    0,
+    480104
+   ],
+   "winner_sha256": [
+    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "837564b0760a6d3c047f91cec70855cf92e97310241cfeddb1c123dfaa365dc0"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": {
+    "trees": [
+     {
+      "nodes": 0,
+      "leaves": 0,
+      "internal_nodes": 0,
+      "height": 0,
+      "width": 0,
+      "max_arity": 0,
+      "mean_internal_arity": 0.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 0,
+      "mean_leaf_depth": 0.0,
+      "strahler": 0
+     },
+     {
+      "nodes": 2,
+      "leaves": 1,
+      "internal_nodes": 1,
+      "height": 2,
+      "width": 1,
+      "max_arity": 1,
+      "mean_internal_arity": 1.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 2,
+      "mean_leaf_depth": 2.0,
+      "strahler": 1
+     }
+    ],
+    "shaves": []
+   },
+   "native_cli_seconds": 2.357,
+   "report_bytes": 6500354,
+   "peak_rss_mib": 169.93,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "cabp-strong-bisim-data8",
+   "backend": "AD",
+   "order": "ratio",
+   "seconds": 7.2,
+   "timeout_seconds": 600,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": [
+    1,
+    1
+   ],
+   "parameters": [
+    {
+     "H": 2,
+     "K": 1,
+     "t": 1
+    },
+    {
+     "H": 2,
+     "K": 1,
+     "t": 1
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    0,
+    1036004
+   ],
+   "winner_sha256": [
+    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "67bc73d947f06bd0b64dc738f7aac56b46cecb61efc3e676ca43da3b0cb34c5b"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": {
+    "trees": [
+     {
+      "nodes": 0,
+      "leaves": 0,
+      "internal_nodes": 0,
+      "height": 0,
+      "width": 0,
+      "max_arity": 0,
+      "mean_internal_arity": 0.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 0,
+      "mean_leaf_depth": 0.0,
+      "strahler": 0
+     },
+     {
+      "nodes": 2,
+      "leaves": 1,
+      "internal_nodes": 1,
+      "height": 2,
+      "width": 1,
+      "max_arity": 1,
+      "mean_internal_arity": 1.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 2,
+      "mean_leaf_depth": 2.0,
+      "strahler": 1
+     }
+    ],
+    "shaves": []
+   },
+   "native_cli_seconds": 4.7,
+   "report_bytes": 14354949,
+   "peak_rss_mib": 199.05,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "cabp-strong-bisim-data6",
+   "backend": "AD+iter",
+   "order": "ratio",
+   "seconds": 4.4,
+   "timeout_seconds": 600,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": [
+    1,
+    1
+   ],
+   "parameters": [
+    {
+     "H": 2,
+     "K": 1,
+     "t": 1
+    },
+    {
+     "H": 2,
+     "K": 1,
+     "t": 1
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    0,
+    643084
+   ],
+   "winner_sha256": [
+    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "cf4855a68c9e4e4024332d0e4b93a022265c07ce9a436d46803890ac3bab3565"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": {
+    "trees": [
+     {
+      "nodes": 0,
+      "leaves": 0,
+      "internal_nodes": 0,
+      "height": 0,
+      "width": 0,
+      "max_arity": 0,
+      "mean_internal_arity": 0.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 0,
+      "mean_leaf_depth": 0.0,
+      "strahler": 0
+     },
+     {
+      "nodes": 2,
+      "leaves": 1,
+      "internal_nodes": 1,
+      "height": 2,
+      "width": 1,
+      "max_arity": 1,
+      "mean_internal_arity": 1.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 2,
+      "mean_leaf_depth": 2.0,
+      "strahler": 1
+     }
+    ],
+    "shaves": []
+   },
+   "native_cli_seconds": 2.769,
+   "report_bytes": 8782075,
+   "peak_rss_mib": 169.93,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "cabp-strong-bisim-data5",
+   "backend": "AD-sym",
+   "order": "ratio",
+   "seconds": 2.268,
+   "timeout_seconds": 600,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": [
+    1,
+    1
+   ],
+   "parameters": [
+    {
+     "H": 2,
+     "K": 1,
+     "t": 1
+    },
+    {
+     "H": 2,
+     "K": 1,
+     "t": 1
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    0,
+    480104
+   ],
+   "winner_sha256": [
+    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "837564b0760a6d3c047f91cec70855cf92e97310241cfeddb1c123dfaa365dc0"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": {
+    "trees": [
+     {
+      "nodes": 0,
+      "leaves": 0,
+      "internal_nodes": 0,
+      "height": 0,
+      "width": 0,
+      "max_arity": 0,
+      "mean_internal_arity": 0.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 0,
+      "mean_leaf_depth": 0.0,
+      "strahler": 0
+     },
+     {
+      "nodes": 2,
+      "leaves": 1,
+      "internal_nodes": 1,
+      "height": 2,
+      "width": 1,
+      "max_arity": 1,
+      "mean_internal_arity": 1.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 2,
+      "mean_leaf_depth": 2.0,
+      "strahler": 1
+     }
+    ],
+    "shaves": []
+   },
+   "native_cli_seconds": 1.017,
+   "report_bytes": 6500347,
+   "peak_rss_mib": 169.93,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "cabp-strong-bisim-data6",
+   "backend": "AD-sym",
+   "order": "ratio",
+   "seconds": 3.079,
+   "timeout_seconds": 600,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": [
+    1,
+    1
+   ],
+   "parameters": [
+    {
+     "H": 2,
+     "K": 1,
+     "t": 1
+    },
+    {
+     "H": 2,
+     "K": 1,
+     "t": 1
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    0,
+    643084
+   ],
+   "winner_sha256": [
+    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "cf4855a68c9e4e4024332d0e4b93a022265c07ce9a436d46803890ac3bab3565"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": {
+    "trees": [
+     {
+      "nodes": 0,
+      "leaves": 0,
+      "internal_nodes": 0,
+      "height": 0,
+      "width": 0,
+      "max_arity": 0,
+      "mean_internal_arity": 0.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 0,
+      "mean_leaf_depth": 0.0,
+      "strahler": 0
+     },
+     {
+      "nodes": 2,
+      "leaves": 1,
+      "internal_nodes": 1,
+      "height": 2,
+      "width": 1,
+      "max_arity": 1,
+      "mean_internal_arity": 1.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 2,
+      "mean_leaf_depth": 2.0,
+      "strahler": 1
+     }
+    ],
+    "shaves": []
+   },
+   "native_cli_seconds": 1.472,
+   "report_bytes": 8782068,
+   "peak_rss_mib": 169.93,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "cabp-strong-bisim-data8",
+   "backend": "AD+iter",
+   "order": "ratio",
+   "seconds": 7.156,
+   "timeout_seconds": 600,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": [
+    1,
+    1
+   ],
+   "parameters": [
+    {
+     "H": 2,
+     "K": 1,
+     "t": 1
+    },
+    {
+     "H": 2,
+     "K": 1,
+     "t": 1
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    0,
+    1036004
+   ],
+   "winner_sha256": [
+    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "67bc73d947f06bd0b64dc738f7aac56b46cecb61efc3e676ca43da3b0cb34c5b"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": {
+    "trees": [
+     {
+      "nodes": 0,
+      "leaves": 0,
+      "internal_nodes": 0,
+      "height": 0,
+      "width": 0,
+      "max_arity": 0,
+      "mean_internal_arity": 0.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 0,
+      "mean_leaf_depth": 0.0,
+      "strahler": 0
+     },
+     {
+      "nodes": 2,
+      "leaves": 1,
+      "internal_nodes": 1,
+      "height": 2,
+      "width": 1,
+      "max_arity": 1,
+      "mean_internal_arity": 1.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 2,
+      "mean_leaf_depth": 2.0,
+      "strahler": 1
+     }
+    ],
+    "shaves": []
+   },
+   "native_cli_seconds": 4.665,
+   "report_bytes": 14354964,
+   "peak_rss_mib": 199.11,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "cabp-strong-bisim-data8",
+   "backend": "AD-sym",
+   "order": "ratio",
+   "seconds": 4.843,
+   "timeout_seconds": 600,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": [
+    1,
+    1
+   ],
+   "parameters": [
+    {
+     "H": 2,
+     "K": 1,
+     "t": 1
+    },
+    {
+     "H": 2,
+     "K": 1,
+     "t": 1
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    0,
+    1036004
+   ],
+   "winner_sha256": [
+    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "67bc73d947f06bd0b64dc738f7aac56b46cecb61efc3e676ca43da3b0cb34c5b"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": {
+    "trees": [
+     {
+      "nodes": 0,
+      "leaves": 0,
+      "internal_nodes": 0,
+      "height": 0,
+      "width": 0,
+      "max_arity": 0,
+      "mean_internal_arity": 0.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 0,
+      "mean_leaf_depth": 0.0,
+      "strahler": 0
+     },
+     {
+      "nodes": 2,
+      "leaves": 1,
+      "internal_nodes": 1,
+      "height": 2,
+      "width": 1,
+      "max_arity": 1,
+      "mean_internal_arity": 1.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 2,
+      "mean_leaf_depth": 2.0,
+      "strahler": 1
+     }
+    ],
+    "shaves": []
+   },
+   "native_cli_seconds": 2.259,
+   "report_bytes": 14354957,
+   "peak_rss_mib": 239.43,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "cabp-strong-bisim-data5",
+   "backend": "AD-sym+iter",
+   "order": "ratio",
+   "seconds": 2.298,
+   "timeout_seconds": 600,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": [
+    1,
+    1
+   ],
+   "parameters": [
+    {
+     "H": 2,
+     "K": 1,
+     "t": 1
+    },
+    {
+     "H": 2,
+     "K": 1,
+     "t": 1
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    0,
+    480104
+   ],
+   "winner_sha256": [
+    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "837564b0760a6d3c047f91cec70855cf92e97310241cfeddb1c123dfaa365dc0"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": {
+    "trees": [
+     {
+      "nodes": 0,
+      "leaves": 0,
+      "internal_nodes": 0,
+      "height": 0,
+      "width": 0,
+      "max_arity": 0,
+      "mean_internal_arity": 0.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 0,
+      "mean_leaf_depth": 0.0,
+      "strahler": 0
+     },
+     {
+      "nodes": 2,
+      "leaves": 1,
+      "internal_nodes": 1,
+      "height": 2,
+      "width": 1,
+      "max_arity": 1,
+      "mean_internal_arity": 1.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 2,
+      "mean_leaf_depth": 2.0,
+      "strahler": 1
+     }
+    ],
+    "shaves": []
+   },
+   "native_cli_seconds": 1.083,
+   "report_bytes": 6500362,
+   "peak_rss_mib": 169.93,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "cabp-strong-bisim-data6",
+   "backend": "AD-sym+iter",
+   "order": "ratio",
+   "seconds": 3.171,
+   "timeout_seconds": 600,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": [
+    1,
+    1
+   ],
+   "parameters": [
+    {
+     "H": 2,
+     "K": 1,
+     "t": 1
+    },
+    {
+     "H": 2,
+     "K": 1,
+     "t": 1
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    0,
+    643084
+   ],
+   "winner_sha256": [
+    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "cf4855a68c9e4e4024332d0e4b93a022265c07ce9a436d46803890ac3bab3565"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": {
+    "trees": [
+     {
+      "nodes": 0,
+      "leaves": 0,
+      "internal_nodes": 0,
+      "height": 0,
+      "width": 0,
+      "max_arity": 0,
+      "mean_internal_arity": 0.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 0,
+      "mean_leaf_depth": 0.0,
+      "strahler": 0
+     },
+     {
+      "nodes": 2,
+      "leaves": 1,
+      "internal_nodes": 1,
+      "height": 2,
+      "width": 1,
+      "max_arity": 1,
+      "mean_internal_arity": 1.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 2,
+      "mean_leaf_depth": 2.0,
+      "strahler": 1
+     }
+    ],
+    "shaves": []
+   },
+   "native_cli_seconds": 1.545,
+   "report_bytes": 8782083,
+   "peak_rss_mib": 169.93,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "cabp-strong-bisim-data5",
+   "backend": "PM",
+   "order": "ratio",
+   "seconds": 7.974,
+   "timeout_seconds": 600,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": [
+    3,
+    5
+   ],
+   "parameters": [
+    {
+     "k": 2,
+     "t": 5,
+     "bits": 0,
+     "depth": 1
+    },
+    {
+     "k": 3,
+     "t": 5,
+     "bits": 0,
+     "depth": 2
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    0,
+    480104
+   ],
+   "winner_sha256": [
+    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "837564b0760a6d3c047f91cec70855cf92e97310241cfeddb1c123dfaa365dc0"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": null,
+   "native_cli_seconds": 6.922,
+   "report_bytes": 3257597,
+   "peak_rss_mib": 169.93,
+   "dispatch": {
+    "simd": 14,
+    "scalar": 2
+   },
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "cabp-strong-bisim-data8",
+   "backend": "AD-sym+iter",
+   "order": "ratio",
+   "seconds": 4.951,
+   "timeout_seconds": 600,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": [
+    1,
+    1
+   ],
+   "parameters": [
+    {
+     "H": 2,
+     "K": 1,
+     "t": 1
+    },
+    {
+     "H": 2,
+     "K": 1,
+     "t": 1
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    0,
+    1036004
+   ],
+   "winner_sha256": [
+    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "67bc73d947f06bd0b64dc738f7aac56b46cecb61efc3e676ca43da3b0cb34c5b"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": {
+    "trees": [
+     {
+      "nodes": 0,
+      "leaves": 0,
+      "internal_nodes": 0,
+      "height": 0,
+      "width": 0,
+      "max_arity": 0,
+      "mean_internal_arity": 0.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 0,
+      "mean_leaf_depth": 0.0,
+      "strahler": 0
+     },
+     {
+      "nodes": 2,
+      "leaves": 1,
+      "internal_nodes": 1,
+      "height": 2,
+      "width": 1,
+      "max_arity": 1,
+      "mean_internal_arity": 1.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 2,
+      "mean_leaf_depth": 2.0,
+      "strahler": 1
+     }
+    ],
+    "shaves": []
+   },
+   "native_cli_seconds": 2.435,
+   "report_bytes": 14354972,
+   "peak_rss_mib": 239.37,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "cabp-strong-bisim-data5",
+   "backend": "PM+iter",
+   "order": "ratio",
+   "seconds": 2.412,
+   "timeout_seconds": 600,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 2,
+   "final_pair": [
+    2,
+    1
+   ],
+   "parameters": [
+    {
+     "k": 2,
+     "t": 1,
+     "bits": 0,
+     "depth": 1
+    },
+    {
+     "k": 2,
+     "t": 1,
+     "bits": 0,
+     "depth": 2
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    0,
+    480104
+   ],
+   "winner_sha256": [
+    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "837564b0760a6d3c047f91cec70855cf92e97310241cfeddb1c123dfaa365dc0"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": null,
+   "native_cli_seconds": 1.253,
+   "report_bytes": 6500794,
+   "peak_rss_mib": 169.93,
+   "dispatch": {
+    "simd": 2,
+    "scalar": 2
+   },
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "cabp-strong-bisim-data6",
+   "backend": "PM+iter",
+   "order": "ratio",
+   "seconds": 3.236,
+   "timeout_seconds": 600,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 2,
+   "final_pair": [
+    2,
+    1
+   ],
+   "parameters": [
+    {
+     "k": 2,
+     "t": 1,
+     "bits": 0,
+     "depth": 1
+    },
+    {
+     "k": 2,
+     "t": 1,
+     "bits": 0,
+     "depth": 2
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    0,
+    643084
+   ],
+   "winner_sha256": [
+    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "cf4855a68c9e4e4024332d0e4b93a022265c07ce9a436d46803890ac3bab3565"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": null,
+   "native_cli_seconds": 1.714,
+   "report_bytes": 8782515,
+   "peak_rss_mib": 180.51,
+   "dispatch": {
+    "simd": 2,
+    "scalar": 2
+   },
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "cabp-strong-bisim-data6",
+   "backend": "PM",
+   "order": "ratio",
+   "seconds": 10.818,
+   "timeout_seconds": 600,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": [
+    3,
+    5
+   ],
+   "parameters": [
+    {
+     "k": 2,
+     "t": 5,
+     "bits": 0,
+     "depth": 1
+    },
+    {
+     "k": 3,
+     "t": 5,
+     "bits": 0,
+     "depth": 2
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    0,
+    643084
+   ],
+   "winner_sha256": [
+    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "cf4855a68c9e4e4024332d0e4b93a022265c07ce9a436d46803890ac3bab3565"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": null,
+   "native_cli_seconds": 9.48,
+   "report_bytes": 4398458,
+   "peak_rss_mib": 190.5,
+   "dispatch": {
+    "simd": 14,
+    "scalar": 2
+   },
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "cabp-strong-bisim-data8",
+   "backend": "PM+iter",
+   "order": "ratio",
+   "seconds": 5.141,
+   "timeout_seconds": 600,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 2,
+   "final_pair": [
+    2,
+    1
+   ],
+   "parameters": [
+    {
+     "k": 2,
+     "t": 1,
+     "bits": 0,
+     "depth": 1
+    },
+    {
+     "k": 2,
+     "t": 1,
+     "bits": 0,
+     "depth": 2
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    0,
+    1036004
+   ],
+   "winner_sha256": [
+    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "67bc73d947f06bd0b64dc738f7aac56b46cecb61efc3e676ca43da3b0cb34c5b"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": null,
+   "native_cli_seconds": 2.815,
+   "report_bytes": 14355404,
+   "peak_rss_mib": 289.49,
+   "dispatch": {
+    "simd": 2,
+    "scalar": 2
+   },
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "cabp-strong-bisim-data5",
+   "backend": "AD",
+   "order": "table",
+   "seconds": 3.335,
+   "timeout_seconds": 600,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": [
+    1,
+    0
+   ],
+   "parameters": [
+    {
+     "H": 2,
+     "K": 1,
+     "t": 0
+    },
+    {
+     "H": 2,
+     "K": 1,
+     "t": 0
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    0,
+    480104
+   ],
+   "winner_sha256": [
+    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "837564b0760a6d3c047f91cec70855cf92e97310241cfeddb1c123dfaa365dc0"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": {
+    "trees": [
+     {
+      "nodes": 0,
+      "leaves": 0,
+      "internal_nodes": 0,
+      "height": 0,
+      "width": 0,
+      "max_arity": 0,
+      "mean_internal_arity": 0.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 0,
+      "mean_leaf_depth": 0.0,
+      "strahler": 0
+     },
+     {
+      "nodes": 2,
+      "leaves": 1,
+      "internal_nodes": 1,
+      "height": 2,
+      "width": 1,
+      "max_arity": 1,
+      "mean_internal_arity": 1.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 2,
+      "mean_leaf_depth": 2.0,
+      "strahler": 1
+     }
+    ],
+    "shaves": []
+   },
+   "native_cli_seconds": 2.091,
+   "report_bytes": 6500339,
+   "peak_rss_mib": 169.93,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "cabp-strong-bisim-data6",
+   "backend": "AD",
+   "order": "table",
+   "seconds": 4.441,
+   "timeout_seconds": 600,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": [
+    1,
+    0
+   ],
+   "parameters": [
+    {
+     "H": 2,
+     "K": 1,
+     "t": 0
+    },
+    {
+     "H": 2,
+     "K": 1,
+     "t": 0
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    0,
+    643084
+   ],
+   "winner_sha256": [
+    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "cf4855a68c9e4e4024332d0e4b93a022265c07ce9a436d46803890ac3bab3565"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": {
+    "trees": [
+     {
+      "nodes": 0,
+      "leaves": 0,
+      "internal_nodes": 0,
+      "height": 0,
+      "width": 0,
+      "max_arity": 0,
+      "mean_internal_arity": 0.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 0,
+      "mean_leaf_depth": 0.0,
+      "strahler": 0
+     },
+     {
+      "nodes": 2,
+      "leaves": 1,
+      "internal_nodes": 1,
+      "height": 2,
+      "width": 1,
+      "max_arity": 1,
+      "mean_internal_arity": 1.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 2,
+      "mean_leaf_depth": 2.0,
+      "strahler": 1
+     }
+    ],
+    "shaves": []
+   },
+   "native_cli_seconds": 2.812,
+   "report_bytes": 8782060,
+   "peak_rss_mib": 169.93,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "cabp-strong-bisim-data8",
+   "backend": "AD",
+   "order": "table",
+   "seconds": 7.161,
+   "timeout_seconds": 600,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": [
+    1,
+    0
+   ],
+   "parameters": [
+    {
+     "H": 2,
+     "K": 1,
+     "t": 0
+    },
+    {
+     "H": 2,
+     "K": 1,
+     "t": 0
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    0,
+    1036004
+   ],
+   "winner_sha256": [
+    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "67bc73d947f06bd0b64dc738f7aac56b46cecb61efc3e676ca43da3b0cb34c5b"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": {
+    "trees": [
+     {
+      "nodes": 0,
+      "leaves": 0,
+      "internal_nodes": 0,
+      "height": 0,
+      "width": 0,
+      "max_arity": 0,
+      "mean_internal_arity": 0.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 0,
+      "mean_leaf_depth": 0.0,
+      "strahler": 0
+     },
+     {
+      "nodes": 2,
+      "leaves": 1,
+      "internal_nodes": 1,
+      "height": 2,
+      "width": 1,
+      "max_arity": 1,
+      "mean_internal_arity": 1.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 2,
+      "mean_leaf_depth": 2.0,
+      "strahler": 1
+     }
+    ],
+    "shaves": []
+   },
+   "native_cli_seconds": 4.624,
+   "report_bytes": 14354949,
+   "peak_rss_mib": 198.91,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "cabp-strong-bisim-data8",
+   "backend": "PM",
+   "order": "ratio",
+   "seconds": 18.878,
+   "timeout_seconds": 600,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": [
+    3,
+    5
+   ],
+   "parameters": [
+    {
+     "k": 2,
+     "t": 5,
+     "bits": 0,
+     "depth": 1
+    },
+    {
+     "k": 3,
+     "t": 5,
+     "bits": 0,
+     "depth": 2
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    0,
+    1036004
+   ],
+   "winner_sha256": [
+    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "67bc73d947f06bd0b64dc738f7aac56b46cecb61efc3e676ca43da3b0cb34c5b"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": null,
+   "native_cli_seconds": 16.802,
+   "report_bytes": 7184903,
+   "peak_rss_mib": 305.5,
+   "dispatch": {
+    "simd": 14,
+    "scalar": 2
+   },
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "cabp-strong-bisim-data5",
+   "backend": "AD+iter",
+   "order": "table",
+   "seconds": 3.33,
+   "timeout_seconds": 600,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": [
+    1,
+    0
+   ],
+   "parameters": [
+    {
+     "H": 2,
+     "K": 1,
+     "t": 0
+    },
+    {
+     "H": 2,
+     "K": 1,
+     "t": 0
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    0,
+    480104
+   ],
+   "winner_sha256": [
+    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "837564b0760a6d3c047f91cec70855cf92e97310241cfeddb1c123dfaa365dc0"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": {
+    "trees": [
+     {
+      "nodes": 0,
+      "leaves": 0,
+      "internal_nodes": 0,
+      "height": 0,
+      "width": 0,
+      "max_arity": 0,
+      "mean_internal_arity": 0.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 0,
+      "mean_leaf_depth": 0.0,
+      "strahler": 0
+     },
+     {
+      "nodes": 2,
+      "leaves": 1,
+      "internal_nodes": 1,
+      "height": 2,
+      "width": 1,
+      "max_arity": 1,
+      "mean_internal_arity": 1.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 2,
+      "mean_leaf_depth": 2.0,
+      "strahler": 1
+     }
+    ],
+    "shaves": []
+   },
+   "native_cli_seconds": 2.096,
+   "report_bytes": 6500354,
+   "peak_rss_mib": 169.93,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "cabp-strong-bisim-data5",
+   "backend": "AD-sym",
+   "order": "table",
+   "seconds": 2.249,
+   "timeout_seconds": 600,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": [
+    1,
+    0
+   ],
+   "parameters": [
+    {
+     "H": 2,
+     "K": 1,
+     "t": 0
+    },
+    {
+     "H": 2,
+     "K": 1,
+     "t": 0
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    0,
+    480104
+   ],
+   "winner_sha256": [
+    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "837564b0760a6d3c047f91cec70855cf92e97310241cfeddb1c123dfaa365dc0"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": {
+    "trees": [
+     {
+      "nodes": 0,
+      "leaves": 0,
+      "internal_nodes": 0,
+      "height": 0,
+      "width": 0,
+      "max_arity": 0,
+      "mean_internal_arity": 0.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 0,
+      "mean_leaf_depth": 0.0,
+      "strahler": 0
+     },
+     {
+      "nodes": 2,
+      "leaves": 1,
+      "internal_nodes": 1,
+      "height": 2,
+      "width": 1,
+      "max_arity": 1,
+      "mean_internal_arity": 1.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 2,
+      "mean_leaf_depth": 2.0,
+      "strahler": 1
+     }
+    ],
+    "shaves": []
+   },
+   "native_cli_seconds": 1.02,
+   "report_bytes": 6500347,
+   "peak_rss_mib": 169.93,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "cabp-strong-bisim-data6",
+   "backend": "AD+iter",
+   "order": "table",
+   "seconds": 4.438,
+   "timeout_seconds": 600,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": [
+    1,
+    0
+   ],
+   "parameters": [
+    {
+     "H": 2,
+     "K": 1,
+     "t": 0
+    },
+    {
+     "H": 2,
+     "K": 1,
+     "t": 0
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    0,
+    643084
+   ],
+   "winner_sha256": [
+    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "cf4855a68c9e4e4024332d0e4b93a022265c07ce9a436d46803890ac3bab3565"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": {
+    "trees": [
+     {
+      "nodes": 0,
+      "leaves": 0,
+      "internal_nodes": 0,
+      "height": 0,
+      "width": 0,
+      "max_arity": 0,
+      "mean_internal_arity": 0.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 0,
+      "mean_leaf_depth": 0.0,
+      "strahler": 0
+     },
+     {
+      "nodes": 2,
+      "leaves": 1,
+      "internal_nodes": 1,
+      "height": 2,
+      "width": 1,
+      "max_arity": 1,
+      "mean_internal_arity": 1.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 2,
+      "mean_leaf_depth": 2.0,
+      "strahler": 1
+     }
+    ],
+    "shaves": []
+   },
+   "native_cli_seconds": 2.825,
+   "report_bytes": 8782075,
+   "peak_rss_mib": 169.93,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "cabp-strong-bisim-data6",
+   "backend": "AD-sym",
+   "order": "table",
+   "seconds": 3.072,
+   "timeout_seconds": 600,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": [
+    1,
+    0
+   ],
+   "parameters": [
+    {
+     "H": 2,
+     "K": 1,
+     "t": 0
+    },
+    {
+     "H": 2,
+     "K": 1,
+     "t": 0
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    0,
+    643084
+   ],
+   "winner_sha256": [
+    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "cf4855a68c9e4e4024332d0e4b93a022265c07ce9a436d46803890ac3bab3565"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": {
+    "trees": [
+     {
+      "nodes": 0,
+      "leaves": 0,
+      "internal_nodes": 0,
+      "height": 0,
+      "width": 0,
+      "max_arity": 0,
+      "mean_internal_arity": 0.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 0,
+      "mean_leaf_depth": 0.0,
+      "strahler": 0
+     },
+     {
+      "nodes": 2,
+      "leaves": 1,
+      "internal_nodes": 1,
+      "height": 2,
+      "width": 1,
+      "max_arity": 1,
+      "mean_internal_arity": 1.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 2,
+      "mean_leaf_depth": 2.0,
+      "strahler": 1
+     }
+    ],
+    "shaves": []
+   },
+   "native_cli_seconds": 1.419,
+   "report_bytes": 8782068,
+   "peak_rss_mib": 169.93,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "cabp-strong-bisim-data8",
+   "backend": "AD-sym",
+   "order": "table",
+   "seconds": 4.96,
+   "timeout_seconds": 600,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": [
+    1,
+    0
+   ],
+   "parameters": [
+    {
+     "H": 2,
+     "K": 1,
+     "t": 0
+    },
+    {
+     "H": 2,
+     "K": 1,
+     "t": 0
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    0,
+    1036004
+   ],
+   "winner_sha256": [
+    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "67bc73d947f06bd0b64dc738f7aac56b46cecb61efc3e676ca43da3b0cb34c5b"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": {
+    "trees": [
+     {
+      "nodes": 0,
+      "leaves": 0,
+      "internal_nodes": 0,
+      "height": 0,
+      "width": 0,
+      "max_arity": 0,
+      "mean_internal_arity": 0.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 0,
+      "mean_leaf_depth": 0.0,
+      "strahler": 0
+     },
+     {
+      "nodes": 2,
+      "leaves": 1,
+      "internal_nodes": 1,
+      "height": 2,
+      "width": 1,
+      "max_arity": 1,
+      "mean_internal_arity": 1.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 2,
+      "mean_leaf_depth": 2.0,
+      "strahler": 1
+     }
+    ],
+    "shaves": []
+   },
+   "native_cli_seconds": 2.458,
+   "report_bytes": 14354957,
+   "peak_rss_mib": 239.54,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "cabp-strong-bisim-data8",
+   "backend": "AD+iter",
+   "order": "table",
+   "seconds": 7.216,
+   "timeout_seconds": 600,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": [
+    1,
+    0
+   ],
+   "parameters": [
+    {
+     "H": 2,
+     "K": 1,
+     "t": 0
+    },
+    {
+     "H": 2,
+     "K": 1,
+     "t": 0
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    0,
+    1036004
+   ],
+   "winner_sha256": [
+    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "67bc73d947f06bd0b64dc738f7aac56b46cecb61efc3e676ca43da3b0cb34c5b"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": {
+    "trees": [
+     {
+      "nodes": 0,
+      "leaves": 0,
+      "internal_nodes": 0,
+      "height": 0,
+      "width": 0,
+      "max_arity": 0,
+      "mean_internal_arity": 0.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 0,
+      "mean_leaf_depth": 0.0,
+      "strahler": 0
+     },
+     {
+      "nodes": 2,
+      "leaves": 1,
+      "internal_nodes": 1,
+      "height": 2,
+      "width": 1,
+      "max_arity": 1,
+      "mean_internal_arity": 1.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 2,
+      "mean_leaf_depth": 2.0,
+      "strahler": 1
+     }
+    ],
+    "shaves": []
+   },
+   "native_cli_seconds": 4.714,
+   "report_bytes": 14354964,
+   "peak_rss_mib": 199.09,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "cabp-strong-bisim-data5",
+   "backend": "AD-sym+iter",
+   "order": "table",
+   "seconds": 2.313,
+   "timeout_seconds": 600,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": [
+    1,
+    0
+   ],
+   "parameters": [
+    {
+     "H": 2,
+     "K": 1,
+     "t": 0
+    },
+    {
+     "H": 2,
+     "K": 1,
+     "t": 0
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    0,
+    480104
+   ],
+   "winner_sha256": [
+    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "837564b0760a6d3c047f91cec70855cf92e97310241cfeddb1c123dfaa365dc0"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": {
+    "trees": [
+     {
+      "nodes": 0,
+      "leaves": 0,
+      "internal_nodes": 0,
+      "height": 0,
+      "width": 0,
+      "max_arity": 0,
+      "mean_internal_arity": 0.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 0,
+      "mean_leaf_depth": 0.0,
+      "strahler": 0
+     },
+     {
+      "nodes": 2,
+      "leaves": 1,
+      "internal_nodes": 1,
+      "height": 2,
+      "width": 1,
+      "max_arity": 1,
+      "mean_internal_arity": 1.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 2,
+      "mean_leaf_depth": 2.0,
+      "strahler": 1
+     }
+    ],
+    "shaves": []
+   },
+   "native_cli_seconds": 1.084,
+   "report_bytes": 6500362,
+   "peak_rss_mib": 169.93,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "cabp-strong-bisim-data6",
+   "backend": "AD-sym+iter",
+   "order": "table",
+   "seconds": 3.113,
+   "timeout_seconds": 600,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": [
+    1,
+    0
+   ],
+   "parameters": [
+    {
+     "H": 2,
+     "K": 1,
+     "t": 0
+    },
+    {
+     "H": 2,
+     "K": 1,
+     "t": 0
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    0,
+    643084
+   ],
+   "winner_sha256": [
+    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "cf4855a68c9e4e4024332d0e4b93a022265c07ce9a436d46803890ac3bab3565"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": {
+    "trees": [
+     {
+      "nodes": 0,
+      "leaves": 0,
+      "internal_nodes": 0,
+      "height": 0,
+      "width": 0,
+      "max_arity": 0,
+      "mean_internal_arity": 0.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 0,
+      "mean_leaf_depth": 0.0,
+      "strahler": 0
+     },
+     {
+      "nodes": 2,
+      "leaves": 1,
+      "internal_nodes": 1,
+      "height": 2,
+      "width": 1,
+      "max_arity": 1,
+      "mean_internal_arity": 1.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 2,
+      "mean_leaf_depth": 2.0,
+      "strahler": 1
+     }
+    ],
+    "shaves": []
+   },
+   "native_cli_seconds": 1.5,
+   "report_bytes": 8782083,
+   "peak_rss_mib": 169.93,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "cabp-strong-bisim-data8",
+   "backend": "AD-sym+iter",
+   "order": "table",
+   "seconds": 5.012,
+   "timeout_seconds": 600,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": [
+    1,
+    0
+   ],
+   "parameters": [
+    {
+     "H": 2,
+     "K": 1,
+     "t": 0
+    },
+    {
+     "H": 2,
+     "K": 1,
+     "t": 0
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    0,
+    1036004
+   ],
+   "winner_sha256": [
+    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "67bc73d947f06bd0b64dc738f7aac56b46cecb61efc3e676ca43da3b0cb34c5b"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": {
+    "trees": [
+     {
+      "nodes": 0,
+      "leaves": 0,
+      "internal_nodes": 0,
+      "height": 0,
+      "width": 0,
+      "max_arity": 0,
+      "mean_internal_arity": 0.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 0,
+      "mean_leaf_depth": 0.0,
+      "strahler": 0
+     },
+     {
+      "nodes": 2,
+      "leaves": 1,
+      "internal_nodes": 1,
+      "height": 2,
+      "width": 1,
+      "max_arity": 1,
+      "mean_internal_arity": 1.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 2,
+      "mean_leaf_depth": 2.0,
+      "strahler": 1
+     }
+    ],
+    "shaves": []
+   },
+   "native_cli_seconds": 2.471,
+   "report_bytes": 14354972,
+   "peak_rss_mib": 239.5,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "cabp-strong-bisim-data5",
+   "backend": "PM",
+   "order": "table",
+   "seconds": 13.201,
+   "timeout_seconds": 600,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": [
+    2,
+    5
+   ],
+   "parameters": [
+    {
+     "k": 2,
+     "t": 5,
+     "bits": 0,
+     "depth": 1
+    },
+    {
+     "k": 2,
+     "t": 5,
+     "bits": 0,
+     "depth": 2
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    0,
+    480104
+   ],
+   "winner_sha256": [
+    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "837564b0760a6d3c047f91cec70855cf92e97310241cfeddb1c123dfaa365dc0"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": null,
+   "native_cli_seconds": 12.158,
+   "report_bytes": 3258868,
+   "peak_rss_mib": 169.93,
+   "dispatch": {
+    "simd": 22,
+    "scalar": 14
+   },
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "cabp-strong-bisim-data5",
+   "backend": "PM+iter",
+   "order": "table",
+   "seconds": 6.04,
+   "timeout_seconds": 600,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 10,
+   "final_pair": [
+    3,
+    1
+   ],
+   "parameters": [
+    {
+     "k": 2,
+     "t": 1,
+     "bits": 0,
+     "depth": 1
+    },
+    {
+     "k": 3,
+     "t": 1,
+     "bits": 0,
+     "depth": 2
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    0,
+    480104
+   ],
+   "winner_sha256": [
+    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "837564b0760a6d3c047f91cec70855cf92e97310241cfeddb1c123dfaa365dc0"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": null,
+   "native_cli_seconds": 3.949,
+   "report_bytes": 32499304,
+   "peak_rss_mib": 169.93,
+   "dispatch": {
+    "simd": 6,
+    "scalar": 14
+   },
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "cabp-strong-bisim-data6",
+   "backend": "PM+iter",
+   "order": "table",
+   "seconds": 8.537,
+   "timeout_seconds": 600,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 10,
+   "final_pair": [
+    3,
+    1
+   ],
+   "parameters": [
+    {
+     "k": 2,
+     "t": 1,
+     "bits": 0,
+     "depth": 1
+    },
+    {
+     "k": 3,
+     "t": 1,
+     "bits": 0,
+     "depth": 2
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    0,
+    643084
+   ],
+   "winner_sha256": [
+    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "cf4855a68c9e4e4024332d0e4b93a022265c07ce9a436d46803890ac3bab3565"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": null,
+   "native_cli_seconds": 5.743,
+   "report_bytes": 43907905,
+   "peak_rss_mib": 177.22,
+   "dispatch": {
+    "simd": 6,
+    "scalar": 14
+   },
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "cabp-strong-bisim-data6",
+   "backend": "PM",
+   "order": "table",
+   "seconds": 18.289,
+   "timeout_seconds": 600,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": [
+    2,
+    5
+   ],
+   "parameters": [
+    {
+     "k": 2,
+     "t": 5,
+     "bits": 0,
+     "depth": 1
+    },
+    {
+     "k": 2,
+     "t": 5,
+     "bits": 0,
+     "depth": 2
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    0,
+    643084
+   ],
+   "winner_sha256": [
+    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "cf4855a68c9e4e4024332d0e4b93a022265c07ce9a436d46803890ac3bab3565"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": null,
+   "native_cli_seconds": 16.956,
+   "report_bytes": 4399729,
+   "peak_rss_mib": 187.18,
+   "dispatch": {
+    "simd": 22,
+    "scalar": 14
+   },
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "cabp-strong-bisim-data8",
+   "backend": "PM+iter",
+   "order": "table",
+   "seconds": 13.787,
+   "timeout_seconds": 600,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 10,
+   "final_pair": [
+    3,
+    1
+   ],
+   "parameters": [
+    {
+     "k": 2,
+     "t": 1,
+     "bits": 0,
+     "depth": 1
+    },
+    {
+     "k": 3,
+     "t": 1,
+     "bits": 0,
+     "depth": 2
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    0,
+    1036004
+   ],
+   "winner_sha256": [
+    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "67bc73d947f06bd0b64dc738f7aac56b46cecb61efc3e676ca43da3b0cb34c5b"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": null,
+   "native_cli_seconds": 9.333,
+   "report_bytes": 71772346,
+   "peak_rss_mib": 284.25,
+   "dispatch": {
+    "simd": 6,
+    "scalar": 14
+   },
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "cabp-strong-bisim-data5",
+   "backend": "AD",
+   "order": "monotone-tab",
+   "seconds": 3.336,
+   "timeout_seconds": 600,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": [
+    1,
+    0
+   ],
+   "parameters": [
+    {
+     "H": 2,
+     "K": 1,
+     "t": 0
+    },
+    {
+     "H": 2,
+     "K": 1,
+     "t": 0
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    0,
+    480104
+   ],
+   "winner_sha256": [
+    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "837564b0760a6d3c047f91cec70855cf92e97310241cfeddb1c123dfaa365dc0"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": {
+    "trees": [
+     {
+      "nodes": 0,
+      "leaves": 0,
+      "internal_nodes": 0,
+      "height": 0,
+      "width": 0,
+      "max_arity": 0,
+      "mean_internal_arity": 0.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 0,
+      "mean_leaf_depth": 0.0,
+      "strahler": 0
+     },
+     {
+      "nodes": 2,
+      "leaves": 1,
+      "internal_nodes": 1,
+      "height": 2,
+      "width": 1,
+      "max_arity": 1,
+      "mean_internal_arity": 1.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 2,
+      "mean_leaf_depth": 2.0,
+      "strahler": 1
+     }
+    ],
+    "shaves": []
+   },
+   "native_cli_seconds": 2.093,
+   "report_bytes": 6500346,
+   "peak_rss_mib": 169.93,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "cabp-strong-bisim-data6",
+   "backend": "AD",
+   "order": "monotone-tab",
+   "seconds": 4.439,
+   "timeout_seconds": 600,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": [
+    1,
+    0
+   ],
+   "parameters": [
+    {
+     "H": 2,
+     "K": 1,
+     "t": 0
+    },
+    {
+     "H": 2,
+     "K": 1,
+     "t": 0
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    0,
+    643084
+   ],
+   "winner_sha256": [
+    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "cf4855a68c9e4e4024332d0e4b93a022265c07ce9a436d46803890ac3bab3565"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": {
+    "trees": [
+     {
+      "nodes": 0,
+      "leaves": 0,
+      "internal_nodes": 0,
+      "height": 0,
+      "width": 0,
+      "max_arity": 0,
+      "mean_internal_arity": 0.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 0,
+      "mean_leaf_depth": 0.0,
+      "strahler": 0
+     },
+     {
+      "nodes": 2,
+      "leaves": 1,
+      "internal_nodes": 1,
+      "height": 2,
+      "width": 1,
+      "max_arity": 1,
+      "mean_internal_arity": 1.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 2,
+      "mean_leaf_depth": 2.0,
+      "strahler": 1
+     }
+    ],
+    "shaves": []
+   },
+   "native_cli_seconds": 2.808,
+   "report_bytes": 8782067,
+   "peak_rss_mib": 169.93,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "cabp-strong-bisim-data8",
+   "backend": "AD",
+   "order": "monotone-tab",
+   "seconds": 7.139,
+   "timeout_seconds": 600,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": [
+    1,
+    0
+   ],
+   "parameters": [
+    {
+     "H": 2,
+     "K": 1,
+     "t": 0
+    },
+    {
+     "H": 2,
+     "K": 1,
+     "t": 0
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    0,
+    1036004
+   ],
+   "winner_sha256": [
+    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "67bc73d947f06bd0b64dc738f7aac56b46cecb61efc3e676ca43da3b0cb34c5b"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": {
+    "trees": [
+     {
+      "nodes": 0,
+      "leaves": 0,
+      "internal_nodes": 0,
+      "height": 0,
+      "width": 0,
+      "max_arity": 0,
+      "mean_internal_arity": 0.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 0,
+      "mean_leaf_depth": 0.0,
+      "strahler": 0
+     },
+     {
+      "nodes": 2,
+      "leaves": 1,
+      "internal_nodes": 1,
+      "height": 2,
+      "width": 1,
+      "max_arity": 1,
+      "mean_internal_arity": 1.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 2,
+      "mean_leaf_depth": 2.0,
+      "strahler": 1
+     }
+    ],
+    "shaves": []
+   },
+   "native_cli_seconds": 4.609,
+   "report_bytes": 14354956,
+   "peak_rss_mib": 198.98,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "cabp-strong-bisim-data5",
+   "backend": "AD+iter",
+   "order": "monotone-tab",
+   "seconds": 3.369,
+   "timeout_seconds": 600,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": [
+    1,
+    0
+   ],
+   "parameters": [
+    {
+     "H": 2,
+     "K": 1,
+     "t": 0
+    },
+    {
+     "H": 2,
+     "K": 1,
+     "t": 0
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    0,
+    480104
+   ],
+   "winner_sha256": [
+    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "837564b0760a6d3c047f91cec70855cf92e97310241cfeddb1c123dfaa365dc0"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": {
+    "trees": [
+     {
+      "nodes": 0,
+      "leaves": 0,
+      "internal_nodes": 0,
+      "height": 0,
+      "width": 0,
+      "max_arity": 0,
+      "mean_internal_arity": 0.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 0,
+      "mean_leaf_depth": 0.0,
+      "strahler": 0
+     },
+     {
+      "nodes": 2,
+      "leaves": 1,
+      "internal_nodes": 1,
+      "height": 2,
+      "width": 1,
+      "max_arity": 1,
+      "mean_internal_arity": 1.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 2,
+      "mean_leaf_depth": 2.0,
+      "strahler": 1
+     }
+    ],
+    "shaves": []
+   },
+   "native_cli_seconds": 2.131,
+   "report_bytes": 6500361,
+   "peak_rss_mib": 169.93,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "cabp-strong-bisim-data6",
+   "backend": "AD+iter",
+   "order": "monotone-tab",
+   "seconds": 4.476,
+   "timeout_seconds": 600,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": [
+    1,
+    0
+   ],
+   "parameters": [
+    {
+     "H": 2,
+     "K": 1,
+     "t": 0
+    },
+    {
+     "H": 2,
+     "K": 1,
+     "t": 0
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    0,
+    643084
+   ],
+   "winner_sha256": [
+    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "cf4855a68c9e4e4024332d0e4b93a022265c07ce9a436d46803890ac3bab3565"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": {
+    "trees": [
+     {
+      "nodes": 0,
+      "leaves": 0,
+      "internal_nodes": 0,
+      "height": 0,
+      "width": 0,
+      "max_arity": 0,
+      "mean_internal_arity": 0.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 0,
+      "mean_leaf_depth": 0.0,
+      "strahler": 0
+     },
+     {
+      "nodes": 2,
+      "leaves": 1,
+      "internal_nodes": 1,
+      "height": 2,
+      "width": 1,
+      "max_arity": 1,
+      "mean_internal_arity": 1.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 2,
+      "mean_leaf_depth": 2.0,
+      "strahler": 1
+     }
+    ],
+    "shaves": []
+   },
+   "native_cli_seconds": 2.867,
+   "report_bytes": 8782082,
+   "peak_rss_mib": 169.93,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "cabp-strong-bisim-data8",
+   "backend": "PM",
+   "order": "table",
+   "seconds": 31.096,
+   "timeout_seconds": 600,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": [
+    2,
+    5
+   ],
+   "parameters": [
+    {
+     "k": 2,
+     "t": 5,
+     "bits": 0,
+     "depth": 1
+    },
+    {
+     "k": 2,
+     "t": 5,
+     "bits": 0,
+     "depth": 2
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    0,
+    1036004
+   ],
+   "winner_sha256": [
+    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "67bc73d947f06bd0b64dc738f7aac56b46cecb61efc3e676ca43da3b0cb34c5b"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": null,
+   "native_cli_seconds": 28.948,
+   "report_bytes": 7186174,
+   "peak_rss_mib": 300.38,
+   "dispatch": {
+    "simd": 22,
+    "scalar": 14
+   },
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "cabp-strong-bisim-data5",
+   "backend": "AD-sym",
+   "order": "monotone-tab",
+   "seconds": 2.379,
+   "timeout_seconds": 600,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": [
+    1,
+    0
+   ],
+   "parameters": [
+    {
+     "H": 2,
+     "K": 1,
+     "t": 0
+    },
+    {
+     "H": 2,
+     "K": 1,
+     "t": 0
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    0,
+    480104
+   ],
+   "winner_sha256": [
+    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "837564b0760a6d3c047f91cec70855cf92e97310241cfeddb1c123dfaa365dc0"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": {
+    "trees": [
+     {
+      "nodes": 0,
+      "leaves": 0,
+      "internal_nodes": 0,
+      "height": 0,
+      "width": 0,
+      "max_arity": 0,
+      "mean_internal_arity": 0.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 0,
+      "mean_leaf_depth": 0.0,
+      "strahler": 0
+     },
+     {
+      "nodes": 2,
+      "leaves": 1,
+      "internal_nodes": 1,
+      "height": 2,
+      "width": 1,
+      "max_arity": 1,
+      "mean_internal_arity": 1.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 2,
+      "mean_leaf_depth": 2.0,
+      "strahler": 1
+     }
+    ],
+    "shaves": []
+   },
+   "native_cli_seconds": 1.095,
+   "report_bytes": 6500354,
+   "peak_rss_mib": 169.93,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "cabp-strong-bisim-data8",
+   "backend": "AD+iter",
+   "order": "monotone-tab",
+   "seconds": 7.15,
+   "timeout_seconds": 600,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": [
+    1,
+    0
+   ],
+   "parameters": [
+    {
+     "H": 2,
+     "K": 1,
+     "t": 0
+    },
+    {
+     "H": 2,
+     "K": 1,
+     "t": 0
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    0,
+    1036004
+   ],
+   "winner_sha256": [
+    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "67bc73d947f06bd0b64dc738f7aac56b46cecb61efc3e676ca43da3b0cb34c5b"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": {
+    "trees": [
+     {
+      "nodes": 0,
+      "leaves": 0,
+      "internal_nodes": 0,
+      "height": 0,
+      "width": 0,
+      "max_arity": 0,
+      "mean_internal_arity": 0.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 0,
+      "mean_leaf_depth": 0.0,
+      "strahler": 0
+     },
+     {
+      "nodes": 2,
+      "leaves": 1,
+      "internal_nodes": 1,
+      "height": 2,
+      "width": 1,
+      "max_arity": 1,
+      "mean_internal_arity": 1.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 2,
+      "mean_leaf_depth": 2.0,
+      "strahler": 1
+     }
+    ],
+    "shaves": []
+   },
+   "native_cli_seconds": 4.647,
+   "report_bytes": 14354971,
+   "peak_rss_mib": 199.11,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "cabp-strong-bisim-data6",
+   "backend": "AD-sym",
+   "order": "monotone-tab",
+   "seconds": 2.977,
+   "timeout_seconds": 600,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": [
+    1,
+    0
+   ],
+   "parameters": [
+    {
+     "H": 2,
+     "K": 1,
+     "t": 0
+    },
+    {
+     "H": 2,
+     "K": 1,
+     "t": 0
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    0,
+    643084
+   ],
+   "winner_sha256": [
+    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "cf4855a68c9e4e4024332d0e4b93a022265c07ce9a436d46803890ac3bab3565"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": {
+    "trees": [
+     {
+      "nodes": 0,
+      "leaves": 0,
+      "internal_nodes": 0,
+      "height": 0,
+      "width": 0,
+      "max_arity": 0,
+      "mean_internal_arity": 0.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 0,
+      "mean_leaf_depth": 0.0,
+      "strahler": 0
+     },
+     {
+      "nodes": 2,
+      "leaves": 1,
+      "internal_nodes": 1,
+      "height": 2,
+      "width": 1,
+      "max_arity": 1,
+      "mean_internal_arity": 1.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 2,
+      "mean_leaf_depth": 2.0,
+      "strahler": 1
+     }
+    ],
+    "shaves": []
+   },
+   "native_cli_seconds": 1.37,
+   "report_bytes": 8782075,
+   "peak_rss_mib": 169.93,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "cabp-strong-bisim-data5",
+   "backend": "AD-sym+iter",
+   "order": "monotone-tab",
+   "seconds": 2.31,
+   "timeout_seconds": 600,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": [
+    1,
+    0
+   ],
+   "parameters": [
+    {
+     "H": 2,
+     "K": 1,
+     "t": 0
+    },
+    {
+     "H": 2,
+     "K": 1,
+     "t": 0
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    0,
+    480104
+   ],
+   "winner_sha256": [
+    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "837564b0760a6d3c047f91cec70855cf92e97310241cfeddb1c123dfaa365dc0"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": {
+    "trees": [
+     {
+      "nodes": 0,
+      "leaves": 0,
+      "internal_nodes": 0,
+      "height": 0,
+      "width": 0,
+      "max_arity": 0,
+      "mean_internal_arity": 0.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 0,
+      "mean_leaf_depth": 0.0,
+      "strahler": 0
+     },
+     {
+      "nodes": 2,
+      "leaves": 1,
+      "internal_nodes": 1,
+      "height": 2,
+      "width": 1,
+      "max_arity": 1,
+      "mean_internal_arity": 1.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 2,
+      "mean_leaf_depth": 2.0,
+      "strahler": 1
+     }
+    ],
+    "shaves": []
+   },
+   "native_cli_seconds": 1.084,
+   "report_bytes": 6500369,
+   "peak_rss_mib": 169.93,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "cabp-strong-bisim-data6",
+   "backend": "AD-sym+iter",
+   "order": "monotone-tab",
+   "seconds": 3.118,
+   "timeout_seconds": 600,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": [
+    1,
+    0
+   ],
+   "parameters": [
+    {
+     "H": 2,
+     "K": 1,
+     "t": 0
+    },
+    {
+     "H": 2,
+     "K": 1,
+     "t": 0
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    0,
+    643084
+   ],
+   "winner_sha256": [
+    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "cf4855a68c9e4e4024332d0e4b93a022265c07ce9a436d46803890ac3bab3565"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": {
+    "trees": [
+     {
+      "nodes": 0,
+      "leaves": 0,
+      "internal_nodes": 0,
+      "height": 0,
+      "width": 0,
+      "max_arity": 0,
+      "mean_internal_arity": 0.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 0,
+      "mean_leaf_depth": 0.0,
+      "strahler": 0
+     },
+     {
+      "nodes": 2,
+      "leaves": 1,
+      "internal_nodes": 1,
+      "height": 2,
+      "width": 1,
+      "max_arity": 1,
+      "mean_internal_arity": 1.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 2,
+      "mean_leaf_depth": 2.0,
+      "strahler": 1
+     }
+    ],
+    "shaves": []
+   },
+   "native_cli_seconds": 1.523,
+   "report_bytes": 8782090,
+   "peak_rss_mib": 169.93,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "cabp-strong-bisim-data8",
+   "backend": "AD-sym",
+   "order": "monotone-tab",
+   "seconds": 4.798,
+   "timeout_seconds": 600,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": [
+    1,
+    0
+   ],
+   "parameters": [
+    {
+     "H": 2,
+     "K": 1,
+     "t": 0
+    },
+    {
+     "H": 2,
+     "K": 1,
+     "t": 0
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    0,
+    1036004
+   ],
+   "winner_sha256": [
+    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "67bc73d947f06bd0b64dc738f7aac56b46cecb61efc3e676ca43da3b0cb34c5b"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": {
+    "trees": [
+     {
+      "nodes": 0,
+      "leaves": 0,
+      "internal_nodes": 0,
+      "height": 0,
+      "width": 0,
+      "max_arity": 0,
+      "mean_internal_arity": 0.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 0,
+      "mean_leaf_depth": 0.0,
+      "strahler": 0
+     },
+     {
+      "nodes": 2,
+      "leaves": 1,
+      "internal_nodes": 1,
+      "height": 2,
+      "width": 1,
+      "max_arity": 1,
+      "mean_internal_arity": 1.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 2,
+      "mean_leaf_depth": 2.0,
+      "strahler": 1
+     }
+    ],
+    "shaves": []
+   },
+   "native_cli_seconds": 2.307,
+   "report_bytes": 14354964,
+   "peak_rss_mib": 239.54,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "cabp-strong-bisim-data8",
+   "backend": "AD-sym+iter",
+   "order": "monotone-tab",
+   "seconds": 4.954,
+   "timeout_seconds": 600,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": [
+    1,
+    0
+   ],
+   "parameters": [
+    {
+     "H": 2,
+     "K": 1,
+     "t": 0
+    },
+    {
+     "H": 2,
+     "K": 1,
+     "t": 0
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    0,
+    1036004
+   ],
+   "winner_sha256": [
+    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "67bc73d947f06bd0b64dc738f7aac56b46cecb61efc3e676ca43da3b0cb34c5b"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": {
+    "trees": [
+     {
+      "nodes": 0,
+      "leaves": 0,
+      "internal_nodes": 0,
+      "height": 0,
+      "width": 0,
+      "max_arity": 0,
+      "mean_internal_arity": 0.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 0,
+      "mean_leaf_depth": 0.0,
+      "strahler": 0
+     },
+     {
+      "nodes": 2,
+      "leaves": 1,
+      "internal_nodes": 1,
+      "height": 2,
+      "width": 1,
+      "max_arity": 1,
+      "mean_internal_arity": 1.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 2,
+      "mean_leaf_depth": 2.0,
+      "strahler": 1
+     }
+    ],
+    "shaves": []
+   },
+   "native_cli_seconds": 2.466,
+   "report_bytes": 14354979,
+   "peak_rss_mib": 239.48,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "cabp-strong-bisim-data5",
+   "backend": "PM",
+   "order": "monotone-tab",
+   "seconds": 6.117,
+   "timeout_seconds": 600,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": [
+    3,
+    5
+   ],
+   "parameters": [
+    {
+     "k": 2,
+     "t": 5,
+     "bits": 0,
+     "depth": 1
+    },
+    {
+     "k": 3,
+     "t": 5,
+     "bits": 0,
+     "depth": 2
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    0,
+    480104
+   ],
+   "winner_sha256": [
+    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "837564b0760a6d3c047f91cec70855cf92e97310241cfeddb1c123dfaa365dc0"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": null,
+   "native_cli_seconds": 5.073,
+   "report_bytes": 3257604,
+   "peak_rss_mib": 169.93,
+   "dispatch": {
+    "simd": 10,
+    "scalar": 2
+   },
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "cabp-strong-bisim-data5",
+   "backend": "PM+iter",
+   "order": "monotone-tab",
+   "seconds": 2.236,
+   "timeout_seconds": 600,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 2,
+   "final_pair": [
+    3,
+    1
+   ],
+   "parameters": [
+    {
+     "k": 2,
+     "t": 1,
+     "bits": 0,
+     "depth": 1
+    },
+    {
+     "k": 3,
+     "t": 1,
+     "bits": 0,
+     "depth": 2
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    0,
+    480104
+   ],
+   "winner_sha256": [
+    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "837564b0760a6d3c047f91cec70855cf92e97310241cfeddb1c123dfaa365dc0"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": null,
+   "native_cli_seconds": 1.087,
+   "report_bytes": 6500542,
+   "peak_rss_mib": 169.93,
+   "dispatch": {
+    "simd": 2,
+    "scalar": 2
+   },
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "cabp-strong-bisim-data6",
+   "backend": "PM+iter",
+   "order": "monotone-tab",
+   "seconds": 3.021,
+   "timeout_seconds": 600,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 2,
+   "final_pair": [
+    3,
+    1
+   ],
+   "parameters": [
+    {
+     "k": 2,
+     "t": 1,
+     "bits": 0,
+     "depth": 1
+    },
+    {
+     "k": 3,
+     "t": 1,
+     "bits": 0,
+     "depth": 2
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    0,
+    643084
+   ],
+   "winner_sha256": [
+    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "cf4855a68c9e4e4024332d0e4b93a022265c07ce9a436d46803890ac3bab3565"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": null,
+   "native_cli_seconds": 1.524,
+   "report_bytes": 8782263,
+   "peak_rss_mib": 183.15,
+   "dispatch": {
+    "simd": 2,
+    "scalar": 2
+   },
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "cabp-strong-bisim-data6",
+   "backend": "PM",
+   "order": "monotone-tab",
+   "seconds": 8.238,
+   "timeout_seconds": 600,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": [
+    3,
+    5
+   ],
+   "parameters": [
+    {
+     "k": 2,
+     "t": 5,
+     "bits": 0,
+     "depth": 1
+    },
+    {
+     "k": 3,
+     "t": 5,
+     "bits": 0,
+     "depth": 2
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    0,
+    643084
+   ],
+   "winner_sha256": [
+    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "cf4855a68c9e4e4024332d0e4b93a022265c07ce9a436d46803890ac3bab3565"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": null,
+   "native_cli_seconds": 6.899,
+   "report_bytes": 4398465,
+   "peak_rss_mib": 190.31,
+   "dispatch": {
+    "simd": 10,
+    "scalar": 2
+   },
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "cabp-strong-bisim-data8",
+   "backend": "PM+iter",
+   "order": "monotone-tab",
+   "seconds": 4.813,
+   "timeout_seconds": 600,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 2,
+   "final_pair": [
+    3,
+    1
+   ],
+   "parameters": [
+    {
+     "k": 2,
+     "t": 1,
+     "bits": 0,
+     "depth": 1
+    },
+    {
+     "k": 3,
+     "t": 1,
+     "bits": 0,
+     "depth": 2
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    0,
+    1036004
+   ],
+   "winner_sha256": [
+    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "67bc73d947f06bd0b64dc738f7aac56b46cecb61efc3e676ca43da3b0cb34c5b"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": null,
+   "native_cli_seconds": 2.467,
+   "report_bytes": 14355152,
+   "peak_rss_mib": 293.54,
+   "dispatch": {
+    "simd": 2,
+    "scalar": 2
+   },
+   "stage": "solution reduction and winner validation"
+  },
+  {
+   "game": "cabp-strong-bisim-data8",
+   "backend": "PM",
+   "order": "monotone-tab",
+   "seconds": 13.392,
+   "timeout_seconds": 600,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": [
+    3,
+    5
+   ],
+   "parameters": [
+    {
+     "k": 2,
+     "t": 5,
+     "bits": 0,
+     "depth": 1
+    },
+    {
+     "k": 3,
+     "t": 5,
+     "bits": 0,
+     "depth": 2
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    0,
+    1036004
+   ],
+   "winner_sha256": [
+    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "67bc73d947f06bd0b64dc738f7aac56b46cecb61efc3e676ca43da3b0cb34c5b"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": null,
+   "native_cli_seconds": 11.343,
+   "report_bytes": 7184910,
+   "peak_rss_mib": 305.52,
+   "dispatch": {
+    "simd": 10,
+    "scalar": 2
+   },
+   "stage": "solution reduction and winner validation"
+  }
+ ],
+ "fixed_rows": [],
+ "followup_rows": []
+}

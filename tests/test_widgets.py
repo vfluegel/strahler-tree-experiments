@@ -68,6 +68,19 @@ def test_tree_svg_fallback(mode):
     assert '∅ — empty tree' in ''.join(ET.fromstring(bundle(view)['image/svg+xml']).itertext())
 
 
+def test_aggregate_blocks_count_vertices_and_preserve_links():
+    tree = dict(h=2, H=[10, 20], T=[30], S=[], children=[dict(h=0, H=[40])])
+    ordered = TreeView(tree, mode='tree', aggregate=True)
+    blocks = ordered.link(TreeView(tree, mode='squares', aggregate=True))
+    child = blocks.data['children'][0]
+    assert child['counts'] == {'H': 1, 'T': 0, 'S': 0}
+    ordered.hovered_path = child['path']
+    assert blocks.hovered_path == [0]
+    svg = ET.fromstring(blocks._static_svg())
+    assert not svg.findall('.//s:g[@data-vertex]', NS)
+    assert [e.text for e in svg.findall('.//s:text', NS)] == ['H 2', 'T 1', 'S 0', 'H 1', 'T 0', 'S 0']
+
+
 def test_stepper_static_fallback_and_call_tree():
     with strahler.Game.from_text(hk(2)) as game:
         view = Stepper(strahler.trace(game, 'zielonka-sym'))

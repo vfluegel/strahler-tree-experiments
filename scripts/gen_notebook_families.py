@@ -101,9 +101,7 @@ def cabp(game, document, destination, cache, knor):
             shutil.copyfile(pg, destination)
 
 
-def check(path, game):
-    if sha256(path) != game['sha256']:
-        raise ValueError(f'Fixture checksum mismatch: {path.name}')
+def pg_metadata(path):
     digest = hashlib.sha256()
     count = edges = 0
     priorities = set()
@@ -125,10 +123,15 @@ def check(path, game):
     for priority in ordered[1:]:
         maximum += 1
         maximum += maximum % 2 != priority % 2
-    observed = dict(vertices=count, edges=edges, raw_priorities=ordered,
-                    normalized_maximum=maximum, pg_sha256=digest.hexdigest(),
-                    file_bytes=path.stat().st_size, **bounds(count, maximum))
-    for key, value in observed.items():
+    return dict(vertices=count, edges=edges, raw_priorities=ordered,
+                normalized_maximum=maximum, pg_sha256=digest.hexdigest(),
+                file_bytes=path.stat().st_size, **bounds(count, maximum))
+
+
+def check(path, game):
+    if sha256(path) != game['sha256']:
+        raise ValueError(f'Fixture checksum mismatch: {path.name}')
+    for key, value in pg_metadata(path).items():
         if game[key] != value:
             raise ValueError(f'{path.name}: metadata differs for {key}')
 

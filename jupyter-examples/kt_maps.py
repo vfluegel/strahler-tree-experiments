@@ -1,0 +1,337 @@
+"""Offline summaries of universal AD caps and search endpoints in kt_heatmap.py recordings."""
+from collections import Counter
+from html import escape
+from pathlib import Path
+import csv
+import json
+import sys
+
+# In the notebook ZIP gen_host_order.py sits alongside this module.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
+try:
+    from gen_host_order import ratio_order
+finally:
+    sys.path.pop(0)
+
+LABELS = {'lifting': 'AD', 'pm-strahler': 'PM', 'lifting-adaptive+iter': 'AD adaptive + iter',
+          'pm-strahler-adaptive+iter': 'PM adaptive + iter'}
+SETS = {'keiren': 'Keiren', 'syntcomp': 'SYNTCOMP 2026'}
+ITERATIVE = ('lifting-adaptive+iter', 'pm-strahler-adaptive+iter')
+CHECKPOINT_METADATA = {'type', 'archive', 'member', 'vertices', 'edges', 'distinct_priorities',
+                       'maximum_priority', 'compact_maximum', 'ehoa_sha256', 'conversion', 'preparation',
+                       'metadata_error', 'published_start', 'reference', 'replaces_backends'}
+
+
+COUNTS = {'keiren': 1037, 'syntcomp': 484}
+
+
+def release_games(dataset):
+    here = Path(__file__).resolve().parent
+    if dataset == 'keiren':
+        # The release ZIP places shared assets alongside the notebooks.
+        path = here / 'keiren/results.csv'
+        if not path.exists():
+            path = here.parent / 'keiren/results.csv'
+        with path.open(newline='') as stream:
+            games = {row['game'] for row in csv.DictReader(stream)}
+    else:
+        games = set((here / 'data/kt-heatmap/syntcomp-v2026-members.txt').read_text().splitlines())
+    if len(games) != COUNTS[dataset]:
+        raise ValueError(f'Unexpected {dataset} release catalog size: {len(games)}')
+    return games
+
+
+# KEIREN.md records upstream Oink's start winner and winning counts on these members.
+OINK = {'mlsolver/games/FLCTLStarLimitClosuren=1.gm': [148284, 26383],
+        'mlsolver/games/FLCTLStarLimitClosuren=1_compact.gm': [8276, 1309]}
+
+
+def retryable_outcome(outcome, *, reference=False):
+    if outcome == 'partial':
+        return reference
+    return outcome not in ('complete', 'unsupported acceptance', 'input memory limit', 'priority depth limit')
+
+
+def joint_pair(parameters, key):
+    even, odd = (parameters[p] for p in ('even', 'odd'))
+    if even['t'] != odd['t']:
+        raise ValueError('Players have different t')
+    return [max(even[key], odd[key]), even['t']]
+
+
+def check_completion(row, vertices, compact_maximum=None):
+    name = row['backend']
+    pm = name.startswith('pm-')
+    k_field, height_field = ('k', 'depth') if pm else ('K', 'H')
+    parameters = row.get('parameters')
+    won = row.get('won')
+    winner = row.get('start_winner')
+    if not (isinstance(won, list) and len(won) == 2 and all(type(n) is int and n >= 0 for n in won)
+            and winner in ('even', 'odd') and won[int(winner == 'odd')] > 0
+            and (vertices is None or sum(won) == vertices)):
+        raise ValueError(f'Invalid winner counts for {row["game"]}, {name}')
+    if not isinstance(parameters, dict) or set(parameters) != {'even', 'odd'}:
+        raise ValueError(f'Missing player parameters for {row["game"]}, {name}')
+    for side in parameters.values():
+        if not (isinstance(side, dict) and all(type(side.get(f)) is int for f in (k_field, height_field, 't'))
+                and side['t'] >= 0 and 1 <= side[k_field] <= side[height_field] + int(pm)
+                and (pm or side[k_field] == min(side['H'], side['t'] + 1))):
+            raise ValueError(f'Invalid player parameters for {row["game"]}, {name}')
+    even_height, odd_height = (parameters[side][height_field] for side in ('even', 'odd'))
+    if (even_height - odd_height not in (0, -1 if pm else 1) or odd_height < 1):
+        raise ValueError(f'Invalid player heights for {row["game"]}, {name}')
+    if compact_maximum is not None:
+        if type(compact_maximum) is not int or compact_maximum < 0:
+            raise ValueError(f'Invalid compact maximum for {row["game"]}')
+        expected_even = (compact_maximum + 1) // 2 + (0 if pm else 1)
+        if (even_height, odd_height) != (expected_even, compact_maximum // 2 + 1):
+            raise ValueError(f'Player heights differ from compact maximum for {row["game"]}, {name}')
+    pair = joint_pair(parameters, k_field)
+    k, t = pair
+    t_max = sum(won).bit_length() - 1
+    plain_pm = name == 'pm-strahler'
+    if (row['final_pair'] != pair or not all(type(n) is int for n in row['final_pair'])
+            or (name == 'lifting' and t != t_max)
+            or not int(plain_pm) <= t <= max(t_max, int(plain_pm))
+            or (pm and (k > t_max + 1 + int(plain_pm) or any(
+                side['k'] != min(k, side['depth'] + 1) for side in parameters.values())))):
+        raise ValueError(f'Invalid final pair for {row["game"]}, {name}')
+    history = row.get('pairs_used')
+    if name in ITERATIVE:
+        if pm:
+            length = (k - 1) * (t_max + 1) + t + 1
+        else:
+            length = t + 1
+        if not isinstance(history, list) or len(history) != length:
+            raise ValueError(f'Invalid round history length for {row["game"]}, {name}')
+        height = max(side[height_field] for side in parameters.values())
+        for i, visited in enumerate(history):
+            expected = (1 + i // (t_max + 1), i % (t_max + 1)) if pm else (min(height, i + 1), i)
+            if (not isinstance(visited, (list, tuple)) or tuple(visited) != expected
+                    or any(type(n) is not int for n in visited)):
+                raise ValueError(f'Invalid round history at {expected} for {row["game"]}, {name}')
+    elif history is not None:
+        raise ValueError(f'Unexpected round history for {row["game"]}, {name}')
+
+
+def apply_record(checkpoints, runs, row):
+    if 'backend' in row and 'type' in row:
+        raise ValueError(f'Backend row carries checkpoint field type: {row["type"]}')
+    if row.get('type') == 'archive_error':
+        return
+    game = row['game']
+    previous = checkpoints.get(game)
+    if row.get('type') == 'game':
+        if extra := row.keys() - CHECKPOINT_METADATA - {'game', 'attempt', 'pg_sha256', 'detail'}:
+            raise ValueError(f'Unexpected checkpoint fields for {game}: {sorted(extra)}')
+        if (row['attempt'] != (previous['attempt'] + 1 if previous else 1)
+                or (previous and (previous['preparation'] == 'ready'
+                                  or not retryable_outcome(previous['preparation'])))):
+            raise ValueError(f'Invalid checkpoint sequence for {game}')
+        for field in ('pg_sha256', 'ehoa_sha256'):
+            if previous and previous.get(field) and previous[field] != row.get(field):
+                raise ValueError(f'Changed {field} for {game}')
+        checkpoints[game] = row
+        for rows in runs.values():
+            rows.pop(game, None)
+        return
+    if (not previous or row['attempt'] != previous['attempt']
+            or row['pg_sha256'] != previous['pg_sha256']):
+        raise ValueError(f'Backend input differs from checkpoint for {game}')
+    if row.get('type') == 'restore_failure':
+        return  # The listed backends still need the pinned input.
+    is_reference = row.get('type') == 'reference'
+    prior = previous.get('reference') if is_reference else runs[row['backend']].get(game)
+    if row.get('retry'):
+        if (prior is None or previous['preparation'] != 'ready'
+                or not retryable_outcome(prior.get('outcome', 'complete'), reference=is_reference)):
+            raise ValueError(f'Invalid retry for {game}')
+    elif prior is not None:
+        raise ValueError(f'Duplicate record for {game}')
+    if is_reference:
+        if previous['preparation'] != 'ready':
+            raise ValueError(f'Unexpected reference for {game}')
+        previous['reference'] = row['reference']
+        for rows in runs.values():
+            if game in rows:
+                rows[game]['reference'] = row['reference']
+        return
+    measurement_fields = {'game', 'attempt', 'pg_sha256', 'backend', 'retry', 'outcome', 'seconds',
+                          'detail', 'peak_rss_mib', 'returncode', 'final_pair', 'parameters',
+                          'pairs_used', 'start_winner', 'won'}
+    if extra := row.keys() - measurement_fields:
+        raise ValueError(f'Unexpected backend fields for {game}: {sorted(extra)}')
+    rows = runs[row['backend']]
+    if ((row['outcome'] == 'complete') != (row['final_pair'] is not None)
+            or (previous['preparation'] == 'ready' and previous.get('reference') is None)
+            or (row['final_pair'] and (not row['pg_sha256'] or previous['preparation'] != 'ready'))):
+        raise ValueError(f'Invalid measurement for {game}, {row["backend"]}')
+    if row['outcome'] == 'complete':
+        check_completion(row, previous.get('vertices'), previous.get('compact_maximum'))
+    rows[game] = row | {key: value for key, value in previous.items() if key in CHECKPOINT_METADATA}
+    if 'detail' in previous:
+        rows[game]['preparation_detail'] = previous['detail']
+
+
+def adjudicate(runs):
+    for game in set().union(*runs.values()):
+        recorded = [rows[game] for rows in runs.values() if game in rows]
+        complete = [r for r in recorded if r['outcome'] == 'complete']
+        signatures = {(r['start_winner'], tuple(r['won'])) for r in complete}
+        inputs = {(r['pg_sha256'], r.get('jobs')) for r in recorded}
+        conflict = len(signatures) > 1 or len(inputs) > 1 or any(not r['pg_sha256'] for r in complete)
+        for r in complete:
+            ref = r['reference']
+            checked = ref and ref.get('outcome', 'complete') == 'complete' and ref.get('start_winner') in ('even', 'odd')
+            agrees = (ref['start_winner'] == r['start_winner'] and
+                      ('won' not in ref or ref['won'] == r['won'])) if checked else None
+            r['reference_agrees'] = agrees
+            conflict |= agrees is False
+        for r in complete:
+            r['winner_check'] = ('contradiction' if conflict else 'reference' if r['reference_agrees']
+                                 else 'backend agreement' if len(complete) > 1 else 'unchecked')
+
+
+def read_recording(path, dataset, *, strict=False, catalog=None):
+    """Replay committed rows. Include games with only a checkpoint in attempted_games."""
+    runs = {backend: {} for backend in LABELS}
+    if not path.exists():
+        return None, runs
+    with path.open('rb') as stream:
+        first = next((line for line in stream if line.strip()), None)
+        if first is None:
+            return None, runs
+        header = json.loads(first)
+        if header['schema'] not in (1, 2) or header['set'] != dataset:
+            raise ValueError(f'Unexpected recording header in {path.name}')
+        if catalog is not None and header.get('expected_games', len(catalog)) != len(catalog):
+            raise ValueError(f'{path.name}: expected_games differs from the {dataset} release catalog')
+        checkpoints = {}
+        for line in stream:
+            if not line.endswith(b'\n'):
+                if strict:
+                    raise ValueError(f'Uncommitted trailing row in {path.name}')
+                break
+            row = json.loads(line)
+            if catalog is not None and 'game' in row and row['game'] not in catalog:
+                raise ValueError(f'{path.name}: unknown {dataset} release member {row["game"]}')
+            if header['schema'] == 2:
+                apply_record(checkpoints, runs, row)
+            else:  # Historical DOT-timed samples.
+                rows = runs[row['backend']]
+                if row['game'] in rows or (row['outcome'] == 'complete') != (row['final_pair'] is not None):
+                    raise ValueError(f'Invalid measurement for {row["game"]}, {row["backend"]}')
+                if row['outcome'] == 'complete':
+                    check_completion(row, row.get('vertices'), row.get('compact_maximum'))
+                if dataset == 'keiren' and row['game'] in OINK:
+                    row['reference'] = dict(source='Oink (KEIREN.md)', start_winner='even',
+                                            won=OINK[row['game']], published=row['reference'])
+                rows[row['game']] = row
+    adjudicate(runs)
+    header['attempted_games'] = len(checkpoints) if header['schema'] == 2 else len(set().union(*runs.values()))
+    return header, runs
+
+
+def summary(rows):
+    counts = Counter(r['outcome'] for r in rows.values())
+    checks = Counter(r['winner_check'] for r in rows.values() if r['outcome'] == 'complete')
+    return [len(rows), counts['complete'], len(rows) - counts['complete'],
+            checks['contradiction'], checks['backend agreement'], checks['unchecked']]
+
+
+def outcomes(rows, expected):
+    raw = Counter(r['outcome'] for r in rows.values())
+    solved, partial, timeout = raw['complete'], raw['partial'], raw['timeout']
+    failed = len(rows) - solved - partial - timeout
+    conversion = sum(n for o, n in raw.items() if o.startswith('conversion ') or o == 'unsupported acceptance')
+    memory = raw['out of memory'] + raw['input memory limit']
+    return {'Recorded': len(rows), 'Solver runs': sum(r.get('seconds') is not None for r in rows.values()),
+            'Solved': solved, 'Partial': partial, 'Timeout': timeout, 'Failed': failed,
+            'Conversion': conversion, 'Memory': memory, 'Crash': raw['crash'],
+            'Other failures': failed - conversion - memory - raw['crash'], 'Missing': expected - len(rows)}
+
+
+def campaign_status(dataset, catalog, attempted, runs):
+    expected = len(catalog)
+    complete = attempted == expected and all(rows.keys() == catalog for rows in runs.values())
+    status = 'Campaign coverage complete' if complete else 'Incomplete campaign'
+    recorded = sum(map(len, runs.values()))
+    message = (f'{SETS[dataset]}: {status}. {attempted:,} of {expected:,} games attempted, '
+               f'{recorded:,} of {expected * len(runs):,} backend outcomes recorded.')
+    return complete, message
+
+
+def histogram(rows, games):
+    return Counter(tuple(rows[g]['final_pair']) for g in games
+                   if rows[g]['final_pair'] and rows[g]['winner_check'] != 'contradiction')
+
+
+def visited_maxima(rows):
+    """Separate coordinate maxima over the same completions as the endpoint maps."""
+    maxima = []
+    for row in rows.values():
+        if not row['final_pair'] or row['winner_check'] == 'contradiction':
+            continue
+        endpoint = tuple(row['final_pair'])
+        if row['backend'] == 'pm-strahler':
+            # The cold PM run emits only its endpoint. Replay its bounded integer-ratio heap.
+            t_cap = sum(row['won']).bit_length() - 1
+            k_cap = min(t_cap + 2, row['parameters']['odd']['depth'] + 1)
+            order = ratio_order(k_cap, max(1, t_cap))
+            pairs = order[:order.index(endpoint) + 1]
+        elif row['backend'] in ITERATIVE:
+            pairs = row['pairs_used']
+        else:
+            pairs = [endpoint]
+        k = max(pair[0] for pair in pairs)
+        t = max(pair[1] for pair in pairs)
+        maxima.append((k, t))
+    return (max(k for k, _ in maxima), max(t for _, t in maxima)) if maxima else (None, None)
+
+
+def pair_notes(runs, counts):
+    for name, cells in counts.items():
+        if cells:
+            pair, n = cells.most_common(1)[0]
+            yield f'{LABELS[name]} finished most often at {pair}, on {n:,} of {cells.total():,} solves.'
+
+    ad, pm = ITERATIVE
+    examples = []
+    for game in runs[ad].keys() & runs[pm].keys():
+        a, p = runs[ad][game], runs[pm][game]
+        if (a['final_pair'] and p['final_pair'] and a['final_pair'] != p['final_pair']
+                and 'contradiction' not in (a['winner_check'], p['winner_check'])):
+            ka, ta = a['final_pair']
+            kp, tp = p['final_pair']
+            examples.append((abs(ta - tp), abs(ka - kp), game))
+    if examples:
+        _, _, game = max(examples)
+        a, p = (tuple(runs[b][game]['final_pair']) for b in ITERATIVE)
+        yield f'On `{game}`, AD+iter finished at {a} and PM+iter at {p}.'
+
+
+def heatmap(title, counts, k_max, t_max, scale, *, signed=False, unsolved=None):
+    cell = '<td style="text-align:center;min-width:2.1em;background:{};color:{}">{}</td>'
+    parts = ['<table style="border-collapse:separate;text-align:center">',
+             f'<caption>{escape(title)} · search endpoint</caption>',
+             '<thead><tr><th>Endpoint k &#8593; / t &#8594;</th>',
+             *(f'<th>{t}</th>' for t in range(t_max + 1)), '</tr></thead><tbody>']
+    for k in range(k_max, 0, -1):
+        parts.append(f'<tr><th>{k}</th>')
+        for t in range(t_max + 1):
+            n = counts[k, t]
+            # Square-root scaling keeps singleton cells visible next to frequent pairs.
+            fraction = (abs(n) / max(scale, 1)) ** 0.5
+            light = 98 - 64 * fraction
+            hue = 18 if n < 0 else 210
+            color = f'hsl({hue},65%,{light:.1f}%)' if n else '#f4f4f4'
+            ink = '#fff' if light < 53 else '#202830' if n else '#70757a'
+            parts.append(cell.format(color, ink, f'{n:+d}' if signed and n else n))
+        parts.append('</tr>')
+    parts.append('</tbody>')
+    if unsolved is not None:
+        parts.append('<tfoot>')
+        for label, n in unsolved.items():
+            parts.append(f'<tr><th scope="row">{escape(label)}</th><td colspan="{t_max + 1}">{n}</td></tr>')
+        parts.append('</tfoot>')
+    return ''.join([*parts, '</table>'])

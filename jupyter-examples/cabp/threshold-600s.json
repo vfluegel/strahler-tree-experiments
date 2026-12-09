@@ -1,0 +1,401 @@
+{
+ "family": "cabp",
+ "timeout_seconds": 600,
+ "memory_gib": 2,
+ "jobs": 2,
+ "reference_algorithm": "zielonka",
+ "reference_timeout_seconds": 600,
+ "memory_cap_enforced": true,
+ "report_size_cap_gib": 2,
+ "python_version": "3.14.10",
+ "source_commit": "4936190fc865ad61db35fc3f9ed65bdbc5d11774",
+ "worker_bundle_sha256": "cc936b4c0f62617379cdb1759d6499cc41acef91f9af6f6c43bb3d11acbb79ac",
+ "worker_sha256": "c5fae9de0f67a998315992778a76ac371a29aeea017e3274bcde79121d81bcd6",
+ "pair_plan_sha256": "144dc661b4958dcd235d14b2c3f588dcccb8e6ebdb5d300cc1d697fd1d3d4a61",
+ "ijson_version": "3.6.0",
+ "machine": "Linux x86_64, 4 CPUs",
+ "fixture_sha256": {
+  "cabp-branching-bisim-data4": "467fa80ad661a69497ecd81293e09769d4bb18cec73dd12d256928fd36a56c5e"
+ },
+ "pinned_fixtures": {
+  "cabp-branching-bisim-data4": "fixtures/467fa80ad661a69497ecd81293e09769d4bb18cec73dd12d256928fd36a56c5e/cabp-data4-branching-bisim.pg.bz2"
+ },
+ "build_provenance": {
+  "pg2adot": {
+   "source_commit": "4936190fc865ad61db35fc3f9ed65bdbc5d11774",
+   "patch_sha256": "0e5a0314aba5fa8dfe3cf07af065f6feacaf3cde3d024187338cc8a9490c4b3a",
+   "sha256": "51d3fee21d281a7e21c2274ca34488c0545d5173aa7ec9e050c75db49b77cfe6"
+  },
+  "pg2pmdot": {
+   "source_commit": "4936190fc865ad61db35fc3f9ed65bdbc5d11774",
+   "patch_sha256": "0e5a0314aba5fa8dfe3cf07af065f6feacaf3cde3d024187338cc8a9490c4b3a",
+   "sha256": "3078513c20424a394a505ca9bc4e03e553ef1d748954ccb17dc8f8752c6a1a54"
+  }
+ },
+ "binary_sha256": {
+  "pg2adot": "51d3fee21d281a7e21c2274ca34488c0545d5173aa7ec9e050c75db49b77cfe6",
+  "pg2pmdot": "3078513c20424a394a505ca9bc4e03e553ef1d748954ccb17dc8f8752c6a1a54"
+ },
+ "version": "pg2adot 0.4.2.dev72+g4936190.dirty (git v0.4.1-72-g4936190-dirty)",
+ "pm_algorithm": "strahler",
+ "requested_pm_backend": "simd",
+ "lifting_backends": {
+  "STRAHLER_AD_BACKEND": "auto",
+  "STRAHLER_PM_BACKEND": "simd"
+ },
+ "timing": "End-to-end worker including decompression, solve, verification, output and winner checks. Local Zielonka uses verified winner-only JSON. local_solve_seconds times the decomposition before verification.",
+ "games": [
+  "cabp-branching-bisim-data4"
+ ],
+ "orders": [],
+ "backends": [
+  "PM"
+ ],
+ "fixed_backends": [
+  "PM"
+ ],
+ "pairs": [
+  [
+   1,
+   0
+  ],
+  [
+   2,
+   7
+  ],
+  [
+   3,
+   7
+  ]
+ ],
+ "strpm_kernel": "canonical-prefix",
+ "recorded_utc": "2026-12-08T04:22:21+00:00",
+ "complete": true,
+ "references": [
+  {
+   "game": "cabp-branching-bisim-data4",
+   "seconds": 10.686,
+   "timeout_seconds": 600,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": null,
+   "parameters": [
+    {},
+    {}
+   ],
+   "unresolved": 0,
+   "won": [
+    0,
+    2512705
+   ],
+   "winner_sha256": [
+    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "ae3ab4490ec2aef53d6ee126bc95d66b6170e1047b4c40821f294909e335e830"
+   ],
+   "native_verification": true,
+   "independent_winner_check": false,
+   "reference_shape": [
+    null,
+    {
+     "h": 3,
+     "H": 0,
+     "T": 0,
+     "S": 0,
+     "children": [
+      {
+       "h": 1,
+       "H": 18432,
+       "T": 58176,
+       "S": 117888,
+       "children": []
+      },
+      {
+       "h": 1,
+       "H": 32448,
+       "T": 98880,
+       "S": 38272,
+       "children": []
+      },
+      {
+       "h": 1,
+       "H": 10304,
+       "T": 32448,
+       "S": 35200,
+       "children": []
+      },
+      {
+       "h": 1,
+       "H": 6656,
+       "T": 21504,
+       "S": 50048,
+       "children": []
+      },
+      {
+       "h": 1,
+       "H": 18304,
+       "T": 59264,
+       "S": 107776,
+       "children": []
+      },
+      {
+       "h": 1,
+       "H": 34432,
+       "T": 112768,
+       "S": 225536,
+       "children": []
+      },
+      {
+       "h": 1,
+       "H": 51584,
+       "T": 158080,
+       "S": 79104,
+       "children": []
+      },
+      {
+       "h": 1,
+       "H": 15872,
+       "T": 51264,
+       "S": 102337,
+       "children": []
+      },
+      {
+       "h": 1,
+       "H": 37248,
+       "T": 116672,
+       "S": 128448,
+       "children": []
+      },
+      {
+       "h": 1,
+       "H": 46912,
+       "T": 146176,
+       "S": 132864,
+       "children": []
+      },
+      {
+       "h": 1,
+       "H": 32704,
+       "T": 100480,
+       "S": 55680,
+       "children": []
+      },
+      {
+       "h": 1,
+       "H": 10752,
+       "T": 33664,
+       "S": 36608,
+       "children": []
+      },
+      {
+       "h": 1,
+       "H": 10592,
+       "T": 32928,
+       "S": 27136,
+       "children": []
+      },
+      {
+       "h": 1,
+       "H": 6816,
+       "T": 20448,
+       "S": 0,
+       "children": []
+      }
+     ]
+    }
+   ],
+   "metrics": {
+    "trees": [
+     {
+      "nodes": 0,
+      "leaves": 0,
+      "internal_nodes": 0,
+      "height": 0,
+      "width": 0,
+      "max_arity": 0,
+      "mean_internal_arity": 0.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 0,
+      "mean_leaf_depth": 0.0,
+      "strahler": 0
+     },
+     {
+      "nodes": 15,
+      "leaves": 14,
+      "internal_nodes": 1,
+      "height": 2,
+      "width": 14,
+      "max_arity": 14,
+      "mean_internal_arity": 14.0,
+      "branching_nodes": 1,
+      "min_leaf_depth": 2,
+      "mean_leaf_depth": 2.0,
+      "strahler": 2
+     }
+    ],
+    "shaves": []
+   },
+   "native_cli_seconds": 4.39,
+   "report_bytes": 37982579,
+   "peak_rss_mib": 379.12,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation",
+   "bitset_file": "references/2477892b8dd7a1ce107014f460ef06bd70d7ffd37fc09f718d7143408cc131ff.winners.gz",
+   "bitset_sha256": "2477892b8dd7a1ce107014f460ef06bd70d7ffd37fc09f718d7143408cc131ff"
+  }
+ ],
+ "rows": [],
+ "fixed_rows": [
+  {
+   "game": "cabp-branching-bisim-data4",
+   "backend": "PM",
+   "order": null,
+   "seconds": 7.114,
+   "timeout_seconds": 600,
+   "memory_gib": 2,
+   "outcome": "unsolved",
+   "rounds": 1,
+   "final_pair": [
+    1,
+    0
+   ],
+   "parameters": [
+    {
+     "k": 1,
+     "t": 0,
+     "bits": 0,
+     "depth": 1
+    },
+    {
+     "k": 1,
+     "t": 0,
+     "bits": 0,
+     "depth": 2
+    }
+   ],
+   "unresolved": 2512705,
+   "won": [
+    0,
+    0
+   ],
+   "winner_sha256": null,
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": null,
+   "native_cli_seconds": 3.261,
+   "report_bytes": 18991152,
+   "peak_rss_mib": 504.05,
+   "dispatch": {
+    "simd": 0,
+    "scalar": 2
+   },
+   "stage": "solution reduction and winner validation",
+   "k": 1,
+   "t": 0,
+   "estimated_host_bytes": 12563535
+  },
+  {
+   "game": "cabp-branching-bisim-data4",
+   "backend": "PM",
+   "order": null,
+   "seconds": 40.274,
+   "timeout_seconds": 600,
+   "memory_gib": 2,
+   "outcome": "unsolved",
+   "rounds": 1,
+   "final_pair": [
+    2,
+    7
+   ],
+   "parameters": [
+    {
+     "k": 2,
+     "t": 7,
+     "bits": 0,
+     "depth": 1
+    },
+    {
+     "k": 2,
+     "t": 7,
+     "bits": 0,
+     "depth": 2
+    }
+   ],
+   "unresolved": 2318209,
+   "won": [
+    0,
+    194496
+   ],
+   "winner_sha256": null,
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": null,
+   "native_cli_seconds": 36.536,
+   "report_bytes": 18992562,
+   "peak_rss_mib": 679.15,
+   "dispatch": {
+    "simd": 2,
+    "scalar": 0
+   },
+   "stage": "solution reduction and winner validation",
+   "k": 2,
+   "t": 7,
+   "estimated_host_bytes": 100508280
+  },
+  {
+   "game": "cabp-branching-bisim-data4",
+   "backend": "PM",
+   "order": null,
+   "seconds": 42.467,
+   "timeout_seconds": 600,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": [
+    3,
+    7
+   ],
+   "parameters": [
+    {
+     "k": 2,
+     "t": 7,
+     "bits": 0,
+     "depth": 1
+    },
+    {
+     "k": 3,
+     "t": 7,
+     "bits": 0,
+     "depth": 2
+    }
+   ],
+   "unresolved": 0,
+   "won": [
+    0,
+    2512705
+   ],
+   "winner_sha256": [
+    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "ae3ab4490ec2aef53d6ee126bc95d66b6170e1047b4c40821f294909e335e830"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": null,
+   "native_cli_seconds": 36.592,
+   "report_bytes": 19000430,
+   "peak_rss_mib": 745.55,
+   "dispatch": {
+    "simd": 2,
+    "scalar": 0
+   },
+   "stage": "solution reduction and winner validation",
+   "k": 3,
+   "t": 7,
+   "estimated_host_bytes": 100508280
+  }
+ ],
+ "followup_rows": []
+}

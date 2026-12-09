@@ -1,0 +1,29 @@
+[    0.51] parsing took 0.506443 sec.
+[    0.51] parity game with 875281 nodes and 1469041 edges.
+[    0.57] parity game reindexed
+[    0.59] parity game renumbered (3 priorities)
+[    0.59] solving using Strahler-tree small progress measures
+[    2.59] Fixed k = 2, t = 1: 815809 unsolved
+[    4.44] Fixed k = 2, t = 1: 752449 unsolved
+[    6.19] Fixed k = 2, t = 1: 723265 unsolved
+[    7.87] Fixed k = 2, t = 1: 694209 unsolved
+[    9.48] Fixed k = 2, t = 1: 629889 unsolved
+[   10.93] Fixed k = 2, t = 1: 527361 unsolved
+[   12.18] Fixed k = 2, t = 1: 455169 unsolved
+[   13.29] Fixed k = 2, t = 1: 408704 unsolved
+[   14.30] Fixed k = 2, t = 1: 315904 unsolved
+[   15.09] Fixed k = 2, t = 1: 183904 unsolved
+[   15.63] Fixed k = 2, t = 1: 89472 unsolved
+[   15.97] Fixed k = 2, t = 1: 48960 unsolved
+[   16.23] Fixed k = 2, t = 1: 13632 unsolved
+[   16.41] Fixed k = 2, t = 1: 0 unsolved
+[   16.41] Solved with k = 2, t = 1
+[   16.43] preprocessing took 0.001274 sec.
+[   16.43] solving took 15.839335 sec.
+[   16.43] total solving time: 15.840626 sec.
+[   16.43] verifying solution...
+[   16.48] solution verified (552449 strategies).
+[   16.48] verification took 0.049772 sec.
+[   16.48] current memory usage: 177.60 MB
+[   16.48] peak memory usage: 357.64 MB
+elapsed=17.56 maxrss_kib=366224 exit=0

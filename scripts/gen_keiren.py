@@ -63,13 +63,17 @@ NETWORK_ERRORS = (OSError, urllib.error.URLError, http.client.HTTPException,
                   EOFError, zipfile.BadZipFile)
 
 
-def retry(operation):
+def retry(operation, check=lambda: None):
     for attempt in range(3):
+        check()
         try:
             return operation()
+        except InterruptedError:
+            raise
         except NETWORK_ERRORS as error:
             if isinstance(error, urllib.error.HTTPError):
                 error.close()
+            check()
             if attempt == 2:
                 raise
             time.sleep(2 ** attempt)
@@ -82,8 +86,9 @@ def download_url(file_id):
 class RangeReader(io.RawIOBase):
     """Seek over HTTP ranges; never accept an accidental full-archive response."""
 
-    def __init__(self, url):
+    def __init__(self, url, check=lambda: None):
         super().__init__()
+        self.check = check
         self.source = self.url = url
         self.pos = 0
         self.size = None
@@ -113,7 +118,7 @@ class RangeReader(io.RawIOBase):
                 # Signed S3 redirects expire; retry through Figshare for a fresh URL.
                 self.url = self.source
                 raise
-        return retry(request)
+        return retry(request, self.check)
 
     def readable(self):
         return True
@@ -145,8 +150,8 @@ class RangeReader(io.RawIOBase):
 
 
 @contextmanager
-def remote_zip(file_id):
-    with RangeReader(download_url(file_id)) as raw:
+def remote_zip(file_id, check=lambda: None):
+    with RangeReader(download_url(file_id), check) as raw:
         with io.BufferedReader(raw, 1 << 20) as stream:
             with zipfile.ZipFile(stream) as archive:
                 yield archive
@@ -181,7 +186,9 @@ def open_member(archive, member):
         member = copy(member)
         member.header_offset = offset
         # Wrapped offsets also corrupt boundaries of members whose own offsets are correct.
-        member._end_offset = None
+        # Python 3.12 added this bound; older zipfile versions have no such check.
+        if hasattr(member, "_end_offset"):
+            member._end_offset = None
         # zipfile uses central-directory sizes/CRC even with data descriptors (flag 3).
         return archive.open(member)
     raise zipfile.BadZipFile(f"no matching local header for {member.filename}")
@@ -285,9 +292,14 @@ class ProcessResult:
     timed_out: bool = False
 
 
-def execute(command, game, stdout, stderr, deadline, memory):
+def execute(command, game, stdout, stderr, deadline, memory, *, check_cancelled=None, file_limit=None):
     """Reap this PID with wait4; Popen.wait would lose its individual rusage."""
-    wrapper = [sys.executable, SCRIPT, "_exec", str(memory), *map(str, command)]
+    wrapper = [sys.executable, SCRIPT, "_exec", str(memory)]
+    if file_limit is not None:
+        wrapper.extend(["--fsize", str(file_limit)])
+    wrapper.extend(map(str, command))
+    if check_cancelled:
+        check_cancelled()
     with game.open("rb") as source, stdout.open("wb") as out, stderr.open("wb") as err:
         child = subprocess.Popen(wrapper, stdin=source, stdout=out, stderr=err,
                                  start_new_session=True, cwd=decomp.ROOT,
@@ -302,6 +314,8 @@ def execute(command, game, stdout, stderr, deadline, memory):
                 pass
         try:
             while True:
+                if check_cancelled:
+                    check_cancelled()
                 pid, status, usage = os.wait4(child.pid, os.WNOHANG)
                 if pid:
                     break
@@ -1008,7 +1022,12 @@ def internal_command():
         resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
         if sys.platform != "darwin":
             resource.setrlimit(resource.RLIMIT_AS, (cap, cap))
-        os.execvpe(sys.argv[3], sys.argv[3:], os.environ)
+        command = sys.argv[3:]
+        if command[0] == "--fsize":
+            size = int(command[1])
+            resource.setrlimit(resource.RLIMIT_FSIZE, (size, size))
+            command = command[2:]
+        os.execvpe(command[0], command, os.environ)
     elif sys.argv[1] == "_game_info":
         print(json.dumps(decomp.game_info(Path(sys.argv[2]))))
     elif sys.argv[1] == "_metrics":

@@ -41,12 +41,13 @@ def table(headers, rows):
                  ''.join('<tr>' + cells('td', row) + '</tr>' for row in rows) + '</tbody></table>'))
 
 
-def decomposition_views(tree, game):
+def decomposition_views(tree, game, *, aggregate=False):
     """Show linked tree/block views, with the same layout in saved notebooks."""
-    ordered = TreeView(tree, game=game, mode='tree', edges=False)
-    blocks = ordered.link(TreeView(tree, game=game, mode='squares', edges=False))
+    options = dict(game=game, edges=False, aggregate=aggregate)
+    ordered = TreeView(tree, mode='tree', **options)
+    blocks = ordered.link(TreeView(tree, mode='squares', **options))
     labels = ('AD tree', 'H/T/S blocks')
-    widths = (300, 560)
+    widths = (1000, 1000) if aggregate else (300, 560)
     panels = [VBox([Label(label), view], layout=Layout(flex=f'1 1 {width}px', min_width='260px'))
               for label, view, width in zip(labels, (ordered, blocks), widths)]
     pair = HBox(panels, layout=Layout(flex_flow='row wrap', align_items='flex-start'))
@@ -58,7 +59,7 @@ def decomposition_views(tree, game):
     bundle = dict(mime_data(pair))
     bundle['text/html'] = (
         '<div style="display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start">' +
-        ''.join(f'<div style="flex:1 1 {width}px;min-width:260px"><p>{label}</p>' +
+        ''.join(f'<div style="flex:1 1 {width}px;min-width:260px;overflow:auto"><p>{label}</p>' +
                 mime_data(view)['image/svg+xml'] + '</div>'
                 for label, view, width in zip(labels, (ordered, blocks), widths)) + '</div>')
     display(bundle, raw=True)

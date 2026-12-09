@@ -116,8 +116,10 @@ def test_freeze_rejects_errors_and_volatile_output(executor):
             executor.freeze_outputs(notebook, {})
 
 
-def test_eleven_notebooks_and_version_mismatch(monkeypatch, capsys):
-    assert len(NOTEBOOKS) == 11
+def test_notebook_index_and_version_mismatch(monkeypatch, capsys):
+    index = (EXAMPLES / 'README.md').read_text()
+    assert re.findall(r'^\| \[.*?\]\(([^()]+\.ipynb)\)', index, re.M) == [p.name for p in NOTEBOOKS]
+    assert len(NOTEBOOKS) == 13
     import importlib.metadata
     from types import SimpleNamespace
     monkeypatch.setitem(sys.modules, 'strahler', SimpleNamespace(version=lambda: '0.0.1'))
@@ -126,6 +128,134 @@ def test_eleven_notebooks_and_version_mismatch(monkeypatch, capsys):
     with pytest.raises(RuntimeError, match='version mismatch'):
         exec(compile(setup, str(NOTEBOOKS[0]), 'exec'), {})
     assert not capsys.readouterr().out
+
+
+def test_repeated_ad_shaving_pair(monkeypatch):
+    monkeypatch.syspath_prepend(str(EXAMPLES.parent / 'scripts'))
+    from kt_heatmap import stats_summary
+    stats = EXAMPLES.parent / 'decomp/FairSchedulern=2_compact/lifting-adaptive+iter.stats'
+    row = stats_summary('lifting-adaptive+iter', stats, 'complete', 5596)
+    assert row['pairs_used'] == [(1, 0), (2, 1)]
+    assert row['final_pair'] == [2, 1]
+    assert row['won'] == [5596, 0]
+
+
+def test_kt_heatmap_smoke_recordings():
+    from kt_maps import histogram, read_recording, summary
+    data = EXAMPLES / 'data/kt-heatmap'
+    for dataset, games in [('keiren', 5), ('syntcomp', 6)]:
+        header, runs = read_recording(data / f'smoke-{dataset}.jsonl', dataset)
+        assert header['seconds'] == 5 and header['jobs'] == 1 and header['schema'] == 2
+        assert all('--format=stats' in flags for flags in header['commands'].values())
+        for rows in runs.values():
+            assert len(rows) == games
+            assert summary(rows) == [games, 5, games - 5, 0, 0, 0]
+            assert histogram(rows, rows).total() == 5
+            for row in rows.values():
+                if row['outcome'] == 'complete':
+                    assert row['reference_agrees'] and sum(row['won']) == row['vertices']
+                    assert row['parameters'].keys() == {'even', 'odd'}
+                    if row['backend'].endswith('+iter'):
+                        assert row['final_pair'] in row['pairs_used']
+    unsupported = runs['lifting']['parity/aut1.ehoa']
+    assert unsupported['outcome'] == 'unsupported acceptance' and unsupported['seconds'] is None
+    button = runs['pm-strahler-adaptive+iter']['parity/Button.tlsf.ehoa']
+    assert button['pairs_used'] == [[1, 0], [1, 1], [1, 2], [2, 0], [2, 1]]
+    assert button['final_pair'] == [2, 1]
+
+
+def test_kt_heatmap_empty_and_missing_journals(tmp_path, monkeypatch, capsys):
+    import kt_maps
+
+    data = tmp_path / 'data/kt-heatmap'
+    data.mkdir(parents=True)
+    (data / 'keiren.jsonl').touch()
+    monkeypatch.chdir(tmp_path)
+    doc = json.loads((EXAMPLES / '12-kt-heatmap.ipynb').read_bytes())
+    namespace = dict(vars(kt_maps), Path=Path, display=print, Markdown=str)
+    for cell in doc['cells']:
+        if cell['id'] in ('coverage', 'maps'):
+            exec(''.join(cell['source']), namespace)
+    output = capsys.readouterr().out.lower()
+    assert 'keiren.jsonl: no data yet' in output
+    assert 'syntcomp.jsonl: no data yet' in output
+    assert namespace['recordings'] == {}
+
+
+def test_kt_heatmap_saved_counts_match_full_journals():
+    from collections import Counter
+    from xml.etree import ElementTree
+    from kt_maps import LABELS, SETS, read_recording
+
+    doc = json.loads((EXAMPLES / '12-kt-heatmap.ipynb').read_bytes())
+    cell = next(c for c in doc['cells'] if c['id'] == 'maps')
+    panels = [ElementTree.fromstring(''.join(html)) for out in cell['outputs']
+              if (html := out.get('data', {}).get('text/html'))]
+    count_maps = [p.findall('table') for p in panels if p.tag == 'div']
+    cap_tables = [p for p in panels if p.findtext('thead/tr/th') == 'Plain AD universal host cap k']
+    visits = [p for p in panels if p.findtext('thead/tr/th') == 'Visited hosts on completed games']
+    expected_visits = {'keiren': [(6, 23), (4, 9), (2, 2), (3, 21)],
+                       'syntcomp': [(5, 13), (4, 7), (3, 3), (2, 20)]}
+    for dataset, tables, caps, visited in zip(SETS, count_maps, cap_tables, visits, strict=True):
+        assert [(row[0].text, int(row[1].text), int(row[2].text)) for row in visited.findall('tbody/tr')] == [
+            (label, *pair) for label, pair in zip(LABELS.values(), expected_visits[dataset], strict=True)]
+        _, runs = read_recording(EXAMPLES / 'data/kt-heatmap' / f'{dataset}.jsonl', dataset, strict=True)
+        universal = runs.pop('lifting')
+        assert {int(k.text): int(n.text) for k, n in caps.findall('tbody/tr')} == Counter(
+            r['final_pair'][0] for r in universal.values()
+            if r['outcome'] == 'complete' and r['winner_check'] != 'contradiction')
+        for (backend, rows), grid in zip(runs.items(), tables, strict=True):
+            qualifier = ' (derived k)' if backend == 'lifting-adaptive+iter' else ''
+            assert grid.findtext('caption') == f'{LABELS[backend]}{qualifier} · search endpoint'
+            ts = [int(th.text) for th in grid.findall('thead/tr/th')[1:]]
+            cells = {(int(tr[0].text), t): int(td.text) for tr in grid.findall('tbody/tr')
+                     for t, td in zip(ts, tr[1:], strict=True) if int(td.text)}
+            eligible = Counter(tuple(r['final_pair']) for r in rows.values()
+                               if r['outcome'] == 'complete' and r['winner_check'] != 'contradiction')
+            assert cells == eligible
+            margin = {tr[0].text: int(tr[1].text) for tr in grid.findall('tfoot/tr')}
+            assert margin['Timeout'] == sum(r['outcome'] == 'timeout' for r in rows.values())
+            assert margin['Other unsolved'] == sum(r['outcome'] not in ('complete', 'timeout') for r in rows.values())
+            assert sum(cells.values()) + sum(margin.values()) == len(rows)
+
+
+def test_nester_mu_followup_is_separate_from_map_minima():
+    from family_benchmarks import fixed_maps
+    document = json.loads((EXAMPLES / '08b-nester-mu.ipynb').read_bytes())
+    cell = next(c for c in document['cells'] if c['id'] == 'fixed-maps')
+    game = dict(id='Nester-mu-4', label='Nester-mu-4', fixed_map=True,
+                PM_k_max=[3, 3], AD_k_max=[3, 2], t_max=3)
+    followup = dict(game=game['id'], backend='PM', k=3, t=3, outcome='solved', seconds=0.25)
+    sweep = dict(fixed_rows=[], followup_rows=[followup])
+    tables = []
+    exec(''.join(cell['source']), dict(minute=({'games': [game]}, sweep), fixed_maps=fixed_maps,
+         HTML=str, display=lambda html: None, table=lambda headers, rows: tables.append((headers, rows))))
+    minima, followups = tables
+    assert all(not row[2] and not row[3] for row in minima[1])
+    assert followups[1] == [['Nester-mu-4', (3, 3), 'solved', 0.25]]
+
+
+def test_nester_mu_cap_table_covers_unmeasured_cells():
+    from xml.etree import ElementTree
+    from family_benchmarks import BACKENDS, manifest
+
+    document = json.loads((EXAMPLES / '08b-nester-mu.ipynb').read_bytes())
+    cell = next(c for c in document['cells'] if c['id'] == 'exclusions')
+    table = ElementTree.fromstring(''.join(cell['outputs'][0]['data']['text/html']))
+    assert [th.text for th in table.findall('./thead/tr/th')][3:] == list(BACKENDS)
+    displayed = {(tr[0].text, int(tr[1].text), backend): td.text
+                 for tr in table.findall('./tbody/tr') for backend, td in zip(BACKENDS, tr[3:], strict=True)}
+    games = manifest('nester-mu')['games']
+    recording = json.loads((EXAMPLES / 'nester-mu/fixed-tmax-3600s.json').read_bytes())
+    expected = {(g['id'], k, b) for g in games for k, _ in recording['pairs'] for b in BACKENDS}
+    outcomes = {(r['game'], r['k'], r['backend']): r['outcome'] for r in recording['fixed_rows']}
+    assert displayed.keys() == expected
+    assert {key for key, label in displayed.items() if label == 'not yet measured'} == expected - outcomes.keys()
+    for key, outcome in outcomes.items():
+        if outcome == 'timeout':
+            assert 'open' in displayed[key]
+        elif outcome == 'unsolved':
+            assert 'excluded' in displayed[key]
 
 
 @pytest.mark.parametrize('path', NOTEBOOKS, ids=lambda path: path.name)
@@ -269,8 +399,13 @@ def test_notebook07_helpers():
     row = next(r for r in KARY_MEASUREMENTS['rows'] if r['k'] == 4 and r['algorithm'] == 'lifting-sym' and r['kary'] == 2)
     assert complete and counts == {key: row[key] for key in counts}
     assert historical_maxima() and {r['solver_build'] for r in history()}
-    assert len(list((EXAMPLES / 'nester').glob('*.gm.bz2'))) == 11
     assert _strahler({'children': [{'node': {}}, {'node': {}}]}) == 2
+
+
+def test_nester_fixtures():
+    plain = {f'Nestern={n}.gm.bz2' for n in range(1, 8)}
+    compact = {f'Nestern={n}_compact.gm.bz2' for n in (1, 2, 3, 4, 7)}
+    assert {p.name for p in (EXAMPLES / 'nester').glob('*.gm.bz2')} == plain | compact
 
 
 def test_worker_deadline_keeps_the_last_finished_attempt(monkeypatch):
@@ -340,3 +475,24 @@ def test_nester_pm_selects_full_simd_strahler(monkeypatch, capsys):
     experiment._worker(dict(kind='nester', game='Nestern=1.gm.bz2', backend='pm-strahler'))
     assert calls == [(dict(algorithm='strahler', k=1, t=0), 'simd')]
     assert json.loads(capsys.readouterr().out)['outcome'] == 'complete'
+
+
+def test_cabp_tables_with_inconclusive_fixed_probes():
+    cells = {c['id']: ''.join(c['source']) for c in json.loads(
+        (EXAMPLES / '09-adaptive-cabp-swp.ipynb').read_bytes())['cells']}
+    limited = dict(game='branching', backend='PM', k=3, t=7, outcome='timeout')
+    case = dict(game='branching', backend='PM', head_pair=None,
+                head_record='threshold-600s.json', old_record=None)
+    records = {'threshold-600s.json': {'fixed_rows': [limited]},
+               'decisive-ad-sym-600s.json': {'fixed_rows': []},
+               'comparison-600s.json': [case],
+               'decisive-pm-iter-new-600s.json': {'fixed_rows': [dict(limited, outcome='memory')]},
+               'decisive-pm-iter-old-600s.json': {'fixed_rows': [dict(limited, outcome='output limit')]}}
+    tables = []
+    namespace = dict(read=records.__getitem__, table=lambda _, rows: tables.append(rows), label=str)
+    for name in ('threshold-probes', 'native-comparison'):
+        exec(cells[name], namespace)
+    assert tables[0][0][-2:] == ['timeout', 'unmeasured']
+    assert all(r[-1].startswith('open') for r in tables[1])
+    assert {r[-3] for r in tables[1]} == {'none', '7 (output limit)'}
+    assert {r[-2] for r in tables[1]} == {'7 (memory)', '7 (timeout)'}

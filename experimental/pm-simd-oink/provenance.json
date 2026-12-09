@@ -43,7 +43,7 @@
     "fixed_hosts": "Same C worklist, fixed host and both players on the full game; verification outside timed lifting. Non-TOP labels, TOP flags, regions, lifts and attempts agree. TOP payload bytes are representation dependent.",
     "kernel_adapter": "Oink methods extracted verbatim, class name changed; C ABI loads/stores between calls. Generic -O3, no -march=native. This is not the original register-retaining whole Oink lifting loop.",
     "selection": "Same cleaned scalar C code, retry productive budgets versus advance budget after every incomplete round. Verify complete winners. One warm-up plus three alternating samples. No threshold selected from a microbenchmark.",
-    "diagnostic_sources": "/tmp/strahler-pm-before-20261124/experimental/pm-simd-oink",
+    "diagnostic_sources": "experimental/pm-simd-oink",
     "cpu": "Intel Core i3-8100T; Linux x86_64; CPU 3; GCC 15.3.1; C release -O3 -DNDEBUG, portable baseline"
   },
   "oracle": {

@@ -1,0 +1,29 @@
+--- a/src/solvers/strpm.cpp
++++ b/src/solvers/strpm.cpp
+@@ -863,7 +863,7 @@
+     // opponent... PLUS ONE!
+     t = t_val;
+     h = depth + 1;  // FIXME: This is Guillermo's hack, the +1
+-    k = k_val;  // Maybe possible: std::min(t + 2, h);
++    k = std::min(k_val, h);
+ 
+ #ifndef NDEBUG
+     logger << "Strahler-tree parameters for player " << player << ": k = " << k << ", t = " << t << ", h = " << h << std::endl;
+@@ -976,7 +976,7 @@
+     int h0 = (max_prio/2)+1;
+     int h1 = (max_prio+1)/2;
+ 
+-    int h_max = std::max(h0, h1);
++    int h_max = std::max(h0, h1) + 1;
+     int k_max = std::min(t_max + 2, h_max);
+ 
+     // create datastructures
+@@ -1069,6 +1069,8 @@
+             }
+         }
+ 
++        logger << "Tried k = " << k_val << ", t = " << t_val << ": " << c << " unsolved" << std::endl;
++
+         // Step 4: Check whether we solved the game
+         if (c == 0)
+         {

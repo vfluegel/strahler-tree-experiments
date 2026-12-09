@@ -1338,10 +1338,13 @@ After installing `jupyter-examples/requirements-dev.txt` and building the CLI
 tools, collect a resumable first pass with:
 
 ```sh
+python scripts/build_family_tools.py local
 python jupyter-examples/family_benchmarks.py run \
-  --family cabp --build-dir build --seconds 60 --memory-gib 2 --jobs 2
+  --family cabp --build-dir .cache/family-tools/local --seconds 60 --memory-gib 2 --jobs 2 \
+  --output jupyter-examples/cabp/new-results-60s.json
 python jupyter-examples/family_benchmarks.py run \
-  --family ladder --build-dir build --seconds 60 --memory-gib 2 --jobs 2
+  --family ladder --build-dir .cache/family-tools/local --seconds 60 --memory-gib 2 --jobs 2 \
+  --output jupyter-examples/ladder/new-results-60s.json
 ```
 
 The native command writes JSON to a temporary file. `ijson` reads selected

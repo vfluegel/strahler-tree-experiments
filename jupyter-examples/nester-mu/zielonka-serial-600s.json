@@ -1,0 +1,718 @@
+{
+ "family": "nester-mu",
+ "timeout_seconds": 600.0,
+ "memory_gib": 2,
+ "jobs": 1,
+ "reference_algorithm": "zielonka@oink",
+ "reference_timeout_seconds": 600.0,
+ "memory_cap_enforced": true,
+ "report_size_cap_gib": 2,
+ "python_version": "3.14.10",
+ "source_commit": "4936190fc865ad61db35fc3f9ed65bdbc5d11774",
+ "worker_bundle_sha256": "c47b791fe2ed14fcfadaaded93a0263da4ac9a5b24a4c339a34b358b5bcea11f",
+ "worker_sha256": "2f74226452f4c02fb3a8caa87bdb28e37c3b001e8b0694faab8fa97ae0985cfb",
+ "pair_plan_sha256": "f7108aa9c05fa4641a54fa44e81f5617b0ee1cfe0cdcf890de06714d6b9e2bf5",
+ "ijson_version": "3.6.0",
+ "machine": "Linux x86_64, 4 CPUs",
+ "fixture_sha256": {
+  "Nester-mu-1": "21b3879a788db7d12d9e6b502b78cc5feedfdeed10404400d2d132d8ab4789c4",
+  "Nester-mu-2": "d840f4fd37b028158dc2782e6ad04802f98770a3bc8e41e9de08f9e826f8ebbf",
+  "Nester-mu-3": "ff6b13b9004107697f8be99e4de112e905408996cc032aed4228e31bc86baf81",
+  "Nester-mu-4": "9e93f185efc21590f88160279461ccd4891786f5a7ac1fc6d6c7d1508ae41b8b",
+  "Nester-mu-5": "37087a88d7ac476faea9e9c0ccabf9eb0aa613d05436fe8e65f2eb8bf3ad6ef1",
+  "Nester-mu-6": "da25b67988a5795866f8406183feac3db4a6122c09900eafb148af26b8aae68a",
+  "Nester-mu-7": "06021b9170ea46ce58aea23211f9d73619c5cdd917eb90286285b3c6aca37cae"
+ },
+ "pinned_fixtures": {
+  "Nester-mu-1": "fixtures/21b3879a788db7d12d9e6b502b78cc5feedfdeed10404400d2d132d8ab4789c4/Nester-mu-n=1.gm.bz2",
+  "Nester-mu-2": "fixtures/d840f4fd37b028158dc2782e6ad04802f98770a3bc8e41e9de08f9e826f8ebbf/Nester-mu-n=2.gm.bz2",
+  "Nester-mu-3": "fixtures/ff6b13b9004107697f8be99e4de112e905408996cc032aed4228e31bc86baf81/Nester-mu-n=3.gm.bz2",
+  "Nester-mu-4": "fixtures/9e93f185efc21590f88160279461ccd4891786f5a7ac1fc6d6c7d1508ae41b8b/Nester-mu-n=4.gm.bz2",
+  "Nester-mu-5": "fixtures/37087a88d7ac476faea9e9c0ccabf9eb0aa613d05436fe8e65f2eb8bf3ad6ef1/Nester-mu-n=5.gm.bz2",
+  "Nester-mu-6": "fixtures/da25b67988a5795866f8406183feac3db4a6122c09900eafb148af26b8aae68a/Nester-mu-n=6.gm.bz2",
+  "Nester-mu-7": "fixtures/06021b9170ea46ce58aea23211f9d73619c5cdd917eb90286285b3c6aca37cae/Nester-mu-n=7.gm.bz2"
+ },
+ "build_provenance": {
+  "pg2adot": {
+   "source_commit": "4936190fc865ad61db35fc3f9ed65bdbc5d11774",
+   "patch_sha256": "0e5a0314aba5fa8dfe3cf07af065f6feacaf3cde3d024187338cc8a9490c4b3a",
+   "sha256": "51d3fee21d281a7e21c2274ca34488c0545d5173aa7ec9e050c75db49b77cfe6"
+  },
+  "oink": {
+   "source_commit": "85230b6d06307adbf6db6e474ec5fcf546b09400",
+   "lace_commit": "56d1c650fc8c3cc1e2280073bf701ba1892a7d72",
+   "patch_sha256": "2dfba21e00df80893c8b36e4b7a4385c4091cae7c3f0bda1675b5d932973ad8e",
+   "sha256": "189b819a9fb53ffc2607d37e50a6207d85dbc26ceb5d424ba29100bb5d553339"
+  }
+ },
+ "binary_sha256": {
+  "pg2adot": "51d3fee21d281a7e21c2274ca34488c0545d5173aa7ec9e050c75db49b77cfe6",
+  "oink": "189b819a9fb53ffc2607d37e50a6207d85dbc26ceb5d424ba29100bb5d553339"
+ },
+ "version": "pg2adot 0.4.2.dev72+g4936190.dirty (git v0.4.1-72-g4936190-dirty)",
+ "pm_algorithm": "strahler",
+ "requested_pm_backend": "simd",
+ "lifting_backends": {
+  "STRAHLER_AD_BACKEND": "auto",
+  "STRAHLER_PM_BACKEND": "simd"
+ },
+ "timing": "End-to-end worker including decompression, solve, verification, output and winner checks. Local Zielonka uses verified winner-only JSON. local_solve_seconds times the decomposition before verification.",
+ "games": [
+  "Nester-mu-1",
+  "Nester-mu-2",
+  "Nester-mu-3",
+  "Nester-mu-4",
+  "Nester-mu-5",
+  "Nester-mu-6",
+  "Nester-mu-7"
+ ],
+ "orders": [],
+ "backends": [
+  "zielonka@oink",
+  "zielonka"
+ ],
+ "fixed_backends": [],
+ "pairs": null,
+ "strpm_kernel": "unspecified",
+ "bundled_reference_sha256": {
+  "Nester-mu-1": "83926ffb41c6e2a4565d8fa77a5852ca084601e273b4d362faf437534c050f0d",
+  "Nester-mu-2": "56f9b1a1cef878cf2b0bdc64960751025c275468b5abe75e7fd2e7dd782b58a7",
+  "Nester-mu-3": "847a388e14e6309e7eca267534ce6d2d91b27d39331c0792d1b07a461f92d9a0"
+ },
+ "baseline_concurrency": "One case at a time for both local Zielonka and Oink, including references.",
+ "oink_git_commit": "85230b6d06307adbf6db6e474ec5fcf546b09400",
+ "oink_lace_commit": "56d1c650fc8c3cc1e2280073bf701ba1892a7d72",
+ "oink_flags": [
+  "--zlk",
+  "-w",
+  "1",
+  "--no",
+  "-v",
+  "--lace-deque",
+  "1000000"
+ ],
+ "recorded_utc": "2026-12-08T05:46:00+00:00",
+ "complete": true,
+ "references": [
+  {
+   "game": "Nester-mu-1",
+   "seconds": 0.145,
+   "timeout_seconds": 600.0,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "final_pair": null,
+   "unresolved": 0,
+   "won": [
+    13,
+    0
+   ],
+   "winner_sha256": [
+    "b762e997c89e06c8e2f54d015ae208226f3099cac114245641578f183da0450a",
+    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "native_cli_seconds": 0.003,
+   "report_bytes": 89,
+   "peak_rss_mib": 30.97,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation",
+   "oink_solve_seconds": 0.000222,
+   "oink_total_solve_seconds": 0.000233,
+   "bitset_file": "references/83926ffb41c6e2a4565d8fa77a5852ca084601e273b4d362faf437534c050f0d.winners.gz",
+   "bitset_sha256": "83926ffb41c6e2a4565d8fa77a5852ca084601e273b4d362faf437534c050f0d"
+  },
+  {
+   "game": "Nester-mu-2",
+   "seconds": 0.144,
+   "timeout_seconds": 600.0,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "final_pair": null,
+   "unresolved": 0,
+   "won": [
+    381,
+    54
+   ],
+   "winner_sha256": [
+    "5a61f2cd3c0235d03a16551dab2486d9fe86ef7031b8565f4eb0d253fab42794",
+    "18171b6209722283465a55d1fa682296e643838deb1bc49996c5c88ad49fb792"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "native_cli_seconds": 0.004,
+   "report_bytes": 3423,
+   "peak_rss_mib": 30.97,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation",
+   "oink_solve_seconds": 0.000306,
+   "oink_total_solve_seconds": 0.000317,
+   "bitset_file": "references/56f9b1a1cef878cf2b0bdc64960751025c275468b5abe75e7fd2e7dd782b58a7.winners.gz",
+   "bitset_sha256": "56f9b1a1cef878cf2b0bdc64960751025c275468b5abe75e7fd2e7dd782b58a7"
+  },
+  {
+   "game": "Nester-mu-3",
+   "seconds": 0.159,
+   "timeout_seconds": 600.0,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "final_pair": null,
+   "unresolved": 0,
+   "won": [
+    1860,
+    817
+   ],
+   "winner_sha256": [
+    "28fb57bb2e4cf8d049eb2e426e852ed29dc514a7659a997db7537e811d648b91",
+    "0d1cceb001929ac9b9c33e35346b3653e29ee1f827713a8648a2203a85fd62d2"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "native_cli_seconds": 0.011,
+   "report_bytes": 24908,
+   "peak_rss_mib": 30.96,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation",
+   "oink_solve_seconds": 0.001129,
+   "oink_total_solve_seconds": 0.001142,
+   "bitset_file": "references/847a388e14e6309e7eca267534ce6d2d91b27d39331c0792d1b07a461f92d9a0.winners.gz",
+   "bitset_sha256": "847a388e14e6309e7eca267534ce6d2d91b27d39331c0792d1b07a461f92d9a0"
+  },
+  {
+   "game": "Nester-mu-4",
+   "seconds": 0.217,
+   "timeout_seconds": 600.0,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "final_pair": null,
+   "unresolved": 0,
+   "won": [
+    7241,
+    6574
+   ],
+   "winner_sha256": [
+    "db86eb90a5aa4f6b486e5f38bdb72fa6f252b9b594c0508440c82cdc70f03324",
+    "b12ac785d0b438e2fc7af42232eec52f28ef27ebc16fcc6062ba33865b539da7"
+   ],
+   "native_verification": true,
+   "independent_winner_check": false,
+   "native_cli_seconds": 0.05,
+   "report_bytes": 146506,
+   "peak_rss_mib": 31.48,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation",
+   "oink_solve_seconds": 0.007982,
+   "oink_total_solve_seconds": 0.007995,
+   "bitset_file": "references/0215fdd813b634d169ad1b0e40c4368c581abdcaed5cffed53c9c4ae862c5697.winners.gz",
+   "bitset_sha256": "0215fdd813b634d169ad1b0e40c4368c581abdcaed5cffed53c9c4ae862c5697"
+  },
+  {
+   "game": "Nester-mu-5",
+   "seconds": 0.495,
+   "timeout_seconds": 600.0,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "final_pair": null,
+   "unresolved": 0,
+   "won": [
+    28511,
+    32163
+   ],
+   "winner_sha256": [
+    "ed09f7f72c31c82b7992833ed38dc6b03fbbeec5cbfe4e05ea7dc7e87086d254",
+    "af9e6820ab82e713ade489db2321ea9733c443568653c4a7449789db422be997"
+   ],
+   "native_verification": true,
+   "independent_winner_check": false,
+   "native_cli_seconds": 0.239,
+   "report_bytes": 704407,
+   "peak_rss_mib": 34.41,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation",
+   "oink_solve_seconds": 0.059702,
+   "oink_total_solve_seconds": 0.059717,
+   "bitset_file": "references/5c05e926f245f353aeb5a9d5e74c88c807e972e102cdbf1a075a173755e8ec71.winners.gz",
+   "bitset_sha256": "5c05e926f245f353aeb5a9d5e74c88c807e972e102cdbf1a075a173755e8ec71"
+  },
+  {
+   "game": "Nester-mu-6",
+   "seconds": 2.154,
+   "timeout_seconds": 600.0,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "final_pair": null,
+   "unresolved": 0,
+   "won": [
+    97442,
+    161728
+   ],
+   "winner_sha256": [
+    "3cf8208da3588c8bdf00aa0b55d705f43ebc2c9cddaa7bbe6e8d34c355af6448",
+    "f2f41183b226ed0fbd2682b0ab0eb627ce1b6a0d32a0c2c35b7c930c5ecfeb61"
+   ],
+   "native_verification": true,
+   "independent_winner_check": false,
+   "native_cli_seconds": 1.504,
+   "report_bytes": 3391837,
+   "peak_rss_mib": 35.98,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation",
+   "oink_solve_seconds": 0.724244,
+   "oink_total_solve_seconds": 0.724268,
+   "bitset_file": "references/d3c22dd8c656527698432e829a54d6900c3221664530600f27491b2ff989b8b5.winners.gz",
+   "bitset_sha256": "d3c22dd8c656527698432e829a54d6900c3221664530600f27491b2ff989b8b5"
+  },
+  {
+   "game": "Nester-mu-7",
+   "seconds": 13.3,
+   "timeout_seconds": 600.0,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "final_pair": null,
+   "unresolved": 0,
+   "won": [
+    363500,
+    648479
+   ],
+   "winner_sha256": [
+    "15562996d1c7573b5043dbfbb6bb07dd466f34aaca784324bd39aa9d017fab79",
+    "6c60ebb1dc2f2ec6e01e9d6b4918b03e5c098fbcf908e24223e9c878d2ba5f39"
+   ],
+   "native_verification": true,
+   "independent_winner_check": false,
+   "native_cli_seconds": 11.159,
+   "report_bytes": 13794421,
+   "peak_rss_mib": 110.21,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation",
+   "oink_solve_seconds": 7.936416,
+   "oink_total_solve_seconds": 7.93645,
+   "bitset_file": "references/474f2ba733f135f832832bac37fbc95c2f86caae20b02c9824881f3a5de3022c.winners.gz",
+   "bitset_sha256": "474f2ba733f135f832832bac37fbc95c2f86caae20b02c9824881f3a5de3022c"
+  }
+ ],
+ "rows": [
+  {
+   "game": "Nester-mu-1",
+   "backend": "zielonka@oink",
+   "order": null,
+   "seconds": 0.145,
+   "timeout_seconds": 600.0,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "final_pair": null,
+   "unresolved": 0,
+   "won": [
+    13,
+    0
+   ],
+   "winner_sha256": [
+    "b762e997c89e06c8e2f54d015ae208226f3099cac114245641578f183da0450a",
+    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "native_cli_seconds": 0.003,
+   "report_bytes": 89,
+   "peak_rss_mib": 30.97,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation",
+   "oink_solve_seconds": 0.000222,
+   "oink_total_solve_seconds": 0.000233
+  },
+  {
+   "game": "Nester-mu-1",
+   "backend": "zielonka",
+   "order": null,
+   "seconds": 0.144,
+   "timeout_seconds": 600.0,
+   "memory_gib": 2,
+   "local_solve_seconds": 1.0358e-05,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": null,
+   "parameters": null,
+   "unresolved": 0,
+   "won": [
+    13,
+    0
+   ],
+   "winner_sha256": [
+    "b762e997c89e06c8e2f54d015ae208226f3099cac114245641578f183da0450a",
+    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": null,
+   "native_cli_seconds": 0.001,
+   "report_bytes": 114,
+   "peak_rss_mib": 31.11,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation",
+   "winner_check_source": "zielonka@oink"
+  },
+  {
+   "game": "Nester-mu-2",
+   "backend": "zielonka@oink",
+   "order": null,
+   "seconds": 0.144,
+   "timeout_seconds": 600.0,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "final_pair": null,
+   "unresolved": 0,
+   "won": [
+    381,
+    54
+   ],
+   "winner_sha256": [
+    "5a61f2cd3c0235d03a16551dab2486d9fe86ef7031b8565f4eb0d253fab42794",
+    "18171b6209722283465a55d1fa682296e643838deb1bc49996c5c88ad49fb792"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "native_cli_seconds": 0.004,
+   "report_bytes": 3423,
+   "peak_rss_mib": 30.97,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation",
+   "oink_solve_seconds": 0.000306,
+   "oink_total_solve_seconds": 0.000317
+  },
+  {
+   "game": "Nester-mu-2",
+   "backend": "zielonka",
+   "order": null,
+   "seconds": 0.145,
+   "timeout_seconds": 600.0,
+   "memory_gib": 2,
+   "local_solve_seconds": 0.000562503,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": null,
+   "parameters": null,
+   "unresolved": 0,
+   "won": [
+    381,
+    54
+   ],
+   "winner_sha256": [
+    "5a61f2cd3c0235d03a16551dab2486d9fe86ef7031b8565f4eb0d253fab42794",
+    "18171b6209722283465a55d1fa682296e643838deb1bc49996c5c88ad49fb792"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": null,
+   "native_cli_seconds": 0.002,
+   "report_bytes": 1714,
+   "peak_rss_mib": 31.16,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation",
+   "winner_check_source": "zielonka@oink"
+  },
+  {
+   "game": "Nester-mu-3",
+   "backend": "zielonka@oink",
+   "order": null,
+   "seconds": 0.159,
+   "timeout_seconds": 600.0,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "final_pair": null,
+   "unresolved": 0,
+   "won": [
+    1860,
+    817
+   ],
+   "winner_sha256": [
+    "28fb57bb2e4cf8d049eb2e426e852ed29dc514a7659a997db7537e811d648b91",
+    "0d1cceb001929ac9b9c33e35346b3653e29ee1f827713a8648a2203a85fd62d2"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "native_cli_seconds": 0.011,
+   "report_bytes": 24908,
+   "peak_rss_mib": 30.96,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation",
+   "oink_solve_seconds": 0.001129,
+   "oink_total_solve_seconds": 0.001142
+  },
+  {
+   "game": "Nester-mu-3",
+   "backend": "zielonka",
+   "order": null,
+   "seconds": 0.156,
+   "timeout_seconds": 600.0,
+   "memory_gib": 2,
+   "local_solve_seconds": 0.004989511,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": null,
+   "parameters": null,
+   "unresolved": 0,
+   "won": [
+    1860,
+    817
+   ],
+   "winner_sha256": [
+    "28fb57bb2e4cf8d049eb2e426e852ed29dc514a7659a997db7537e811d648b91",
+    "0d1cceb001929ac9b9c33e35346b3653e29ee1f827713a8648a2203a85fd62d2"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": null,
+   "native_cli_seconds": 0.008,
+   "report_bytes": 12359,
+   "peak_rss_mib": 31.21,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation",
+   "winner_check_source": "zielonka@oink"
+  },
+  {
+   "game": "Nester-mu-4",
+   "backend": "zielonka@oink",
+   "order": null,
+   "seconds": 0.217,
+   "timeout_seconds": 600.0,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "final_pair": null,
+   "unresolved": 0,
+   "won": [
+    7241,
+    6574
+   ],
+   "winner_sha256": [
+    "db86eb90a5aa4f6b486e5f38bdb72fa6f252b9b594c0508440c82cdc70f03324",
+    "b12ac785d0b438e2fc7af42232eec52f28ef27ebc16fcc6062ba33865b539da7"
+   ],
+   "native_verification": true,
+   "independent_winner_check": false,
+   "native_cli_seconds": 0.05,
+   "report_bytes": 146506,
+   "peak_rss_mib": 31.48,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation",
+   "oink_solve_seconds": 0.007982,
+   "oink_total_solve_seconds": 0.007995
+  },
+  {
+   "game": "Nester-mu-4",
+   "backend": "zielonka",
+   "order": null,
+   "seconds": 0.227,
+   "timeout_seconds": 600.0,
+   "memory_gib": 2,
+   "local_solve_seconds": 0.047138924,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": null,
+   "parameters": null,
+   "unresolved": 0,
+   "won": [
+    7241,
+    6574
+   ],
+   "winner_sha256": [
+    "db86eb90a5aa4f6b486e5f38bdb72fa6f252b9b594c0508440c82cdc70f03324",
+    "b12ac785d0b438e2fc7af42232eec52f28ef27ebc16fcc6062ba33865b539da7"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": null,
+   "native_cli_seconds": 0.06,
+   "report_bytes": 71864,
+   "peak_rss_mib": 32.02,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation",
+   "winner_check_source": "zielonka@oink"
+  },
+  {
+   "game": "Nester-mu-5",
+   "backend": "zielonka@oink",
+   "order": null,
+   "seconds": 0.495,
+   "timeout_seconds": 600.0,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "final_pair": null,
+   "unresolved": 0,
+   "won": [
+    28511,
+    32163
+   ],
+   "winner_sha256": [
+    "ed09f7f72c31c82b7992833ed38dc6b03fbbeec5cbfe4e05ea7dc7e87086d254",
+    "af9e6820ab82e713ade489db2321ea9733c443568653c4a7449789db422be997"
+   ],
+   "native_verification": true,
+   "independent_winner_check": false,
+   "native_cli_seconds": 0.239,
+   "report_bytes": 704407,
+   "peak_rss_mib": 34.41,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation",
+   "oink_solve_seconds": 0.059702,
+   "oink_total_solve_seconds": 0.059717
+  },
+  {
+   "game": "Nester-mu-5",
+   "backend": "zielonka",
+   "order": null,
+   "seconds": 0.678,
+   "timeout_seconds": 600.0,
+   "memory_gib": 2,
+   "local_solve_seconds": 0.376998503,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": null,
+   "parameters": null,
+   "unresolved": 0,
+   "won": [
+    28511,
+    32163
+   ],
+   "winner_sha256": [
+    "ed09f7f72c31c82b7992833ed38dc6b03fbbeec5cbfe4e05ea7dc7e87086d254",
+    "af9e6820ab82e713ade489db2321ea9733c443568653c4a7449789db422be997"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": null,
+   "native_cli_seconds": 0.433,
+   "report_bytes": 353018,
+   "peak_rss_mib": 34.18,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation",
+   "winner_check_source": "zielonka@oink"
+  },
+  {
+   "game": "Nester-mu-6",
+   "backend": "zielonka@oink",
+   "order": null,
+   "seconds": 2.154,
+   "timeout_seconds": 600.0,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "final_pair": null,
+   "unresolved": 0,
+   "won": [
+    97442,
+    161728
+   ],
+   "winner_sha256": [
+    "3cf8208da3588c8bdf00aa0b55d705f43ebc2c9cddaa7bbe6e8d34c355af6448",
+    "f2f41183b226ed0fbd2682b0ab0eb627ce1b6a0d32a0c2c35b7c930c5ecfeb61"
+   ],
+   "native_verification": true,
+   "independent_winner_check": false,
+   "native_cli_seconds": 1.504,
+   "report_bytes": 3391837,
+   "peak_rss_mib": 35.98,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation",
+   "oink_solve_seconds": 0.724244,
+   "oink_total_solve_seconds": 0.724268
+  },
+  {
+   "game": "Nester-mu-6",
+   "backend": "zielonka",
+   "order": null,
+   "seconds": 5.308,
+   "timeout_seconds": 600.0,
+   "memory_gib": 2,
+   "local_solve_seconds": 4.453740879,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": null,
+   "parameters": null,
+   "unresolved": 0,
+   "won": [
+    97442,
+    161728
+   ],
+   "winner_sha256": [
+    "3cf8208da3588c8bdf00aa0b55d705f43ebc2c9cddaa7bbe6e8d34c355af6448",
+    "f2f41183b226ed0fbd2682b0ab0eb627ce1b6a0d32a0c2c35b7c930c5ecfeb61"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": null,
+   "native_cli_seconds": 4.735,
+   "report_bytes": 1703164,
+   "peak_rss_mib": 37.54,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation",
+   "winner_check_source": "zielonka@oink"
+  },
+  {
+   "game": "Nester-mu-7",
+   "backend": "zielonka@oink",
+   "order": null,
+   "seconds": 13.3,
+   "timeout_seconds": 600.0,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "final_pair": null,
+   "unresolved": 0,
+   "won": [
+    363500,
+    648479
+   ],
+   "winner_sha256": [
+    "15562996d1c7573b5043dbfbb6bb07dd466f34aaca784324bd39aa9d017fab79",
+    "6c60ebb1dc2f2ec6e01e9d6b4918b03e5c098fbcf908e24223e9c878d2ba5f39"
+   ],
+   "native_verification": true,
+   "independent_winner_check": false,
+   "native_cli_seconds": 11.159,
+   "report_bytes": 13794421,
+   "peak_rss_mib": 110.21,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation",
+   "oink_solve_seconds": 7.936416,
+   "oink_total_solve_seconds": 7.93645
+  },
+  {
+   "game": "Nester-mu-7",
+   "backend": "zielonka",
+   "order": null,
+   "seconds": 45.157,
+   "timeout_seconds": 600.0,
+   "memory_gib": 2,
+   "local_solve_seconds": 42.039118723,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": null,
+   "parameters": null,
+   "unresolved": 0,
+   "won": [
+    363500,
+    648479
+   ],
+   "winner_sha256": [
+    "15562996d1c7573b5043dbfbb6bb07dd466f34aaca784324bd39aa9d017fab79",
+    "6c60ebb1dc2f2ec6e01e9d6b4918b03e5c098fbcf908e24223e9c878d2ba5f39"
+   ],
+   "native_verification": true,
+   "independent_winner_check": true,
+   "reference_shape": null,
+   "metrics": null,
+   "native_cli_seconds": 43.327,
+   "report_bytes": 6984807,
+   "peak_rss_mib": 195.09,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation",
+   "winner_check_source": "zielonka@oink"
+  }
+ ],
+ "fixed_rows": [],
+ "followup_rows": []
+}

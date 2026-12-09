@@ -24,8 +24,11 @@ python scripts/gen_notebook_families.py --family recursiveladder --check
 Collect or validate the 60-second, 2-GiB measurements with:
 
 ```sh
-python jupyter-examples/family_benchmarks.py run --family recursiveladder --build-dir build --seconds 60 --jobs 2
-python jupyter-examples/family_benchmarks.py check --family recursiveladder
+python scripts/build_family_tools.py local
+python jupyter-examples/family_benchmarks.py run --family recursiveladder --build-dir .cache/family-tools/local --seconds 60 --jobs 2 \
+  --output jupyter-examples/recursiveladder/new-results-60s.json
+python jupyter-examples/family_benchmarks.py check --family recursiveladder \
+  --output jupyter-examples/recursiveladder/new-results-60s.json
 ```
 
 The six methods use no optional preprocessing or same-parity compression.

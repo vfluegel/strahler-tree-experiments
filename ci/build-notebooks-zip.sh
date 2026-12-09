@@ -9,6 +9,7 @@ repo_root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
 python3 - "$repo_root" "$@" <<'PY'
 from pathlib import Path
 import json
+import os
 import re
 import sys
 from zipfile import ZIP_DEFLATED, ZipFile
@@ -28,13 +29,29 @@ name = f'strahler-notebooks-{version}'
 archive = output / f'{name}.zip'
 shared = ('keiren/results.csv', 'KEIREN.md', 'HOST-ORDER.md', 'docs/incremental-t.md', 'docs/host-monotonicity.md',
           'experimental/host-order/sizes.csv', 'experimental/host-order/summary.json',
+          'src/ad_lift_solve.c', 'src/pm_lift.c', 'src/pm_solve.c', 'src/parameter_queue.h',
+          'scripts/kt_heatmap.py',
           'scripts/incremental_t.py', 'scripts/find_disagreements.py',
           'examples/README.md', 'examples/ad-nonmonotone.pg', 'examples/strpm-nonmonotone.pg',
           'examples/strpm-nonstrict-tail.pg')
+
+
+def rewrite_links(source, path):
+    for asset in shared:
+        checkout_link = os.path.relpath(root / asset, path.parent)
+        bundle_link = os.path.relpath(notebooks / asset, path.parent)
+        source = re.sub(r'\]\(' + re.escape(checkout_link) + r'(?=[)#])', '](' + bundle_link, source)
+    return source
+
+
 with ZipFile(archive, 'w', compression=ZIP_DEFLATED) as bundle:
     for path in sorted(notebooks.rglob('*')):
-        if path.is_file() and path != notebooks / 'requirements.txt':
+        if (path.is_file() and path != notebooks / 'requirements.txt' and
+                '__pycache__' not in path.parts and not path.name.endswith('.json.lock')):
             destination = f'{name}/{path.relative_to(notebooks)}'
+            if path.suffix == '.md':
+                bundle.writestr(destination, rewrite_links(path.read_text(encoding='utf-8'), path))
+                continue
             if path.suffix == '.ipynb':
                 document = json.loads(path.read_text(encoding='utf-8'))
                 changed = False
@@ -42,10 +59,7 @@ with ZipFile(archive, 'w', compression=ZIP_DEFLATED) as bundle:
                     if cell['cell_type'] != 'markdown':
                         continue
                     source = ''.join(cell['source'])
-                    rewritten = source
-                    for asset in shared:
-                        rewritten = re.sub(r'\]\(\.\./' + re.escape(asset) + r'(?=[)#])',
-                                           '](' + asset, rewritten)
+                    rewritten = rewrite_links(source, path)
                     if rewritten != source:
                         cell['source'] = (rewritten.splitlines(keepends=True)
                                           if isinstance(cell['source'], list) else rewritten)
@@ -56,6 +70,8 @@ with ZipFile(archive, 'w', compression=ZIP_DEFLATED) as bundle:
             bundle.write(path, destination)
     for path in shared:
         bundle.write(root / path, f'{name}/{path}')
+    # Offline fixed-pair validation imports this module to replay adaptive shaving.
+    bundle.write(root / 'scripts/gen_host_order.py', f'{name}/gen_host_order.py')
     bundle.writestr(f'{name}/requirements.txt',
                     f'--find-links ./wheels\n--only-binary strahler\n'
                     f'strahler=={version}\n{requirements}')
