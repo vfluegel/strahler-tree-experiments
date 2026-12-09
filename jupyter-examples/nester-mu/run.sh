@@ -12,13 +12,13 @@ bench=(nice -n 19 python3 jupyter-examples/family_benchmarks.py run --family nes
        --build-dir .cache/cabp/native-new --oink .cache/cabp/oink-old/oink --memory-gib 2)
 orders=(--orders table monotone-tab)
 fixed=(--backends AD-sym AD-sym+iter PM PM+iter --pairs-only)
-output=jupyter-examples/nester-mu
+output=${NESTER_MU_OUTPUT_DIR:-.cache/nester-mu/runs}
 jobs=${JOBS:-2}
 baseline=600 minute=60 hour=3600
 games=()
 exclude=(--games Nester-mu-{3..6})
 if [[ $stage == smoke ]]; then
-    output=.cache/nester-mu/smoke
+    output=${NESTER_MU_OUTPUT_DIR:-.cache/nester-mu/smoke}
     jobs=1
     baseline=2 minute=1 hour=2
     games=(--games Nester-mu-{1..3})

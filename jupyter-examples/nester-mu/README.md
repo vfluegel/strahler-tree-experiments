@@ -67,7 +67,10 @@ The launcher uses the stamped local canonical-prefix CLIs in
 baseline in `.cache/cabp/oink-old`. Oink uses one Lace worker, verification,
 and disabled preprocessing. Each case and reference has a 2 GiB limit.
 The optional arguments `baselines`, `minute`, `frontier` and `exclusion`
-select individual stages. Set `JOBS=1` for a serial sweep. Matching checkpoints resume.
+select individual stages. Results go to `.cache/nester-mu/runs`. Set
+`NESTER_MU_OUTPUT_DIR` to choose a fresh directory for a new build or resume a
+matching run. The cap sweep reads completed adaptive witnesses from that run.
+Set `JOBS=1` for a serial sweep.
 [Notebook 08b](../08b-nester-mu.ipynb) reads the completed recordings offline.
 
 The one-minute and one-hour adaptive passes each start at n=1 and stop at

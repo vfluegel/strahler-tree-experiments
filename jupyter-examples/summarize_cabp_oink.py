@@ -1,12 +1,14 @@
 """Print the Oink STRPM summary from the cached ten-minute CABP recordings."""
 
+import argparse
 import hashlib
 import json
+from pathlib import Path
 
 from cabp_sweep import CABP, CACHE, OINK, oink_outcome
 
 
-def summary():
+def summary(run_dir=CACHE):
     fixtures = {}
     for name in ('adaptive-data2', 'adaptive-data4', 'generated-adaptive-after-2-4'):
         fixtures.update(json.loads((CABP / f'{name}-600s.json').read_bytes())['fixture_sha256'])
@@ -15,7 +17,7 @@ def summary():
     for build, revision in OINK.items():
         for game, digest in sorted(fixtures.items()):
             for solver in ('strpm', 'strpm-simd'):
-                path = CACHE / f'oink-{build}-600s' / f'{game}-{solver}.json'
+                path = run_dir / f'oink-{build}-600s' / f'{game}-{solver}.json'
                 raw = path.read_bytes()
                 record = json.loads(raw)
                 stamp = record['build_provenance']
@@ -30,9 +32,14 @@ def summary():
                 assert outcome != 'error' and (outcome, pair) == (record['outcome'], record['final_pair'])
                 rows.append(dict(game=game, build=build, solver=solver, outcome=outcome, final_pair=pair,
                                  seconds=record['seconds'], source_sha256=hashlib.sha256(raw).hexdigest()))
-    return dict(source='.cache/cabp/oink-{build}-600s/{game}-{solver}.json', timeout_seconds=600,
+    source = 'oink-{build}-600s/{game}-{solver}.json'
+    if run_dir == CACHE:
+        source = '.cache/cabp/' + source
+    return dict(source=source, timeout_seconds=600,
                 memory_gib=2, build_provenance=builds, fixture_sha256=fixtures, rows=rows)
 
 
 if __name__ == '__main__':
-    print(json.dumps(summary(), indent=2))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--run-dir', type=Path, default=CACHE, help='directory containing the Oink case records')
+    print(json.dumps(summary(parser.parse_args().run_dir), indent=2))

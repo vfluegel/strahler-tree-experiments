@@ -153,7 +153,7 @@ def test_cabp_oink_resume_requires_matching_finished_record(tmp_path, monkeypatc
     monkeypatch.setattr(cabp, 'execute', execute)
     args = ('new', ('oink', {'sha256': 'binary'}), dict(id='g', file='g.pg', sha256='game'), 'g.pg', 'strpm')
     assert cabp.oink_case(args) == 'search exhausted'
-    path, = tmp_path.glob('*/*.json')
+    path, = (tmp_path / 'runs').glob('*/*.json')
     record = json.loads(path.read_bytes())
     assert record['returncode'] == 255 and record['final_pair'] is None
     assert cabp.oink_case(args) == 'search exhausted' and len(calls) == 1
@@ -199,15 +199,15 @@ def test_cabp_launcher_stages(monkeypatch, stage, expected):
     monkeypatch.setattr(cabp, 'preflight', lambda: ({}, {}))
     monkeypatch.setattr(cabp, 'native_run', native)
     monkeypatch.setattr(cabp, 'decisive', lambda builds, games: generated_stage('decisive', games))
-    monkeypatch.setattr(cabp, 'generated', lambda builds, oink, games: generated_stage('generated', games))
+    monkeypatch.setattr(cabp, 'generated', lambda builds, oink, games, from_5: generated_stage('generated', games))
     monkeypatch.setattr(cabp, 'compare', lambda builds, games, target: shipped_stage('compare', games))
     monkeypatch.setattr(cabp, 'run_oink', lambda oink, games: shipped_stage('oink', games))
     cabp.main()
     assert calls == expected
 
 
-@pytest.mark.parametrize('anchors', [[], [2], [2, 4]])
-def test_generated_cabp_stage(monkeypatch, tmp_path, anchors):
+@pytest.mark.parametrize('anchors,from_5', [([], False), ([2], False), ([2, 4], False), ([2, 4], True)])
+def test_generated_cabp_stage(monkeypatch, tmp_path, anchors, from_5):
     catalog = family.manifest('cabp', include_generated=True)['games']
     new = [g for g in catalog if g.get('generated')]
     ids = [g['id'] for g in new]
@@ -218,13 +218,13 @@ def test_generated_cabp_stage(monkeypatch, tmp_path, anchors):
     def collect(name, build, *, output, seconds, memory_gib, **options):
         assert name == 'cabp' and (seconds, memory_gib) == (600, 2)
         assert build == cabp.CACHE / ('native-' + options['expected_build']['revision'])
+        assert output.parent == tmp_path
         records[output.name] = options
         return {'fixed_rows': []}
 
     for size, name in family.CABP_ANCHORS.items():
         (tmp_path / name).write_text(json.dumps(dict(complete=size in anchors)))
-    (tmp_path / 'generated').symlink_to(cabp.CABP / 'generated')
-    monkeypatch.setattr(cabp, 'CABP', tmp_path)
+    monkeypatch.setenv('CABP_OUTPUT_DIR', str(tmp_path))
     monkeypatch.setattr(family, 'run', collect)
     monkeypatch.setattr(cabp, 'PINS', tmp_path)
     monkeypatch.setattr(cabp, 'run_cases', lambda fn, tasks: oink_tasks.extend(tasks) or [])
@@ -237,7 +237,9 @@ def test_generated_cabp_stage(monkeypatch, tmp_path, anchors):
         assert records.pop(f'decisive-{label}-600s.json') == dict(
             games=ids, backends=[backend], pairs=pairs, jobs=2, expected_build=builds[build])
 
-    cabp.generated(builds, tools, new)
+    cabp.generated(builds, tools, new, from_5=from_5)
+    if from_5:
+        anchors = []
     suffix = 'after-' + '-'.join(map(str, anchors)) if anchors else 'from-5'
     adaptive = records.pop(f'generated-adaptive-{suffix}-600s.json')
     assert adaptive['games'] == ids and adaptive['cabp_anchors'] == anchors
@@ -276,7 +278,7 @@ def test_cabp_compare_scans_only_through_a_fixed_head_witness(tmp_path, monkeypa
         calls.append((build, backends, pairs))
         return {'fixed_rows': [dict(k=k, t=t, outcome='timeout' if build == 'new' else 'unsolved') for k, t in pairs]}
 
-    monkeypatch.setattr(cabp, 'CABP', tmp_path)
+    monkeypatch.setenv('CABP_OUTPUT_DIR', str(tmp_path))
     monkeypatch.setattr(cabp, 'native_run', native)
     target = {'fixed_rows': [dict(game=cabp.BRANCH4, backend='PM', k=2, t=7, outcome='solved')]}
     cabp.compare({}, [dict(id=cabp.BRANCH4, t_max=21)], target)
@@ -1032,7 +1034,8 @@ def test_nester_exclusion_plan_accounts_for_every_case():
     assert [host_size(3, 3, h) for h in (8, 7)] == [9360, 5801]
     games = family.manifest('nester')['games'][2:6]
     explicit = {(g['id'], b): [(k, g['t_max']) for k in (2, 3)] for b in family.FIXED_BACKENDS for g in games}
-    plan = pair_plan(family.HERE / 'nester', games, explicit, 2)
+    stamp = dict(source_commit=family.CABP_HEAD, patch_sha256=family.HOST_DIAGNOSTICS)
+    plan = pair_plan(family.HERE / 'nester', games, explicit, 2, pm_stamp=stamp)
     assert len(plan) == 32
     assert {key[:3] for key, d in plan.items() if 'outcome' not in d} == {
         (f'Nester-{n}', backend, k) for n, backend, ks in [
@@ -1232,3 +1235,53 @@ def test_winner_only_cli_requires_verification_and_keeps_original_ids(case_reque
         assert doc['complete'] and doc['solve_seconds'] >= 0
         assert [set(a + b) for a, b in zip(doc['regions'], doc['initial_won'])] == [{7}, {largest}]
     assert subprocess.run([*command, '--no-verify'], input=text, capture_output=True, text=True).returncode == 2
+
+
+def test_resume_min_t_with_outstanding_probes():
+    directory = family.HERE / 'cabp'
+    info, doc = family.recorded('cabp', directory / f'compare-{cabp.BRANCH4}-PM-old-3-7-600s.json')
+    original = {r['t']: r for r in doc['fixed_rows']}
+    doc.update(pairs=None, first_solve=False, min_t=True, min_t_search='threshold-7', complete=False,
+               fixed_rows=[original[0], original[1]])
+    family.validate_document(info, doc, directory, {}, {})
+    resumed = {r['t']: r for r in doc['fixed_rows']}
+
+    def probe(t):
+        if t not in resumed:
+            resumed[t] = original[t]
+            doc['fixed_rows'].append(original[t])
+        return resumed[t]['outcome']
+
+    assert family.least_t(probe, info['games'][0]['t_max'], False) == dict(status='exact', lower=7, upper=7)
+    assert doc['fixed_rows'] == list(original.values())
+    family.validate_document(info, doc, directory, {}, {})
+
+
+@pytest.mark.parametrize('name', ['nester', 'nester-mu'])
+def test_pm_exclusions_require_recognized_kernel(name):
+    doc = json.loads((family.HERE / name / 'fixed-tmax-3600s.json').read_bytes())
+    family.check_exclusion_kernel(doc)
+    doc['build_provenance']['pg2pmdot']['patch_sha256'] = '0' * 64
+    with pytest.raises(ValueError, match='audited canonical-prefix'):
+        family.check_exclusion_kernel(doc)
+
+
+def test_pm_domination_requires_two_compatible_kernels(tmp_path):
+    from family_pair_plan import pair_plan
+    directory = family.HERE / 'nester'
+    game = family.manifest('nester', ['Nester-3'])['games'][0]
+    pair = (3, game['t_max'])
+    explicit = {(game['id'], 'PM+iter'): [pair]}
+    key = game['id'], 'PM+iter', *pair
+    good = dict(source_commit=family.CABP_HEAD, patch_sha256=family.HOST_DIAGNOSTICS)
+    old = dict(good, source_commit=family.CABP_PARENT)
+    assert pair_plan(directory, [game], explicit, 2, pm_stamp=good)[key]['outcome'] == family.DOMINATED
+    for target in (old, {}):
+        assert 'outcome' not in pair_plan(directory, [game], explicit, 2, pm_stamp=target)[key]
+
+    # A fixture-matched solve with an old or unknown stamp cannot stand in for the corrected build.
+    recording = json.loads((directory / 'table-orders-canonical-60s.json').read_bytes())
+    for stamp in (old, {}):
+        recording['build_provenance'] = {'pg2pmdot': stamp}
+        (tmp_path / 'results-60s.json').write_text(json.dumps(recording))
+        assert 'outcome' not in pair_plan(tmp_path, [game], explicit, 2, pm_stamp=good)[key]

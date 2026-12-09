@@ -5,6 +5,7 @@ from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from datetime import datetime, timezone
 from itertools import islice, product
 import json
+import os
 from pathlib import Path
 import re
 import sys
@@ -12,6 +13,7 @@ import tempfile
 from time import monotonic
 
 import family_benchmarks as family
+from family_benchmarks import comparison_result
 
 sys.path.insert(0, str(family.ROOT / 'scripts'))
 from gen_keiren import execute
@@ -24,6 +26,10 @@ OINK = {'old': '85230b6d06307adbf6db6e474ec5fcf546b09400',
         'new': 'f46e4b0621434b3ab8042831038ca6d941f03473'}
 LACE = '56d1c650fc8c3cc1e2280073bf701ba1892a7d72'
 OINK_PATCH = '2dfba21e00df80893c8b36e4b7a4385c4091cae7c3f0bda1675b5d932973ad8e'
+
+
+def output_dir():
+    return Path(os.environ.get('CABP_OUTPUT_DIR', CACHE / 'runs'))
 
 
 def preflight():
@@ -50,7 +56,7 @@ def preflight():
 
 def native_run(builds, build, label, jobs=2, **options):
     return family.run('cabp', CACHE / ('native-' + build), seconds=600, memory_gib=2, jobs=jobs,
-                      output=CABP / (label + '-600s.json'), expected_build=builds[build], **options)
+                      output=output_dir() / (label + '-600s.json'), expected_build=builds[build], **options)
 
 
 def threshold(builds):
@@ -65,19 +71,6 @@ def threshold(builds):
     else:
         print(f'{BRANCH4} plain PM ruled out through t=7 at every admissible k.')
     return doc
-
-
-def comparison_result(head, old):
-    if head is None:
-        return 'open: no fixed HEAD witness'
-    old_solve = next((row for row in old if row['outcome'] == 'solved'), None)
-    if old_solve is not None:
-        if any(row['outcome'] != 'unsolved' for row in old if row['t'] < old_solve['t']):
-            return 'open: old solve with a smaller old budget unresolved'
-        return 'old also solves at or below the HEAD witness'
-    if [r['t'] for r in old] == list(range(head['t'] + 1)) and all(r['outcome'] == 'unsolved' for r in old):
-        return 'strict decrease'
-    return 'open: incomplete old evidence'
 
 
 def run_cases(function, tasks):
@@ -130,7 +123,7 @@ def compare_case(args, *, cancellation):
 
 def compare(builds, games, target):
     # Recheck recorded pairs on HEAD. An adaptive shaving endpoint alone is insufficient.
-    path = CABP / 'threshold-600s.json'
+    path = output_dir() / 'threshold-600s.json'
     if target is None and path.exists() and json.loads(path.read_bytes())['complete']:
         _, saved = family.recorded('cabp', path)
         if saved['build_provenance'] == builds['new'] and saved['timeout_seconds'] == 600 and saved['memory_gib'] == 2:
@@ -144,7 +137,7 @@ def compare(builds, games, target):
                 if target:
                     rows = [r for r in target['fixed_rows'] if r['game'] == gid and r['backend'] == backend]
                 hint = (3, game['t_max'])
-                adaptive = CABP / 'adaptive-data4-600s.json'
+                adaptive = output_dir() / 'adaptive-data4-600s.json'
                 if adaptive.exists() and json.loads(adaptive.read_bytes())['complete']:
                     _, doc = family.recorded('cabp', adaptive)
                     family.require(doc['build_provenance'] == builds['new'], 'Adaptive HEAD build mismatch')
@@ -158,7 +151,7 @@ def compare(builds, games, target):
                 hint = (3 if gid == BRANCH4 else 2, 1)
             tasks.append((builds, game, backend, rows, hint))
     results = run_cases(compare_case, tasks)
-    atomic_record(CABP / 'comparison-600s.json', results)
+    atomic_record(output_dir() / 'comparison-600s.json', results)
     for result in results:
         print(result['game'], result['backend'], result['head_pair'], result['result'])
 
@@ -218,7 +211,7 @@ def oink_case(args, seconds_limit=600, *, cancellation=None):
     cancellation.check()
     binary, stamp = tool
     command = [str(binary), '--' + solver, '--no-single', '--no-loops', '--no-wcwc', '-v', '-i', str(fixture)]
-    destination = CACHE / f'oink-{build}-{seconds_limit}s' / f"{game['id']}-{solver}.json"
+    destination = output_dir() / f'oink-{build}-{seconds_limit}s' / f"{game['id']}-{solver}.json"
     expected = dict(game=game['id'], fixture=game['file'], fixture_sha256=game['sha256'],
                     build_provenance=stamp, command=command, timeout_seconds=seconds_limit, memory_gib=2)
     cached = cached_oink(destination, expected, solver)
@@ -260,10 +253,14 @@ def decisive(builds, games):
         print(row['game'], 'PM+iter at k=2:', comparison_result(row if row['outcome'] == 'solved' else None, prior))
 
 
-def generated(builds, oink, games):
+def generated(builds, oink, games, *, from_5=False):
     ids = [g['id'] for g in games]
-    anchors = [size for size, name in family.CABP_ANCHORS.items()
-               if (CABP / name).is_file() and json.loads((CABP / name).read_bytes())['complete']]
+    anchors = []
+    if not from_5:
+        for size, name in family.CABP_ANCHORS.items():
+            path = output_dir() / name
+            if path.is_file() and json.loads(path.read_bytes())['complete']:
+                anchors.append(size)
     # Standalone frontiers with fewer anchors keep separate checkpoints.
     label = 'generated-adaptive-' + ('after-' + '-'.join(map(str, anchors)) if anchors else 'from-5')
     native_run(builds, 'new', label, games=ids, orders=family.SUPPORTED_ORDERS, fixed=False, cabp_anchors=anchors)
@@ -278,7 +275,9 @@ def main():
     parser.add_argument('stage', nargs='?', default='all',
                         choices=('all', 'default', 'preflight', 'decisive', 'target', 'generated', 'oink', 'compare',
                                  'adaptive', 'min-t'))
-    stage = parser.parse_args().stage
+    parser.add_argument('--from-5', action='store_true', help='start the generated frontier at data 5, ignoring anchors')
+    args = parser.parse_args()
+    stage = args.stage
     builds, oink = preflight()
     all_stages = stage in ('all', 'default')
     catalog = family.manifest('cabp', include_generated=all_stages or stage in ('preflight', 'decisive', 'generated'))['games']
@@ -298,7 +297,7 @@ def main():
             native_run(builds, 'new', f'adaptive-data{size}', games=[g['id'] for g in games if g['data_size'] == size],
                        orders=family.SUPPORTED_ORDERS, fixed=False)
     if all_stages or stage == 'generated':
-        generated(builds, oink, new)
+        generated(builds, oink, new, from_5=args.from_5)
     if stage == 'min-t':
         for build in ('new', 'old'):
             native_run(builds, build, 'min-t-' + build, min_t=True,

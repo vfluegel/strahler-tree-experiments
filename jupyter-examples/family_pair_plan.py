@@ -93,8 +93,28 @@ def mu_witness_sources(directory):
     return sources
 
 
-def recorded_solves(directory, games, source_hashes=None):
+CABP_HEAD = '4936190fc865ad61db35fc3f9ed65bdbc5d11774'
+CABP_PARENT = '3f7b033a642664935978692575c859938041e6d7'
+HOST_DIAGNOSTICS = '0e5a0314aba5fa8dfe3cf07af065f6feacaf3cde3d024187338cc8a9490c4b3a'
+
+
+def pm_kernel(stamp):
+    # The native diff from 8abf303 to 4936190 touches only pg2adot_command.c.
+    if (stamp.get('source_commit') == '8abf303197963035b8a107d22a8a4d71ee983d46' and
+            stamp.get('patch_sha256') == '1318643c3f5bdcea368bc6036a46f670b317f4b2043f0afc4607e97bdea17878'):
+        return 'canonical-prefix'
+    # These audited commits pin both scalar and SIMD. The optional patch changes AD diagnostics only.
+    if stamp.get('patch_sha256') in (hashlib.sha256(b'').hexdigest(), HOST_DIAGNOSTICS,
+                                     '94a07510d2347b1763169f5fc5f8b6bcb883a46ad32c7cc0e7b68921291e2f16',
+                                     '05861362ec966f4a7b9ae759d19036db2e58a104cfaa597f6cbda021af67a064'):
+        return {CABP_HEAD: 'canonical-prefix', CABP_PARENT: 'pre-canonical-prefix'}.get(
+            stamp.get('source_commit'), 'unspecified')
+    return 'unspecified'
+
+
+def recorded_solves(directory, games, source_hashes=None, *, pm_stamp=None, witness_dir=None):
     """Index shipped evidence by fixture hash, backend and exact shaving policy."""
+    use_pm = pm_kernel(pm_stamp or {}) == 'canonical-prefix'
     nester = directory.name == 'nester'
     sources = [('table-orders-canonical-60s.json' if nester else 'results-60s.json', None)]
     if nester:
@@ -104,19 +124,27 @@ def recorded_solves(directory, games, source_hashes=None):
     mu = directory.name == 'nester-mu'
     if mu:
         if source_hashes is None:
-            source_hashes = mu_witness_sources(directory)
+            source_hashes = mu_witness_sources(witness_dir or directory)
         if not isinstance(source_hashes, dict) or not set(source_hashes) <= set(MU_RECORDINGS):
             raise ValueError('Unknown Nester-mu witness recording')
         sources = [(name, None) for name in MU_RECORDINGS if name in source_hashes]
     games = {g['id']: g for g in games}
     found = {}
     for filename, search in sources:
-        raw = (directory / filename).read_bytes()
+        source = directory / filename
+        if mu and witness_dir and (witness_dir / filename).is_file():
+            source = witness_dir / filename
+        raw = source.read_bytes()
         doc = json.loads(raw)
         digest = hashlib.sha256(raw).hexdigest()
         if source_hashes is not None and (digest != source_hashes[filename] or
                 doc['complete'] is not True or doc['family'] != directory.name):
             raise ValueError(f'Witness recording mismatch: {filename}')
+        stamp = doc.get('build_provenance', {}).get('pg2pmdot', {})
+        # The shipped canonical table predates per-binary stamps. Pin those exact bytes.
+        canonical_pm = (digest == 'c7f39d78a4716e7a7704aa04523c6e8a9ea538e93034a4212517a4461b108d52' or
+                        (pm_kernel(stamp) == 'canonical-prefix' and stamp.get('sha256') and
+                         stamp['sha256'] == doc.get('binary_sha256', {}).get('pg2pmdot')))
         groups = ('fixed_rows', 'followup_rows', 'rows')
         if mu:
             # Validate the same bytes whose hash will identify each witness.
@@ -130,6 +158,8 @@ def recorded_solves(directory, games, source_hashes=None):
             for i, row in enumerate(doc.get(group, [])):
                 game = games.get(row.get('game', f"Nester-{row.get('n')}"))
                 if not game or row['outcome'] not in ('solved', 'complete'):
+                    continue
+                if row['backend'].startswith('PM') and not (use_pm and canonical_pm):
                     continue
                 fixture = (doc['fixtures'][game['file']] if search else doc['fixture_sha256'][game['id']])
                 if fixture != game['sha256']:
@@ -157,8 +187,8 @@ def memory_plan(game, backend, k, t, memory_gib):
     return decision
 
 
-def pair_plan(directory, games, explicit, memory_gib, source_hashes=None):
-    solves = recorded_solves(directory, games, source_hashes)
+def pair_plan(directory, games, explicit, memory_gib, source_hashes=None, *, pm_stamp=None, witness_dir=None):
+    solves = recorded_solves(directory, games, source_hashes, pm_stamp=pm_stamp, witness_dir=witness_dir)
     plan = {}
     for game in games:
         for (game_id, backend), pairs in explicit.items():

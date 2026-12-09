@@ -25,7 +25,8 @@ import tempfile
 import threading
 from time import perf_counter, sleep
 
-from family_pair_plan import DOMINATED, MEMORY, memory_plan, mu_witness_sources, pair_plan
+from family_pair_plan import (CABP_HEAD, CABP_PARENT, DOMINATED, HOST_DIAGNOSTICS, MEMORY,
+                              memory_plan, mu_witness_sources, pair_plan, pm_kernel)
 from fixed_pair_maps import grid_svg, legend_svg, pareto
 from lexicographic_nester import BACKENDS, bounds, winner_digest
 
@@ -656,27 +657,12 @@ def print_plan(plan, saved=()):
     print(f"{pending} of {len(plan)} cases to measure", flush=True)
 
 
-CABP_HEAD = '4936190fc865ad61db35fc3f9ed65bdbc5d11774'
-CABP_PARENT = '3f7b033a642664935978692575c859938041e6d7'
-HOST_DIAGNOSTICS = '0e5a0314aba5fa8dfe3cf07af065f6feacaf3cde3d024187338cc8a9490c4b3a'
-
-
-def pm_kernel(stamp):
-    # These audited commits pin both scalar and SIMD. The optional patch changes AD diagnostics only.
-    if stamp.get('patch_sha256') in (hashlib.sha256(b'').hexdigest(), HOST_DIAGNOSTICS,
-                                     '94a07510d2347b1763169f5fc5f8b6bcb883a46ad32c7cc0e7b68921291e2f16',
-                                     '05861362ec966f4a7b9ae759d19036db2e58a104cfaa597f6cbda021af67a064'):
-        return {CABP_HEAD: 'canonical-prefix', CABP_PARENT: 'pre-canonical-prefix'}.get(
-            stamp.get('source_commit'), 'unspecified')
-    return 'unspecified'
-
-
 def check_exclusion_kernel(doc):
-    if (doc['family'] == 'nester-mu' and any(t == 'tmax' for _, t in doc.get('pairs') or []) and
+    if (doc['family'] in ('nester', 'nester-mu') and any(t == 'tmax' for _, t in doc.get('pairs') or []) and
             any(b.startswith('PM') for b in doc['backends'])):
         stamp = doc.get('build_provenance', {}).get('pg2pmdot', {})
         require(pm_kernel(stamp) == doc.get('strpm_kernel') == 'canonical-prefix',
-                'Nester-mu PM exclusions require the audited canonical-prefix build')
+                'Nester PM exclusions require the audited canonical-prefix build')
 
 
 def least_t(probe, t_max, monotone):
@@ -779,28 +765,6 @@ def _run_locked(family, build_dir, seconds, memory_gib, jobs, output, orders, fi
     if output.exists():
         document = json.loads(output.read_text())
         require(isinstance(document, dict), 'Invalid checkpoint')
-    source_hashes = None
-    plan = {}
-    if pairs is not None and not first_solve:
-        if family == 'nester-mu':
-            # Later completed sweeps must not retroactively change an exclusion checkpoint.
-            source_hashes = (document['witness_recording_sha256'] if document is not None else
-                             mu_witness_sources(directory))
-            require(isinstance(source_hashes, dict), 'Invalid witness recording hashes')
-        plan = pair_plan(directory, info['games'], explicit, memory_gib, source_hashes)
-    if plan_only:
-        require(pairs is not None, '--plan-only requires explicit pairs')
-        if not output.exists():
-            print_plan(plan)
-            return plan
-
-    cache.mkdir(parents=True, exist_ok=True)
-    fixtures = {g['id']: pin_file(directory / g['file'], cache / 'fixtures' / g['sha256'] / Path(g['file']).name,
-                                  g['sha256'], 0o444) for g in info['games']}
-    # The queued CABP sweep pins its native builds and must keep its matching workers and anchors.
-    pinned_sweep = ((family == 'cabp' and expected_build is not None) or
-                    (document is not None and document.get('worker_bundle_sha256') == CABP_SWEEP_BUNDLE))
-    runner, bundle_hash = pin_worker(cache / 'workers', CABP_SWEEP_REVISION if pinned_sweep else None)
     oink = Path(oink)
     use_oink = 'zielonka@oink' in baselines or ('zielonka' in baselines and oink.is_file())
     algorithm = ('zielonka@oink' if use_oink else None if baselines and not (adaptive or fixed_backends)
@@ -809,9 +773,35 @@ def _run_locked(family, build_dir, seconds, memory_gib, jobs, output, orders, fi
              if name == 'pg2adot' or any(b.startswith('PM') for b in backends)}
     if use_oink:
         tools['oink'] = oink
+    source_hashes = None
+    if pairs is not None and not first_solve and family == 'nester-mu':
+        # Pin the adaptive witnesses that existed when this exclusion run began.
+        source_hashes = (document['witness_recording_sha256'] if document is not None else
+                         mu_witness_sources(output.parent))
+        require(isinstance(source_hashes, dict), 'Invalid witness recording hashes')
+
     binaries, stamps = {}, {}
+    if plan_only:
+        require(pairs is not None, '--plan-only requires explicit pairs')
+    preview = plan_only and document is None
     for name, path in tools.items():
+        if preview and (name != 'pg2pmdot' or not path.with_suffix('.provenance.json').is_file() or not path.is_file()):
+            continue
         binaries[name], stamps[name] = pin_binary(path, cache / 'bin', name)
+    plan = {}
+    if pairs is not None and not first_solve:
+        plan = pair_plan(directory, info['games'], explicit, memory_gib, source_hashes,
+                         pm_stamp=stamps.get('pg2pmdot'), witness_dir=output.parent)
+    if preview:
+        print_plan(plan)
+        return plan
+
+    cache.mkdir(parents=True, exist_ok=True)
+    fixtures = {g['id']: pin_file(directory / g['file'], cache / 'fixtures' / g['sha256'] / Path(g['file']).name,
+                                  g['sha256'], 0o444) for g in info['games']}
+    # Resume published CABP recordings with their original worker and planner stamp.
+    pinned_sweep = document is not None and document.get('worker_bundle_sha256') == CABP_SWEEP_BUNDLE
+    runner, bundle_hash = pin_worker(cache / 'workers', CABP_SWEEP_REVISION if pinned_sweep else None)
     if expected_build is not None:
         require(all(stamp == expected_build[name] for name, stamp in stamps.items()),
                 'Pinned build changed since preflight')
@@ -842,9 +832,9 @@ def _run_locked(family, build_dir, seconds, memory_gib, jobs, output, orders, fi
     if source_hashes is not None:
         metadata['witness_recording_sha256'] = source_hashes
     if cabp_anchors:
-        metadata['frontier_anchor_sha256'] = {CABP_ANCHORS[size]: sha256(directory / CABP_ANCHORS[size])
+        metadata['frontier_anchor_sha256'] = {CABP_ANCHORS[size]: sha256(output.parent / CABP_ANCHORS[size])
                                              for size in cabp_anchors}
-    stops = anchor_stops(info, metadata, directory)
+    stops = anchor_stops(info, metadata, directory, output.parent)
     if min_t:
         metadata.update(min_t=True, min_t_search='threshold-7')
     if first_solve:
@@ -1147,7 +1137,20 @@ def indexed(rows, fields):
     return result
 
 
-def anchor_stops(info, doc, directory):
+def comparison_result(head, old):
+    if head is None:
+        return 'open: no fixed HEAD witness'
+    old_solve = next((row for row in old if row['outcome'] == 'solved'), None)
+    if old_solve is not None:
+        if any(row['outcome'] != 'unsolved' for row in old if row['t'] < old_solve['t']):
+            return 'open: old solve with a smaller old budget unresolved'
+        return 'old also solves at or below the HEAD witness'
+    if [r['t'] for r in old] == list(range(head['t'] + 1)) and all(r['outcome'] == 'unsolved' for r in old):
+        return 'strict decrease'
+    return 'open: incomplete old evidence'
+
+
+def anchor_stops(info, doc, directory, recording_dir):
     sources = doc.get('frontier_anchor_sha256')
     if sources is None:
         return {}
@@ -1159,7 +1162,7 @@ def anchor_stops(info, doc, directory):
     for size, name in CABP_ANCHORS.items():
         if name not in sources:
             continue
-        raw = (directory / name).read_bytes()
+        raw = (recording_dir / name).read_bytes()
         require(hashlib.sha256(raw).hexdigest() == sources[name], f'Frontier anchor checksum mismatch: {name}')
         anchor = json.loads(raw)
         games = [g for g in shipped['games'] if g['data_size'] == size]
@@ -1259,8 +1262,9 @@ def validate_document(info, doc, directory, plan, digests, stops=None):
                 # Round-one recordings used a different probe order. Check their evidence directly.
                 if 'min_t_search' not in doc and key not in cells:
                     return 'timeout'
+                row = cells[key]
                 visited.add(key)
-                return cells[key]['outcome']
+                return row['outcome']
             try:
                 result = least_t(replay, game['t_max'],
                                  not backend.startswith('PM') or doc['strpm_kernel'] == 'canonical-prefix')
@@ -1408,9 +1412,10 @@ def recorded(family, path=None, *, optional=False):
         if family == 'nester-mu':
             sources = doc['witness_recording_sha256']
             require(isinstance(sources, dict), 'Invalid witness recording hashes')
-        plan = pair_plan(directory, info['games'], explicit, doc['memory_gib'], sources)
+        plan = pair_plan(directory, info['games'], explicit, doc['memory_gib'], sources,
+                         pm_stamp=doc.get('build_provenance', {}).get('pg2pmdot'), witness_dir=source.parent)
     digests = bundled_winner_digests(family) if doc.get('reference_algorithm') == 'zielonka@oink' else {}
-    validate_document(info, doc, directory, plan, digests, anchor_stops(info, doc, directory))
+    validate_document(info, doc, directory, plan, digests, anchor_stops(info, doc, directory, source.parent))
     return info, doc
 
 

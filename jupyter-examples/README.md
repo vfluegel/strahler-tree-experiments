@@ -21,7 +21,7 @@ for Jupyter and the optional Python dependencies.
 | [09-adaptive-cabp-swp](09-adaptive-cabp-swp.ipynb) | Ten-minute CABP searches on branching (data 2, 4) and strong bisimulation (2, 4, 5, 6, 8), the bounded STRPM fix, and serial Zielonka timings |
 | [10-adaptive-ladder](10-adaptive-ladder.ipynb) | Nine ordinary ladder sizes, search orders, endpoint fixed maps and a small live STRPM check |
 | [11-adaptive-recursiveladder](11-adaptive-recursiveladder.ipynb) | Recursive ladders n=2…300, growing priority depth, search orders and fixed AD/STRPM maps |
-| [12-kt-heatmap](12-kt-heatmap.ipynb) | Final host pairs on Keiren v1 and SYNTCOMP v2026, counts of incomplete runs, and AD minus PM differences |
+| [12-kt-heatmap](12-kt-heatmap.ipynb) | Universal AD caps and search endpoints on Keiren v1 and SYNTCOMP v2026, including AD+iter minus PM+iter |
 
 Metrics tables use `dominion` for the number of vertices covered by a player's
 attractor decomposition (its tree), as in OTJ22 and Jurdziński–Morvan.
@@ -33,9 +33,10 @@ columns print their definitions; `notebook_support.won_vertices(result, player)`
 combines all wins.
 Notebook 07 labels Strahler numbers as tree metrics; progress-measure rows
 describe occupied measure trees, and AD rows describe dominion decompositions.
-The recorded table-order and fixed-pair comparisons in notebooks 08, 09, 10 and 11 request SIMD for
-canonical-prefix STRPM (60 seconds, 2 GiB each). Build differences prevent
-direct PM timing comparisons with each family's lexicographic and ratio sweeps.
+The one-minute table and fixed-pair sweeps in notebooks 08, 10 and 11 request
+SIMD for canonical-prefix STRPM. Their older lexicographic and ratio runs used
+different builds. Notebook 09 uses the corrected build across all four adaptive
+orders, with 600 seconds per case.
 Nester allows ten minutes per [lexicographic](nester/lexicographic-results-simd-600s.json)
 or [ratio](nester/ratio-results-600s.json) case. The one-hour AD comparison
 covers plain Nester-6 and compact Nester-7 at (4,3).
@@ -60,7 +61,7 @@ SHA-256, source commit and applied patch hash, and runs Ninja with one job
 inside a 3 GiB systemd scope. For Oink it also stamps the Lace commit.
 
 ```sh
-python scripts/build_family_tools.py local
+python scripts/build_family_tools.py local --revision 4936190
 python scripts/build_family_tools.py oink
 ```
 
@@ -86,14 +87,16 @@ sharing an output wait on its sibling `.lock` file and validate the latest
 checkpoint before starting work. On Ctrl-C or SIGTERM, the collector reaps
 active workers before unlocking and leaves interrupted cases pending.
 
-An explicit fixed-pair run has its own recording and per-case deadline.
+The fixed-pair example uses the audited native revision built above. Use a fresh
+output path for a new build. Resume an existing recording with its original
+build and settings.
 
 ```sh
 python jupyter-examples/family_benchmarks.py run --family nester --pairs-only \
   --build-dir .cache/family-tools/local --games Nester-3 Nester-4 Nester-5 Nester-6 \
   --backends AD-sym AD-sym+iter PM PM+iter \
   --pairs 2:tmax 3:tmax --seconds 3600 --memory-gib 2 --jobs 2 \
-  --output jupyter-examples/nester/fixed-tmax-3600s.json
+  --output jupyter-examples/nester/new-fixed-tmax-3600s.json
 ```
 
 `K:T` accepts an integer budget or `tmax`, the game's manifest
@@ -118,11 +121,11 @@ temporary trees, and verification need additional space.
 At `tmax`, a solve at the same or a smaller k under the same backend and
 shaving policy gives a **dominated by recorded solve** row with the source
 file, SHA-256 and row index. Iterative adaptive evidence must cover the hosts
-used in earlier rounds too. `memory (preflight)` records a lower bound above
+used in earlier rounds too. PM witness reuse requires a recognized canonical-prefix kernel in both builds. `memory (preflight)` records a lower bound above
 the cap. A case that meets both conditions records the solve citation and
 the memory finding.
 
-At 2 GiB, the Nester command above leaves 15 of 32 cases to measure.
+With the audited canonical-prefix build and 2 GiB, the Nester plan leaves 15 of 32 cases to measure.
 Both Nester-5 AD-sym variants at `2:15` require at least 2.66 GiB.
 
 | Game | tmax | Backends at k=2 | Backends at k=3 |
