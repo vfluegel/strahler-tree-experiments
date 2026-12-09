@@ -621,11 +621,14 @@ def collect(args, stream, work, check):
                                                                Path(decomp.__file__), Path(kt_maps.__file__))})
     if args.set == 'syntcomp':
         manifest = json.loads((ROOT / 'jupyter-examples/cabp/manifest.json').read_bytes())
-        digest = manifest['reference_knor_sha256']
+        digest = args.knor_sha256 or manifest['reference_knor_sha256']
         knor = pin_file(args.knor, pins / 'knor', digest, 0o555)
         config.update(release='v2026', asset_url=SYNTCOMP_URL, asset_sha256=ZIP_SHA,
                       converter=['knor', '--print-game'], knor_sha256=digest,
                       knor_source=manifest['reference_knor_source'], conversion_seconds=args.seconds)
+        if digest != manifest['reference_knor_sha256']:
+            # Another build of the same source. Compare pg_sha256 with a reference journal.
+            config['reference_knor_sha256'] = manifest['reference_knor_sha256']
         index = {}
     else:
         knor = None
@@ -678,6 +681,7 @@ def main():
     parser.add_argument('--output', type=Path, help='JSONL file (default jupyter-examples/data/kt-heatmap/SET.jsonl)')
     parser.add_argument('--build-dir', type=Path, default=DEFAULT_BUILD)
     parser.add_argument('--knor', type=Path, default=ROOT / '.cache/cabp-generator/knor')
+    parser.add_argument('--knor-sha256', help="accept another build of the manifest's knor source")
     parser.add_argument('--scratch-dir', type=Path, default=CACHE / 'scratch')
     parser.add_argument('--scratch-mib', type=int, default=4096, help='maximum scratch MiB per recording')
     parser.add_argument('--retry-failed', action='store_true',
