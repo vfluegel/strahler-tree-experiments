@@ -223,8 +223,9 @@ check_strahler_budget(Solver *solver, PGPlayer const player, size_t const k,
                                             size_t const k, size_t const t) {
   EmptyPass const *known =
       solver->known_empty == nullptr ? nullptr : solver->known_empty + player;
+  /* A trace replays every label, so traced runs lift as before. */
   if (known == nullptr || !known->valid || known->k != k || known->t != t ||
-      solver->options->symmetric) {
+      solver->options->symmetric || solver->options->trace != nullptr) {
     return run_strahler(solver, player, k, t);
   }
   PlayerOutcome *outcome = solver->outcome + player;
@@ -239,7 +240,8 @@ check_strahler_budget(Solver *solver, PGPlayer const player, size_t const k,
   shape->host_nodes = known->host_nodes;
   shape->host_leaves = known->host_leaves;
   shape->host_positions = known->host_positions;
-  shape->lift = (ADLiftStats){.top_count = pg_set_count(solver->domain)};
+  shape->lift = (ADLiftStats){.max_position = SIZE_MAX,
+                              .top_count = pg_set_count(solver->domain)};
   return HOST_BUILT;
 }
 
