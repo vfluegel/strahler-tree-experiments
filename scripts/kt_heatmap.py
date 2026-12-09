@@ -3,6 +3,7 @@
 import argparse
 import bz2
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from contextlib import ExitStack
 import csv
 import fcntl
 import hashlib
@@ -114,28 +115,37 @@ def syntcomp_zip(cache):
     return zipfile.ZipFile(path)
 
 
-def members(dataset, archive_error):
-    if dataset == 'syntcomp':
-        with syntcomp_zip(CACHE) as archive:
-            entries = sorted((m for m in archive.infolist() if m.filename.endswith('.ehoa')),
-                             key=lambda m: m.filename)
-            if len({m.filename for m in entries}) != COUNTS[dataset] or len(entries) != COUNTS[dataset]:
-                raise ValueError('Unexpected v2026 selection')
-            for m in entries:
-                yield archive, m, m.filename, 'parity.zip'
-    else:
-        for part, file_id in keiren.ARCHIVES.items():
-            try:
-                with keiren.remote_zip(file_id) as archive:
-                    entries = keiren.game_members(archive)
-                    if not entries:
-                        raise ValueError(f'Empty Figshare part {part}')
-                    for m in entries:
-                        yield archive, m, m.filename.removesuffix('.bz2'), part
-            except InterruptedError:
-                raise
-            except (*keiren.NETWORK_ERRORS, ValueError, zlib.error, NotImplementedError) as error:
-                archive_error(part, error)
+def keiren_members(archive_error):
+    for part, file_id in keiren.ARCHIVES.items():
+        try:
+            with keiren.remote_zip(file_id) as archive:
+                entries = keiren.game_members(archive)
+                if not entries:
+                    raise ValueError(f'Empty Figshare part {part}')
+                for m in entries:
+                    yield archive, m, m.filename.removesuffix('.bz2'), part
+        except InterruptedError:
+            raise
+        except (*keiren.NETWORK_ERRORS, ValueError, zlib.error, NotImplementedError) as error:
+            archive_error(part, error)
+
+
+def select_games(paths, pattern, limit):
+    matches = {path for path in paths if pattern.search(path)}
+    if limit is None:
+        return matches
+    return set(sorted(matches, key=lambda p: (hashlib.sha256(p.encode()).digest(), p))[:limit])
+
+
+def print_summary(dataset, expected, attempted, runs):
+    complete, message = kt_maps.campaign_status(dataset, expected, attempted, runs)
+    print(message)
+    table = csv.writer(sys.stdout, delimiter='\t', lineterminator='\n')
+    counts = {name: kt_maps.outcomes(rows, expected) for name, rows in runs.items()}
+    table.writerow(['Backend', *next(iter(counts.values()))])
+    for name, row in counts.items():
+        table.writerow([kt_maps.LABELS[name], *row.values()])
+    return complete
 
 
 def stats_summary(name, path, outcome, vertices):
@@ -564,25 +574,37 @@ def collect(args, stream, work, check):
         append(stream, dict(type='archive_error', archive=part, detail=str(error)[:500]))
         failed_archives.append(part)
 
-    selected = 0
-    for archive, member, game, part in members(args.set, archive_error):
-        check()
-        if not args.games.search(game):
-            continue
-        selected += 1
-        measure_game(args, archive, member, game, part, work, knor, index, commands_by_name,
-                     checkpoints, runs, stream, check)
-        if selected == args.max_games:
-            break
+    with ExitStack() as stack:
+        stack.callback(lambda: print_summary(args.set, COUNTS[args.set], len(checkpoints), runs))
+        if args.set == 'syntcomp':
+            release = stack.enter_context(syntcomp_zip(CACHE))
+            entries = sorted((m for m in release.infolist() if m.filename.endswith('.ehoa')),
+                             key=lambda m: m.filename)
+            paths = [m.filename for m in entries]
+            if len(set(paths)) != COUNTS[args.set] or len(paths) != COUNTS[args.set]:
+                raise ValueError('Unexpected v2026 selection')
+            members = ((release, m, m.filename, 'parity.zip') for m in entries)
+        else:
+            paths = index
+            members = keiren_members(archive_error)
+        selected = select_games(paths, args.games, args.max_games)
+        for archive, member, game, part in members:
+            check()
+            if game in selected:
+                measure_game(args, archive, member, game, part, work, knor, index, commands_by_name,
+                             checkpoints, runs, stream, check)
     if failed_archives:
         raise ValueError(f'Incomplete campaign: could not list {", ".join(failed_archives)}')
-    if not selected or (not args.max_games and args.games.pattern == '' and selected != COUNTS[args.set]):
-        raise ValueError(f'Unexpected selection size: {selected}')
+    if not selected or (not args.max_games and args.games.pattern == '' and len(selected) != COUNTS[args.set]):
+        raise ValueError(f'Unexpected selection size: {len(selected)}')
+    if any(selected.difference(runs[b]) for b in args.backends):
+        raise ValueError('Incomplete campaign: missing outcomes for selected games')
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--set', required=True, choices=COUNTS)
+    parser.add_argument('--validate', action='store_true', help='check and summarize the journal offline')
     parser.add_argument('--backends', nargs='+', choices=BACKENDS, default=BACKENDS)
     parser.add_argument('--seconds', type=int, default=60)
     parser.add_argument('--jobs', type=int, choices=(1, 2), default=1)
@@ -594,7 +616,7 @@ def main():
     parser.add_argument('--retry-failed', action='store_true',
                         help='retry failed preparations, references and selected backend measurements')
     parser.add_argument('--games', default='', help='regular expression on member paths')
-    parser.add_argument('--max-games', type=int, help='first N matching games (stable on resume)')
+    parser.add_argument('--max-games', type=int, help='take N matching paths ranked by SHA-256')
     args = parser.parse_args()
     if args.scratch_mib <= 0 or args.seconds <= 0 or (args.max_games is not None and args.max_games <= 0):
         parser.error('Budgets and sample sizes must be positive')
@@ -602,6 +624,14 @@ def main():
     args.games = re.compile(args.games)
     args.backends = list(dict.fromkeys(args.backends))
     output = args.output or DATA / f'{args.set}.jsonl'
+    if args.validate:
+        header, runs = kt_maps.read_recording(output, args.set, strict=True)
+        if header is None:
+            sys.exit(f'{output.name}: no data yet')
+        complete = print_summary(args.set, header['expected_games'], header['attempted_games'], runs)
+        contradictions = sum(kt_maps.summary(rows)[3] for rows in runs.values())
+        print(f'{contradictions} completions excluded by winner checks.')
+        sys.exit(0 if complete and not contradictions else 1)
     output.parent.mkdir(parents=True, exist_ok=True)
     CACHE.mkdir(parents=True, exist_ok=True)
     cancelled = threading.Event()

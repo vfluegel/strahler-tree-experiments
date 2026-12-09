@@ -5,6 +5,8 @@ import json
 
 LABELS = {'lifting': 'AD', 'pm-strahler': 'PM', 'lifting-adaptive+iter': 'AD adaptive + iter',
           'pm-strahler-adaptive+iter': 'PM adaptive + iter'}
+SETS = {'keiren': 'Keiren', 'syntcomp': 'SYNTCOMP 2026'}
+COMPARISONS = [('lifting', 'pm-strahler'), ('lifting-adaptive+iter', 'pm-strahler-adaptive+iter')]
 
 
 # KEIREN.md records upstream Oink's start winner and winning counts on these members.
@@ -81,15 +83,23 @@ def adjudicate(runs):
                                  else 'backend agreement' if len(complete) > 1 else 'unchecked')
 
 
-def read_recording(path, dataset):
+def read_recording(path, dataset, *, strict=False):
+    """Replay committed rows. Include games with only a checkpoint in attempted_games."""
+    runs = {backend: {} for backend in LABELS}
+    if not path.exists():
+        return None, runs
     with path.open('rb') as stream:
-        header = json.loads(next(stream))
+        first = next((line for line in stream if line.strip()), None)
+        if first is None:
+            return None, runs
+        header = json.loads(first)
         if header['schema'] not in (1, 2) or header['set'] != dataset:
             raise ValueError(f'Unexpected recording header in {path.name}')
-        runs = {backend: {} for backend in LABELS}
         checkpoints = {}
         for line in stream:
             if not line.endswith(b'\n'):
+                if strict:
+                    raise ValueError(f'Uncommitted trailing row in {path.name}')
                 break
             row = json.loads(line)
             if header['schema'] == 2:
@@ -103,6 +113,7 @@ def read_recording(path, dataset):
                                             won=OINK[row['game']], published=row['reference'])
                 rows[row['game']] = row
     adjudicate(runs)
+    header['attempted_games'] = len(checkpoints) if header['schema'] == 2 else len(set().union(*runs.values()))
     return header, runs
 
 
@@ -113,12 +124,62 @@ def summary(rows):
             checks['contradiction'], checks['backend agreement'], checks['unchecked']]
 
 
+def outcomes(rows, expected):
+    raw = Counter(r['outcome'] for r in rows.values())
+    solved, partial, timeout = raw['complete'], raw['partial'], raw['timeout']
+    failed = len(rows) - solved - partial - timeout
+    conversion = sum(n for o, n in raw.items() if o.startswith('conversion ') or o == 'unsupported acceptance')
+    memory = raw['out of memory'] + raw['input memory limit']
+    return {'Recorded': len(rows), 'Solver runs': sum(r.get('seconds') is not None for r in rows.values()),
+            'Solved': solved, 'Partial': partial, 'Timeout': timeout, 'Failed': failed,
+            'Conversion': conversion, 'Memory': memory, 'Crash': raw['crash'],
+            'Other failures': failed - conversion - memory - raw['crash'], 'Missing': expected - len(rows)}
+
+
+def campaign_status(dataset, expected, attempted, runs):
+    complete = attempted == expected and all(len(rows) == expected for rows in runs.values())
+    status = 'Campaign coverage complete' if complete else 'Incomplete campaign'
+    recorded = sum(map(len, runs.values()))
+    message = (f'{SETS[dataset]}: {status}. {attempted:,} of {expected:,} games attempted, '
+               f'{recorded:,} of {expected * len(runs):,} backend outcomes recorded.')
+    return complete, message
+
+
 def histogram(rows, games):
     return Counter(tuple(rows[g]['final_pair']) for g in games
                    if rows[g]['final_pair'] and rows[g]['winner_check'] != 'contradiction')
 
 
-def heatmap(title, counts, k_max, t_max, scale, *, signed=False):
+def pair_notes(runs, counts):
+    for ad, pm in COMPARISONS:
+        sentences = []
+        for b in (ad, pm):
+            if counts[b]:
+                pair, n = counts[b].most_common(1)[0]
+                total = counts[b].total()
+                if b == ad:
+                    sentences.append(f'{LABELS[b]} finished most often at {pair}, on {n:,} of {total:,} solves.')
+                else:
+                    sentences.append(f'For {LABELS[b]} the busiest cell was {pair}, with {n:,} of {total:,}.')
+        if not sentences:
+            continue
+        # Report the widest observed t gap on a shared solve; break ties by k and then path.
+        examples = []
+        for game in runs[ad].keys() & runs[pm].keys():
+            a, p = runs[ad][game], runs[pm][game]
+            if (a['final_pair'] and p['final_pair'] and a['final_pair'] != p['final_pair']
+                    and 'contradiction' not in (a['winner_check'], p['winner_check'])):
+                ka, ta = a['final_pair']
+                kp, tp = p['final_pair']
+                examples.append((abs(ta - tp), abs(ka - kp), game))
+        if examples:
+            _, _, game = max(examples)
+            a, p = (tuple(runs[b][game]['final_pair']) for b in (ad, pm))
+            sentences.append(f'On `{game}`, AD finished at {a} and PM at {p}.')
+        yield ' '.join(sentences)
+
+
+def heatmap(title, counts, k_max, t_max, scale, *, signed=False, unsolved=None):
     cell = '<td style="text-align:center;min-width:2.1em;background:{};color:{}">{}</td>'
     parts = [f'<table style="border-collapse:separate;text-align:center"><caption>{escape(title)}</caption>',
              '<thead><tr><th>k &#8593; / t &#8594;</th>',
@@ -135,4 +196,10 @@ def heatmap(title, counts, k_max, t_max, scale, *, signed=False):
             ink = '#fff' if light < 53 else '#202830' if n else '#70757a'
             parts.append(cell.format(color, ink, f'{n:+d}' if signed and n else n))
         parts.append('</tr>')
-    return ''.join([*parts, '</tbody></table>'])
+    parts.append('</tbody>')
+    if unsolved is not None:
+        parts.append('<tfoot>')
+        for label, n in unsolved.items():
+            parts.append(f'<tr><th scope="row">{escape(label)}</th><td colspan="{t_max + 1}">{n}</td></tr>')
+        parts.append('</tfoot>')
+    return ''.join([*parts, '</table>'])

@@ -29,6 +29,47 @@ def args(*backends):
                            backends=backends, retry_failed=False)
 
 
+def test_sample_survives_resume_and_catalog_reordering():
+    paths = ['archive/one.gm', 'archive/two.gm', 'archive/three.gm', 'other.gm']
+    pattern = re.compile('^archive/')
+    selected = kt.select_games(paths, pattern, 2)
+    ranked = sorted(paths[:3], key=lambda p: sha256(p.encode()).digest())
+    assert selected == set(ranked[:2])
+    recorded = {ranked[1]}
+    resumed = kt.select_games(reversed(paths), pattern, 2)
+    assert resumed == selected and resumed - recorded == {ranked[0]}
+    assert kt.select_games(paths, pattern, None) == set(paths[:3])
+
+
+def test_incomplete_coverage_and_outcome_groups(tmp_path):
+    header = HEADER | {'expected_games': 1}
+    checkpoint = dict(type='game', attempt=1, game=GAME, preparation='conversion timeout', pg_sha256=None)
+    path = tmp_path / 'progress.jsonl'
+    with path.open('wb') as stream:
+        for row in (header, checkpoint):
+            kt.append(stream, row)
+    replay, runs = maps.read_recording(path, 'keiren')
+    assert replay['attempted_games'] == 1
+    complete, message = maps.campaign_status('keiren', 1, replay['attempted_games'], runs)
+    assert not complete and 'Incomplete campaign' in message and '0 of 4' in message
+    row = dict(game=GAME, attempt=1, pg_sha256=None, outcome='conversion timeout', final_pair=None)
+    with path.open('ab') as stream:
+        for b in kt.BACKENDS[:-1]:
+            kt.append(stream, row | {'backend': b})
+    _, runs = maps.read_recording(path, 'keiren')
+    assert not maps.campaign_status('keiren', 1, 1, runs)[0]
+    with path.open('ab') as stream:
+        kt.append(stream, row | {'backend': kt.BACKENDS[-1]})
+    _, runs = maps.read_recording(path, 'keiren')
+    assert maps.campaign_status('keiren', 1, 1, runs)[0]
+    statuses = ['complete', 'partial', 'timeout', 'out of memory', 'crash', 'unsupported acceptance',
+                'conversion out of memory', 'conversion timeout', 'input memory limit', 'priority depth limit']
+    rows = {o: dict(outcome=o, seconds=1 if i < 5 else None) for i, o in enumerate(statuses)}
+    assert maps.outcomes(rows, 11) == {
+        'Recorded': 10, 'Solver runs': 5, 'Solved': 1, 'Partial': 1, 'Timeout': 1, 'Failed': 7,
+        'Conversion': 3, 'Memory': 2, 'Crash': 1, 'Other failures': 1, 'Missing': 1}
+
+
 @native
 @pytest.mark.parametrize('name', (*kt.BACKENDS, 'zielonka'))
 def test_verified_stats_only(name):
@@ -311,6 +352,8 @@ def stamp(binary):
 @native
 def test_archive_listing_failures_continue_and_recover(tmp_path, monkeypatch):
     parts = ('unavailable', 'empty', 'later')
+    catalog = {name: {} for name in [GAME, *(f'{p}/games/recovered.gm' for p in parts[:2])]}
+    monkeypatch.setattr(kt, 'keiren_index', lambda _: catalog)
     monkeypatch.setattr(kt.keiren, 'ARCHIVES', {part: part for part in parts})
     monkeypatch.setattr(kt.keiren, 'remote_zip', lambda part: zipfile.ZipFile(tmp_path / part))
     pg = (ROOT / 'tests/games/even_loop.pg').read_bytes()
@@ -319,7 +362,7 @@ def test_archive_listing_failures_continue_and_recover(tmp_path, monkeypatch):
             if part == 'later':
                 archive.writestr(GAME + '.bz2', bz2.compress(pg))
     cfg = args('lifting')
-    cfg.build_dir, cfg.games, cfg.max_games = tmp_path, re.compile('games/'), 1
+    cfg.build_dir, cfg.games, cfg.max_games = tmp_path, re.compile('example'), 1
     for name in ('pg2adot', 'pg2pmdot'):
         binary = tmp_path / name
         binary.symlink_to(BUILD / name)
@@ -340,7 +383,7 @@ def test_archive_listing_failures_continue_and_recover(tmp_path, monkeypatch):
         for part in parts[:2]:
             with zipfile.ZipFile(tmp_path / part, 'w') as archive:
                 archive.writestr(f'{part}/games/recovered.gm.bz2', bz2.compress(pg))
-        cfg.max_games = None
+        cfg.games, cfg.max_games = re.compile('games/'), None
         kt.collect(cfg, stream, work, lambda: None)
     _, runs = maps.read_recording(path, 'keiren')
     assert list(runs['lifting']) == [GAME]
@@ -358,7 +401,7 @@ def test_stats_preflight_rejects_stamped_old_build_before_dataset(tmp_path, monk
         stamp(binary)
     cfg.knor = tmp_path / 'pg2adot'
     monkeypatch.setattr(kt, 'keiren_index', lambda *_: pytest.fail('opened Keiren index'))
-    monkeypatch.setattr(kt, 'members', lambda *_: pytest.fail('opened dataset'))
+    monkeypatch.setattr(kt, 'keiren_members', lambda *_: pytest.fail('opened dataset'))
     work = tmp_path / 'scratch'
     work.mkdir()
     with (tmp_path / 'journal').open('a+b') as stream:

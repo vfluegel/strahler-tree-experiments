@@ -164,6 +164,50 @@ def test_kt_heatmap_smoke_recordings():
     assert button['final_pair'] == [2, 1]
 
 
+def test_kt_heatmap_empty_and_missing_journals(tmp_path, monkeypatch, capsys):
+    import kt_maps
+
+    data = tmp_path / 'data/kt-heatmap'
+    data.mkdir(parents=True)
+    (data / 'keiren.jsonl').touch()
+    monkeypatch.chdir(tmp_path)
+    doc = json.loads((EXAMPLES / '12-kt-heatmap.ipynb').read_bytes())
+    namespace = dict(vars(kt_maps), Path=Path, display=print, Markdown=str)
+    for cell in doc['cells']:
+        if cell['id'] in ('coverage', 'maps'):
+            exec(''.join(cell['source']), namespace)
+    output = capsys.readouterr().out.lower()
+    assert 'keiren.jsonl: no data yet' in output
+    assert 'syntcomp.jsonl: no data yet' in output
+    assert namespace['recordings'] == {}
+
+
+def test_kt_heatmap_saved_counts_match_full_journals():
+    from collections import Counter
+    from xml.etree import ElementTree
+    from kt_maps import LABELS, SETS, read_recording
+
+    doc = json.loads((EXAMPLES / '12-kt-heatmap.ipynb').read_bytes())
+    cell = next(c for c in doc['cells'] if c['id'] == 'maps')
+    panels = [ElementTree.fromstring(''.join(html)).findall('table') for out in cell['outputs']
+              if (html := out.get('data', {}).get('text/html'))]
+    count_maps = [tables for tables in panels if tables[0].find('tfoot') is not None]
+    for dataset, tables in zip(SETS, count_maps, strict=True):
+        _, runs = read_recording(EXAMPLES / 'data/kt-heatmap' / f'{dataset}.jsonl', dataset, strict=True)
+        for (backend, rows), grid in zip(runs.items(), tables, strict=True):
+            assert grid.findtext('caption') == LABELS[backend]
+            ts = [int(th.text) for th in grid.findall('thead/tr/th')[1:]]
+            cells = {(int(tr[0].text), t): int(td.text) for tr in grid.findall('tbody/tr')
+                     for t, td in zip(ts, tr[1:], strict=True) if int(td.text)}
+            eligible = Counter(tuple(r['final_pair']) for r in rows.values()
+                               if r['outcome'] == 'complete' and r['winner_check'] != 'contradiction')
+            assert cells == eligible
+            margin = {tr[0].text: int(tr[1].text) for tr in grid.findall('tfoot/tr')}
+            assert margin['Timeout'] == sum(r['outcome'] == 'timeout' for r in rows.values())
+            assert margin['Other unsolved'] == sum(r['outcome'] not in ('complete', 'timeout') for r in rows.values())
+            assert sum(cells.values()) + sum(margin.values()) == len(rows)
+
+
 def test_nester_mu_followup_is_separate_from_map_minima():
     from family_benchmarks import fixed_maps
     document = json.loads((EXAMPLES / '08b-nester-mu.ipynb').read_bytes())

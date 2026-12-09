@@ -1,6 +1,15 @@
 # Final host pairs on Keiren and SYNTCOMP
 
-Notebook 12 reads the JSONL recordings offline. It prefers `keiren.jsonl` and `syntcomp.jsonl` over the five-second shipped samples. Coverage and winner checks update as more backend rows arrive.
+Notebook 12 reads `keiren.jsonl` and `syntcomp.jsonl` offline. The campaign allowed 60 s per game and backend, with two jobs at a time and 2 GiB per solver. If a campaign file is missing, the notebook labels the five-second smoke sample separately.
+
+These commands check the committed rows and print the outcome counts from the repository root.
+
+```sh
+python3 scripts/kt_heatmap.py --set keiren --validate
+python3 scripts/kt_heatmap.py --set syntcomp --validate
+```
+
+Full coverage requires one outcome per game on each of the four backends. A game stopped during preparation still has an outcome. The validator exits unsuccessfully for missing outcomes, a torn row or a winner contradiction.
 
 ## Launch from the repository root
 
@@ -17,12 +26,12 @@ With the staged build, run these campaigns **one at a time**. Each solver, local
 
 ```sh
 nice -n 19 systemd-run --user --scope -q -p MemoryMax=2G \
-  python3 scripts/kt_heatmap.py --set keiren --jobs 1 --scratch-mib 4096
+  python3 scripts/kt_heatmap.py --set keiren --jobs 1 --scratch-mib 4096 --output .cache/kt-heatmap/keiren-1job.jsonl
 nice -n 19 systemd-run --user --scope -q -p MemoryMax=2G \
-  python3 scripts/kt_heatmap.py --set syntcomp --jobs 1 --scratch-mib 4096
+  python3 scripts/kt_heatmap.py --set syntcomp --jobs 1 --scratch-mib 4096 --output .cache/kt-heatmap/syntcomp-1job.jsonl
 ```
 
-Use `--games REGEX`, `--max-games N` and `--backends NAME ...` to select a subset. For a short run, add `timeout -k 2 105` before `python3` and use `--seconds 5 --output PATH`. Use `--build-dir` to select another stamped build. Before opening the dataset, the collector runs each pinned solver command on a local one-vertex game and checks the winner, statistics and empty stdout. The header pins both binaries, commands, dataset, collector sources, machine, worker count and budgets.
+Use `--games REGEX`, `--max-games N` and `--backends NAME ...` to select a subset. The cap takes the N matching catalog paths with the lowest SHA-256 digests. The same filter and cap select the same games on resume, including when a Keiren archive is unavailable. For a short run, add `timeout -k 2 105` before `python3` and use `--seconds 5 --output PATH`. Use `--build-dir` to select another stamped build. Before opening the dataset, the collector runs each pinned solver command on a local one-vertex game and checks the winner, statistics and empty stdout. The header pins both binaries, commands, dataset, collector sources, machine, worker count and budgets.
 
 | Backend | Search |
 | --- | --- |
@@ -56,7 +65,7 @@ Four 60-second backends on one worker give solver-only upper bounds of 69 h 08 m
 
 ## Shipped smoke selections
 
-Use a fresh output when reproducing the five-second samples. The Keiren sample uses `--max-games 5`. The SYNTCOMP sample uses the following member filter.
+Use a fresh output when reproducing the five-second samples. The Keiren sample predates hash-based sampling. Its five members match `--games '^mlsolver/games/CTLStarBinaryCountern=([12](_compact)?|3)\.gm$'`. The SYNTCOMP sample uses the following member filter.
 
 ```sh
 --games '^parity/(aut1|Button\.tlsf|starve|ltl2dba24\.tlsf|lilydemo13\.tlsf|Increment\.tlsf)\.ehoa$'
