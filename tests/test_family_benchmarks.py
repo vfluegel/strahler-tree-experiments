@@ -2,6 +2,7 @@
 
 import bz2
 import fcntl
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -487,11 +488,14 @@ def case_request(tmp_path):
     fixture.write_bytes(bz2.compress((ROOT / 'tests/games/lifted_shape.pg').read_bytes()))
     if not (build / 'pg2adot.provenance.json').exists():
         # Meson's test builds supply the real CLIs; isolate the collector's manifest fixture.
+        # The tree under test descends from the audited canonical-prefix commit, so stamp it as
+        # that build; fixed (k, tmax) PM probes refuse any other kernel.
         stamped = tmp_path / 'tools'
         stamped.mkdir()
         for name in ('pg2adot', 'pg2pmdot'):
             (stamped / name).symlink_to(build / name)
-            stamp = dict(sha256=family.sha256(build / name), source_commit='a' * 40, patch_sha256='b' * 64)
+            stamp = dict(sha256=family.sha256(build / name), source_commit=family.CABP_HEAD,
+                         patch_sha256=hashlib.sha256(b'').hexdigest())
             (stamped / (name + '.provenance.json')).write_text(json.dumps(stamp))
         build = stamped
     return dict(path=str(fixture), game=dict(vertices=5, sha256=family.sha256(fixture)),
