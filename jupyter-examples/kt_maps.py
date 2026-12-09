@@ -17,6 +17,9 @@ LABELS = {'lifting': 'AD', 'pm-strahler': 'PM', 'lifting-adaptive+iter': 'AD ada
           'pm-strahler-adaptive+iter': 'PM adaptive + iter'}
 SETS = {'keiren': 'Keiren', 'syntcomp': 'SYNTCOMP 2026'}
 ITERATIVE = ('lifting-adaptive+iter', 'pm-strahler-adaptive+iter')
+CHECKPOINT_METADATA = {'type', 'archive', 'member', 'vertices', 'edges', 'distinct_priorities',
+                       'maximum_priority', 'compact_maximum', 'ehoa_sha256', 'conversion', 'preparation',
+                       'metadata_error', 'published_start', 'reference', 'replaces_backends'}
 
 
 COUNTS = {'keiren': 1037, 'syntcomp': 484}
@@ -56,7 +59,7 @@ def joint_pair(parameters, key):
     return [max(even[key], odd[key]), even['t']]
 
 
-def check_completion(row, vertices):
+def check_completion(row, vertices, compact_maximum=None):
     name = row['backend']
     pm = name.startswith('pm-')
     k_field, height_field = ('k', 'depth') if pm else ('K', 'H')
@@ -77,6 +80,12 @@ def check_completion(row, vertices):
     even_height, odd_height = (parameters[side][height_field] for side in ('even', 'odd'))
     if (even_height - odd_height not in (0, -1 if pm else 1) or odd_height < 1):
         raise ValueError(f'Invalid player heights for {row["game"]}, {name}')
+    if compact_maximum is not None:
+        if type(compact_maximum) is not int or compact_maximum < 0:
+            raise ValueError(f'Invalid compact maximum for {row["game"]}')
+        expected_even = (compact_maximum + 1) // 2 + (0 if pm else 1)
+        if (even_height, odd_height) != (expected_even, compact_maximum // 2 + 1):
+            raise ValueError(f'Player heights differ from compact maximum for {row["game"]}, {name}')
     pair = joint_pair(parameters, k_field)
     k, t = pair
     t_max = sum(won).bit_length() - 1
@@ -113,6 +122,8 @@ def apply_record(checkpoints, runs, row):
     game = row['game']
     previous = checkpoints.get(game)
     if row.get('type') == 'game':
+        if extra := row.keys() - CHECKPOINT_METADATA - {'game', 'attempt', 'pg_sha256', 'detail'}:
+            raise ValueError(f'Unexpected checkpoint fields for {game}: {sorted(extra)}')
         if (row['attempt'] != (previous['attempt'] + 1 if previous else 1)
                 or (previous and (previous['preparation'] == 'ready'
                                   or not retryable_outcome(previous['preparation'])))):
@@ -156,8 +167,8 @@ def apply_record(checkpoints, runs, row):
             or (row['final_pair'] and (not row['pg_sha256'] or previous['preparation'] != 'ready'))):
         raise ValueError(f'Invalid measurement for {game}, {row["backend"]}')
     if row['outcome'] == 'complete':
-        check_completion(row, previous.get('vertices'))
-    rows[game] = row | {key: value for key, value in previous.items() if key != 'detail'}
+        check_completion(row, previous.get('vertices'), previous.get('compact_maximum'))
+    rows[game] = row | {key: value for key, value in previous.items() if key in CHECKPOINT_METADATA}
     if 'detail' in previous:
         rows[game]['preparation_detail'] = previous['detail']
 
@@ -211,7 +222,7 @@ def read_recording(path, dataset, *, strict=False, catalog=None):
                 if row['game'] in rows or (row['outcome'] == 'complete') != (row['final_pair'] is not None):
                     raise ValueError(f'Invalid measurement for {row["game"]}, {row["backend"]}')
                 if row['outcome'] == 'complete':
-                    check_completion(row, row.get('vertices'))
+                    check_completion(row, row.get('vertices'), row.get('compact_maximum'))
                 if dataset == 'keiren' and row['game'] in OINK:
                     row['reference'] = dict(source='Oink (KEIREN.md)', start_winner='even',
                                             won=OINK[row['game']], published=row['reference'])

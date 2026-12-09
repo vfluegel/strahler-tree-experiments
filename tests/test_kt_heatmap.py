@@ -472,6 +472,29 @@ def test_replay_checks_completed_pairs_counts_and_game_replacement(tmp_path):
     assert rows[backend][GAME]['final_pair'] == [2, 1]
 
 
+@pytest.mark.parametrize('field,value', [('start_winner', 'even'), ('won', [8, 0])])
+def test_game_checkpoint_rejects_measurement_fields(field, value):
+    checkpoint = dict(type='game', game=GAME, attempt=1, preparation='ready', pg_sha256='a' * 64,
+                      reference={'start_winner': 'even'})
+    with pytest.raises(ValueError, match=field):
+        maps.apply_record({}, {}, checkpoint | {field: value})
+
+
+@pytest.mark.parametrize('backend,endpoint,parameters', [
+    ('pm-strahler', [4, 3], dict(k=4, t=3, depth=3)),
+    ('lifting', [3, 3], dict(K=3, t=3, H=3)),
+])
+def test_replay_checks_heights_against_compact_maximum(backend, endpoint, parameters):
+    common = dict(game=GAME, attempt=1, pg_sha256='a' * 64)
+    state, runs = {}, {backend: {}}
+    maps.apply_record(state, runs, dict(common, type='game', preparation='ready', vertices=8,
+                                       compact_maximum=2, reference={'start_winner': 'even'}))
+    row = dict(common, backend=backend, outcome='complete', final_pair=endpoint, start_winner='even',
+               won=[8, 0], parameters={side: parameters for side in kt.PLAYERS})
+    with pytest.raises(ValueError, match='compact maximum'):
+        maps.apply_record(state, runs, row)
+
+
 def test_plain_pm_visited_maxima_include_earlier_trials():
     row = dict(backend='pm-strahler', final_pair=[4, 2], winner_check='reference',
                won=[16, 0], parameters={'odd': {'depth': 3}})
