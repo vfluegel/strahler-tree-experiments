@@ -186,7 +186,9 @@ def open_member(archive, member):
         member = copy(member)
         member.header_offset = offset
         # Wrapped offsets also corrupt boundaries of members whose own offsets are correct.
-        member._end_offset = None
+        # Python 3.12 added this bound; older zipfile versions have no such check.
+        if hasattr(member, "_end_offset"):
+            member._end_offset = None
         # zipfile uses central-directory sizes/CRC even with data descriptors (flag 3).
         return archive.open(member)
     raise zipfile.BadZipFile(f"no matching local header for {member.filename}")
