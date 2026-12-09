@@ -84,6 +84,32 @@
    "bitset_sha256": "76103416371ba21491295419b3296339f811bdc266dcd968724d91841322c0f0"
   }
  ],
- "fixed_rows": [],
- "recorded_utc": "2026-12-09T21:43:04+00:00"
+ "fixed_rows": [
+  {
+   "game": "Nester-8-compact",
+   "backend": "AD-sym",
+   "order": null,
+   "seconds": 3600.012,
+   "timeout_seconds": 3600,
+   "memory_gib": 2,
+   "outcome": "timeout",
+   "stage": "native solve and JSON output",
+   "k": 4,
+   "t": 3,
+   "estimated_host_bytes": 178910720
+  },
+  {
+   "game": "Nester-8-compact",
+   "backend": "AD-sym",
+   "order": null,
+   "timeout_seconds": 3600,
+   "memory_gib": 2,
+   "k": 5,
+   "t": 4,
+   "estimated_host_bytes": 3798007808,
+   "outcome": "memory (preflight)",
+   "memory_preflight": "memory (preflight)"
+  }
+ ],
+ "recorded_utc": "2026-12-09T22:43:05+00:00"
 }
