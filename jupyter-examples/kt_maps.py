@@ -1,4 +1,4 @@
-"""Offline summaries of the final host pairs in kt_heatmap.py recordings."""
+"""Offline summaries of universal AD caps and search endpoints in kt_heatmap.py recordings."""
 from collections import Counter
 from html import escape
 import json
@@ -219,8 +219,9 @@ def pair_notes(runs, counts):
 
 def heatmap(title, counts, k_max, t_max, scale, *, signed=False, unsolved=None):
     cell = '<td style="text-align:center;min-width:2.1em;background:{};color:{}">{}</td>'
-    parts = [f'<table style="border-collapse:separate;text-align:center"><caption>{escape(title)}</caption>',
-             '<thead><tr><th>k &#8593; / t &#8594;</th>',
+    parts = ['<table style="border-collapse:separate;text-align:center">',
+             f'<caption>{escape(title)} · search endpoint (upper bound)</caption>',
+             '<thead><tr><th>Endpoint k &#8593; / t &#8594;</th>',
              *(f'<th>{t}</th>' for t in range(t_max + 1)), '</tr></thead><tbody>']
     for k in range(k_max, 0, -1):
         parts.append(f'<tr><th>{k}</th>')

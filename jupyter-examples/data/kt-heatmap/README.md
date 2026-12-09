@@ -1,17 +1,28 @@
-# Final host pairs on Keiren and SYNTCOMP
+# Universal AD caps and search endpoints on Keiren and SYNTCOMP
 
 Notebook 12 reads `keiren.jsonl` and `syntcomp.jsonl` offline. The campaign allowed 60 s per game and backend, with two jobs at a time and 2 GiB per solver. If a campaign file is missing, the notebook labels the five-second smoke sample separately.
 
-Plain AD (`lifting`) uses the universal host. For a game with N vertices it sets
+Plain AD (`lifting`) runs once on the universal host without searching. For a game with N vertices it sets
 `t = floor(log2 N)` and chooses `K = min(H, t+1)` for each player's priority-derived
 height H. The recorded k is the larger of those two caps. All 461 Keiren and 213
 SYNTCOMP completions satisfy both formulas. Of the 288 plain-AD completions with
 t above 8, 258 have k of 1 or 2. The largest caps occur on different games.
 The sole t=23 occurs at k=1, and all four k=6 completions use t=8. Notebook 12 shows
-these caps separately. Plain
-AD never searches for a smaller host. [Host selection](../../../src/ad_lift_solve.c)
+these caps separately. [AD host selection](../../../src/ad_lift_solve.c#L558-L595)
 
-| Largest search endpoints (max k and max t separately) | Keiren k | Keiren t | SYNTCOMP k | SYNTCOMP t |
+Each heat-map cell counts games by search endpoint (upper bound) for that backend's search and shaving policy. The campaign did not measure minimum (k,t) pairs.
+
+| Backend | Search |
+| --- | --- |
+| Plain PM (`pm-strahler`) | The `pg2pmdot` default uses an Oink-style ratio-ordered best-first queue starting at (1,1). After an incomplete solve it queues (k+1,t) and (k,t+1) within the caps. Every pair starts cold on the whole game, without shaving. The endpoint is the first pair in queue order that solves it. [Search loop](../../../src/pm_solve.c#L100-L217) · [Queue ordering](../../../src/parameter_queue.h#L35-L103) |
+| AD+iter (`lifting-adaptive+iter`) | `--adaptive-t --iter-shave` searches only t, starting at 0. Each player's original height H gives K = min(H, t+1). The k axis shows the larger derived K. [Host selection](../../../src/ad_lift_solve.c#L425-L448) · [Shaving loop](../../../src/ad_lift_solve.c#L713-L844) |
+| PM+iter (`pm-strahler-adaptive+iter`) | `--search=lexicographic --iter-shave` starts at (1,0) and repeats productive pairs. When shaving stalls it advances t at fixed k, moving to (k+1,0) after the t cap. [PM search loop](../../../src/pm_solve.c#L100-L204) |
+
+For both iterative backends the endpoint is where the last shave finished. Wins from earlier pairs carry forward, including vertices won by attraction. The endpoint pair alone need not solve the original game in one pass. If the run finishes at (1,0), that first pair sufficed, possibly over several shaves. [Collector's endpoint calculation](../../../scripts/kt_heatmap.py#L156-L217)
+
+A lower bound on k would require verified partial results for the smaller k values, each tested on the original game at (k, t_max) under the same shaving policy. The campaign does not record these fixed-pair checks. A timeout rules out no pair. [Fixed-k host embeddings](../../../docs/host-monotonicity.md)
+
+| Search endpoint upper bounds (max k and max t separately) | Keiren k | Keiren t | SYNTCOMP k | SYNTCOMP t |
 | --- | ---: | ---: | ---: | ---: |
 | Plain PM | 4 | 9 | 4 | 7 |
 | AD+iter | 2 | 2 | 3 | 3 |
@@ -71,14 +82,7 @@ nice -n 19 systemd-run --user --scope -q -p MemoryMax=2G \
 
 Use `--games REGEX`, `--max-games N` and `--backends NAME ...` to select a subset. The cap takes the N matching catalog paths with the lowest SHA-256 digests. The same filter and cap select the same games on resume, including when a Keiren archive is unavailable. For a short run, add `timeout -k 2 105` before `python3` and use `--seconds 5 --output PATH`. Use `--build-dir` to select another stamped build. Before opening the dataset, the collector runs each pinned solver command on a local one-vertex game and checks the winner, statistics and empty stdout. The header pins both binaries, commands, dataset, collector sources, machine, worker count and budgets.
 
-| Backend | Search |
-| --- | --- |
-| `lifting` | AD full host |
-| `pm-strahler` | PM default queue starting at (1,1) |
-| `lifting-adaptive+iter` | AD `--adaptive-t --iter-shave` with K = min(H, t+1) for each player |
-| `pm-strahler-adaptive+iter` | PM `--iter-shave --search=lexicographic` starting at (1,0) |
-
-Both players run with verification enabled. Initial shaving and compression are off. AD uses the Keiren host-leaf limit. PM requests SIMD with native fallback. Each completed search contributes at its last productive pair, including vertices won by attraction. The cell uses the larger effective player bound and shared t. AD retains the original host heights throughout shaving. `parameters` records each player's terminal bounds and `pairs_used` records distinct iterative pairs in order of first visit. A non-completion has a null final pair.
+Both players run with verification enabled. Initial shaving and compression are off. AD uses the Keiren host-leaf limit. PM requests SIMD with native fallback. The cell uses the larger effective player k and shared t. `parameters` records each player's terminal bounds and `pairs_used` records distinct iterative pairs in order of first visit. A non-completion has a null final pair.
 
 ## Input and winner checks
 

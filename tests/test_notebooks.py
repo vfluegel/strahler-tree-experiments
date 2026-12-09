@@ -200,7 +200,8 @@ def test_kt_heatmap_saved_counts_match_full_journals():
             r['final_pair'][0] for r in universal.values()
             if r['outcome'] == 'complete' and r['winner_check'] != 'contradiction')
         for (backend, rows), grid in zip(runs.items(), tables, strict=True):
-            assert grid.findtext('caption') == LABELS[backend]
+            qualifier = ' (derived k)' if backend == 'lifting-adaptive+iter' else ''
+            assert grid.findtext('caption') == f'{LABELS[backend]}{qualifier} · search endpoint (upper bound)'
             ts = [int(th.text) for th in grid.findall('thead/tr/th')[1:]]
             cells = {(int(tr[0].text), t): int(td.text) for tr in grid.findall('tbody/tr')
                      for t, td in zip(ts, tr[1:], strict=True) if int(td.text)}
