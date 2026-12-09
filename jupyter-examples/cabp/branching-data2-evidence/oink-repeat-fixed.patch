@@ -1,0 +1,52 @@
+--- a/src/solvers/strpm.cpp
++++ b/src/solvers/strpm.cpp
+@@ -991,7 +991,7 @@
+         RatioCompare
+         //ApproxSizeCompare
+     > pq { };
+-    pq.push({1, 1});
++    pq.push({2, 1});
+     /*
+     To use SizeCompare:
+     std::priority_queue<
+@@ -1019,6 +1019,7 @@
+         pq.pop();
+ 
+         // Step 2: Reset the game - we want to know whether this combination can solve the game on its own
++        const auto before = game.count_unsolved();
+         lift_count = 0, lift_attempt = 0;
+         uint64_t c;
+ 
+@@ -1069,6 +1070,8 @@
+             }
+         }
+ 
++        logger << "Fixed k = " << k_val << ", t = " << t_val << ": " << c << " unsolved" << std::endl;
++
+         // Step 4: Check whether we solved the game
+         if (c == 0)
+         {
+@@ -1076,22 +1079,7 @@
+             logger << "Solved with k = " << k_val << ", t = " << t_val << std::endl;
+             break;
+         }
+-        else if (k_val < k_max or t_val < t_max)
+-        {
+-            std::pair<int, int> candidate {k_val + 1, t_val};
+-            if (k_val + 1 <= k_max and already_tried.find(candidate) == already_tried.end()) 
+-            {
+-                pq.push(candidate);
+-                already_tried.insert(candidate);
+-            }
+-
+-            candidate = { k_val, t_val + 1 };
+-            if (t_val + 1 <= t_max and already_tried.find(candidate) == already_tried.end()) 
+-            {
+-                pq.push(candidate);
+-                already_tried.insert(candidate);
+-            }
+-        }
++        if (c < before) pq.push({k_val, t_val});
+     }
+     
+ }

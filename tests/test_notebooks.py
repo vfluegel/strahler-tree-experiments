@@ -469,3 +469,24 @@ def test_nester_pm_selects_full_simd_strahler(monkeypatch, capsys):
     experiment._worker(dict(kind='nester', game='Nestern=1.gm.bz2', backend='pm-strahler'))
     assert calls == [(dict(algorithm='strahler', k=1, t=0), 'simd')]
     assert json.loads(capsys.readouterr().out)['outcome'] == 'complete'
+
+
+def test_cabp_tables_with_inconclusive_fixed_probes():
+    cells = {c['id']: ''.join(c['source']) for c in json.loads(
+        (EXAMPLES / '09-adaptive-cabp-swp.ipynb').read_bytes())['cells']}
+    limited = dict(game='branching', backend='PM', k=3, t=7, outcome='timeout')
+    case = dict(game='branching', backend='PM', head_pair=None,
+                head_record='threshold-600s.json', old_record=None)
+    records = {'threshold-600s.json': {'fixed_rows': [limited]},
+               'decisive-ad-sym-600s.json': {'fixed_rows': []},
+               'comparison-600s.json': [case],
+               'decisive-pm-iter-new-600s.json': {'fixed_rows': [dict(limited, outcome='memory')]},
+               'decisive-pm-iter-old-600s.json': {'fixed_rows': [dict(limited, outcome='output limit')]}}
+    tables = []
+    namespace = dict(read=records.__getitem__, table=lambda _, rows: tables.append(rows), label=str)
+    for name in ('threshold-probes', 'native-comparison'):
+        exec(cells[name], namespace)
+    assert tables[0][0][-2:] == ['timeout', 'unmeasured']
+    assert all(r[-1].startswith('open') for r in tables[1])
+    assert {r[-3] for r in tables[1]} == {'none', '7 (output limit)'}
+    assert {r[-2] for r in tables[1]} == {'7 (memory)', '7 (timeout)'}

@@ -1,0 +1,58 @@
+iter-shave: rounds=1 shaved=59472
+strahler: round=1 result=partial unresolved=815809
+even: k=2 t=1 depth=1 vertices=875281 lifts=2128574 attempts=3883721 non_top=0 top=875281 attracted=0
+odd: k=2 t=1 depth=2 vertices=875281 lifts=2694641 attempts=4644875 non_top=37008 top=838273 attracted=22464
+iter-shave: rounds=2 shaved=63360
+strahler: round=2 result=partial unresolved=752449
+even: k=2 t=1 depth=1 vertices=815809 lifts=2002768 attempts=3634591 non_top=0 top=815809 attracted=0
+odd: k=2 t=1 depth=2 vertices=815809 lifts=2489331 attempts=4263981 non_top=56256 top=759553 attracted=7104
+iter-shave: rounds=3 shaved=29184
+strahler: round=3 result=partial unresolved=723265
+even: k=2 t=1 depth=1 vertices=752449 lifts=1832701 attempts=3335364 non_top=0 top=752449 attracted=0
+odd: k=2 t=1 depth=2 vertices=752449 lifts=2328601 attempts=4002229 non_top=21504 top=730945 attracted=7680
+iter-shave: rounds=4 shaved=29056
+strahler: round=4 result=partial unresolved=694209
+even: k=2 t=1 depth=1 vertices=723265 lifts=1760043 attempts=3202468 non_top=0 top=723265 attracted=0
+odd: k=2 t=1 depth=2 vertices=723265 lifts=2239070 attempts=3840966 non_top=19584 top=703681 attracted=9472
+iter-shave: rounds=5 shaved=64320
+strahler: round=5 result=partial unresolved=629889
+even: k=2 t=1 depth=1 vertices=694209 lifts=1694896 attempts=3080385 non_top=0 top=694209 attracted=0
+odd: k=2 t=1 depth=2 vertices=694209 lifts=2123563 attempts=3639463 non_top=45504 top=648705 attracted=18816
+iter-shave: rounds=6 shaved=102528
+strahler: round=6 result=partial unresolved=527361
+even: k=2 t=1 depth=1 vertices=629889 lifts=1544679 attempts=2790429 non_top=0 top=629889 attracted=0
+odd: k=2 t=1 depth=2 vertices=629889 lifts=1902043 attempts=3247783 non_top=73344 top=556545 attracted=29184
+iter-shave: rounds=7 shaved=72192
+strahler: round=7 result=partial unresolved=455169
+even: k=2 t=1 depth=1 vertices=527361 lifts=1306039 attempts=2358311 non_top=0 top=527361 attracted=0
+odd: k=2 t=1 depth=2 vertices=527361 lifts=1587370 attempts=2706560 non_top=61024 top=466337 attracted=11168
+iter-shave: rounds=8 shaved=46465
+strahler: round=8 result=partial unresolved=408704
+even: k=2 t=1 depth=1 vertices=455169 lifts=1114239 attempts=2026789 non_top=0 top=455169 attracted=0
+odd: k=2 t=1 depth=2 vertices=455169 lifts=1389381 attempts=2381777 non_top=30817 top=424352 attracted=15648
+iter-shave: rounds=9 shaved=92800
+strahler: round=9 result=partial unresolved=315904
+even: k=2 t=1 depth=1 vertices=408704 lifts=1008365 attempts=1825973 non_top=0 top=408704 attracted=0
+odd: k=2 t=1 depth=2 vertices=408704 lifts=1210907 attempts=2060399 non_top=66528 top=342176 attracted=26272
+iter-shave: rounds=10 shaved=132000
+strahler: round=10 result=partial unresolved=183904
+even: k=2 t=1 depth=1 vertices=315904 lifts=790044 attempts=1412393 non_top=0 top=315904 attracted=0
+odd: k=2 t=1 depth=2 vertices=315904 lifts=894533 attempts=1501124 non_top=100672 top=215232 attracted=31328
+iter-shave: rounds=11 shaved=94432
+strahler: round=11 result=partial unresolved=89472
+even: k=2 t=1 depth=1 vertices=183904 lifts=475373 attempts=830957 non_top=0 top=183904 attracted=0
+odd: k=2 t=1 depth=2 vertices=183904 lifts=502241 attempts=824169 non_top=79616 top=104288 attracted=14816
+iter-shave: rounds=12 shaved=40512
+strahler: round=12 result=partial unresolved=48960
+even: k=2 t=1 depth=1 vertices=89472 lifts=226752 attempts=399295 non_top=0 top=89472 attracted=0
+odd: k=2 t=1 depth=2 vertices=89472 lifts=249409 attempts=407409 non_top=31296 top=58176 attracted=9216
+iter-shave: rounds=13 shaved=35328
+strahler: round=13 result=partial unresolved=13632
+even: k=2 t=1 depth=1 vertices=48960 lifts=127233 attempts=220743 non_top=0 top=48960 attracted=0
+odd: k=2 t=1 depth=2 vertices=48960 lifts=122760 attempts=193840 non_top=29856 top=19104 attracted=5472
+iter-shave: rounds=14 shaved=13632
+strahler: round=14 result=complete unresolved=0
+even: k=2 t=1 depth=1 vertices=13632 lifts=39929 attempts=60202 non_top=0 top=13632 attracted=0
+odd: k=2 t=1 depth=2 vertices=13632 lifts=30208 attempts=42004 non_top=13632 top=0 attracted=0
+start: vertex=0 winner=odd
+elapsed=14.18 maxrss_kib=249612 exit=0

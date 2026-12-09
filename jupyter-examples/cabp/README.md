@@ -69,20 +69,25 @@ file-size cap applies to temporary reports; reaching it is an output limit.
 
 ## Ten-minute comparison
 
-All four shipped games already have a verified solve below t=8. The open
-threshold is for plain PM on branching/data=4. Run from the CABP worktree root
+Corrected plain PM solved branching data 4 at fixed (3,7) in 42.467 s.
+The exact minimum at k=3 remains open. All four archived games have a
+verified solve below t=8. Run from the CABP worktree root
 when two solver slots are available. The default launch (`all`) runs the six stages
 in order, at **600 seconds and 2 GiB per
 case, fixed probe or reference**. Notebook 09 displays the native results.
 
 ```bash
-bash jupyter-examples/cabp/run-600s.sh
+CABP_OUTPUT_DIR=.cache/cabp/my-run bash jupyter-examples/cabp/run-600s.sh
 ```
+
+The launcher writes native checkpoints, comparisons and Oink logs under
+`CABP_OUTPUT_DIR` (default `.cache/cabp/runs`). Use the same directory
+to resume a run with its original settings. Choose a fresh directory for a new build.
 
 | Stage (also a launcher argument) | Work | Balanced two-slot budget |
 |---|---|---:|
 | `decisive` | 12 fixed probes on strong/data=5,6,8 in three recordings, each with 3 serial references | 2 h 40 min including odd probes |
-| `target` | 3 HEAD branching/data=4 plain-PM probes, plus 1 serial reference | 30 min including the odd probe |
+| `target` | 3 corrected-build branching/data=4 plain-PM probes, plus 1 serial reference | 30 min including the odd probe |
 | `oink` | 4 games × 2 revisions × 2 solvers | 1 h 20 min |
 | `compare` | 8 PM/PM+iter comparisons, up to 8 new probes, 48 old probes and 16 references | 6 h |
 | `adaptive` | 4 games × 6 backends × 4 orders, plus 4 serial references | 8 h 40 min |
@@ -105,14 +110,14 @@ bash "$launch" generated
 
 The shipped `adaptive` stage measures lexicographic, ratio, table and monotone-tab on each game.
 The batches group by data size so a size-2 limit cannot skip size 4.
-The threshold stage measures HEAD plain PM at **(1,0), (2,7), (3,7)**.
+The threshold stage measures corrected plain PM at **(1,0), (2,7), (3,7)**.
 At k=1 all budgets give the same chain. At k=2,3 a verified partial at 7
 rules out all smaller t for that k on the corrected build. Three verified
 partials rule out a sub-8 plain-PM solve on this game. A solve provides a
 witness and a limit leaves the corresponding k open. PM+iter already has
 a verified sub-8 strategy on branching/data=4 in the canonical recording.
 
-For the lift comparison, the following are HEAD fixed probes. Historical
+For the lift comparison, the corrected build tries the following fixed pairs. Historical
 and adaptive pairs provide starting points. Only a verified fixed solve at
 (k,U) enables an old scan for that same game, method, k and shaving policy.
 
@@ -126,12 +131,12 @@ If the three branching/data=4 probes yield no witness, try one distinct
 plain-PM endpoint from the 600 s adaptive recording (smallest t first), or
 (3,21) if none is available. If this also fails to solve, report the comparison
 open. A standalone `compare` uses a completed matching threshold recording
-when available and otherwise runs its own fixed HEAD probe.
+when available and otherwise runs its own fixed probe on the corrected build.
 
 Scan old budgets 0 through U in order, stopping at an old solve. Verified
 partials at **every** old budget through U prove a strict decrease. A limit
 leaves a gap. An old solve at or below U establishes an old witness, while
-HEAD could still solve lower. Each comparison saves the probe rows and the
+the corrected build could still solve lower. Each comparison saves the probe rows and the
 summary links them in `comparison-600s.json`. The two independent slot
 queues include a fresh reference with each new or old recording. Their
 maximum job lengths in launch order are 25, 9, 9, 9, 5, 5, 5 and 5 ten-minute
@@ -149,35 +154,37 @@ both (2,0) and (2,1). This proves a strict decrease at k=2 on all three.
 
 | Fixed recording | Build | Pairs per game | Budget including serial references |
 |---|---|---|---:|
-| [AD-sym fixed rows](decisive-ad-sym-600s.json) | HEAD | AD-sym (1,0) | 50 min |
-| [Corrected PM+iter fixed rows](decisive-pm-iter-new-600s.json) | HEAD | PM+iter (2,1) | 50 min |
+| [AD-sym fixed rows](decisive-ad-sym-600s.json) | Corrected | AD-sym (1,0) | 50 min |
+| [Corrected PM+iter fixed rows](decisive-pm-iter-new-600s.json) | Corrected | PM+iter (2,1) | 50 min |
 | [Pre-fix PM+iter fixed rows](decisive-pm-iter-old-600s.json) | Pre-fix | PM+iter (2,0), (2,1) | 1 h |
 
-During `all`, the generated adaptive frontier reads the shipped strong rows
+During `all`, the generated adaptive frontier reads the current run’s strong rows
 from `adaptive-data2-600s.json` and `adaptive-data4-600s.json`. Each backend
 and order advances to size 5 only if it solved both anchors, then proceeds
 through sizes 6 and 8 until its first partial or limit. The generated recording
 cites the source files by SHA-256. Reading or resuming it checks those files.
 The Oink and Zielonka baselines cover all three new games independently.
 
-A standalone `generated` uses whichever shipped anchor recordings are
-complete. With neither present, its frontier starts at data=5. The filename
+A standalone `generated` uses the completed anchors in its output directory.
+With neither present, its frontier starts at data 5. Use `generated --from-5`
+to start there even when anchors are available. The filename
 identifies the starting conditions, for example
 `generated-adaptive-after-2-4-600s.json` or `generated-adaptive-from-5-600s.json`.
-All anchor measurements stay in the shipped recordings.
+The anchor files and the generated recording share an output directory.
 
 | Generated work | Cases at 600 s each | Balanced elapsed budget |
 |---|---|---:|
 | Adaptive | Up to 3 sizes × 6 backends × 4 orders, plus 3 serial references | 6 h 30 min |
 | Oink | 3 games × old/new × strpm/strpm-simd | 1 h |
-| Serial Zielonka | 3 one-worker runs of zielonka@oink on new Oink, then 3 local runs on HEAD | 1 h |
+| Serial Zielonka | 3 one-worker runs of zielonka@oink on new Oink, then 3 local runs on the corrected build | 1 h |
 
 The generated manifest pins the compressed games, host bounds and winner
 bitsets. The bitsets in `references/` come from the generator pilot's verified
 per-vertex Zielonka reports. The collector checks fresh references against
 them and uses them for winner checks if a fresh reference hits a limit.
-Native recordings use the `decisive-*-600s.json` and `generated-*-600s.json` filenames in this directory.
-The Oink STRPM records use the game IDs in `.cache/cabp/oink-{old,new}-600s/`.
+Native recordings use the `decisive-*-600s.json` and `generated-*-600s.json` filenames in the output directory.
+Each Oink STRPM record is under `oink-{old,new}-600s/` there.
+To summarize those logs, run `python3 jupyter-examples/summarize_cabp_oink.py --run-dir "$CABP_OUTPUT_DIR"`.
 See the [generated manifest](generated/manifest.json).
 
 The collector validates completed shipped checkpoints against the original
@@ -192,10 +199,9 @@ the collector restores it from local Git revision `186d25a`.
 bash jupyter-examples/cabp/run-600s.sh min-t
 ```
 
-This runs `family_benchmarks.py`'s `--min-t` policy on HEAD and the pre-fix
-build in separate recordings. On HEAD, AD-sym and AD-sym+iter use k=1,2.
-Both builds run PM and PM+iter
-use k=1,2,3 with Even clamped to 2. In manifest order the t caps are 19, 16,
+This runs `family_benchmarks.py`'s `--min-t` policy on the corrected and pre-fix
+builds in separate recordings. On the corrected build, AD-sym and AD-sym+iter use k=1,2.
+Both builds run PM and PM+iter at k=1,2,3 with Even clamped to 2. In manifest order the t caps are 19, 16,
 21 and 18. At fixed k the corrected methods start at 7, then bisect.
 A resource limit leaves both sides eligible. With no upper witness the next
 larger untested budget gets priority. The old PM methods scan upward from 0
@@ -212,22 +218,20 @@ bound and the smallest witnessed solve, or null if none was observed.
 the manifest range. The checker replays the probes on resume.
 
 Without inconclusive probes the balanced bounds, including four serial
-references per build, are **17 h 20 min** for HEAD (≤200 probes) and
-**39 h 40 min** for old (≤468). With censoring, HEAD has at most
+references per build, are **17 h 20 min** for the corrected build (≤200 probes) and
+**39 h 40 min** for old (≤468). With censoring, the corrected build has at most
 780 distinct cells, or **65 h 40 min** balanced. The old scan keeps its
 468-cell bound. Allow up to **1 h 50 min
 of scheduling slack per build** for a serial 22-probe tail, plus overhead.
 
 ### Builds and smoke results
 
-The native lift changed in `1a95af9`. Its parent `3f7b033` already supports
-fixed iterative shaving. `639010d` changed adaptive host ordering and
-`0225dab` remeasured the corrected kernel. The fixed-host comparison uses
-`3f7b033` and HEAD `4936190`. For Oink, `85230b6` is the direct parent of
-`f46e4b0`. Both use Lace `56d1c65` and the same repository benchmark patch
-for allocation reporting and the Lace deque option. Both native builds use
-the same AD-only diagnostic patch so allocation failures in the leaf stream,
-parser, symmetric host copies, labels, positions and certificate verifiers
+The fixed-host comparison uses native revision `3f7b033` before the bounded
+STRPM fix and `4936190` after it. Both support fixed iterative shaving and use
+the same AD diagnostics patch. For Oink, `85230b6` is the direct parent of
+`f46e4b0`. Both use Lace `56d1c65` and the repository patch for allocation
+reporting and the Lace deque option. The native patch lets allocation failures
+in the leaf stream, parser, symmetric host copies, labels, positions and certificate verifiers
 reach the collector. These probes leave the host budget inconclusive. A rejected
 certificate stops the run even if the CLI also reports an allocation failure.
 Preflight checks all six executable digests and
@@ -263,7 +267,7 @@ winners. Entries below are least t, old → new.
 | PM | none through 16 on either | 5 → 5 | 5 → 5 |
 | PM+iter | none through 16 on either | 2 → 1 | 2 → 1 |
 
-All 24 round-one HEAD adaptive smoke cases also verified on that same game.
+All 24 round-one corrected-build adaptive smoke cases also verified on that same game.
 
 | Final pair | Lexicographic | Ratio | Table | Monotone-tab |
 |---|---|---|---|---|
@@ -290,11 +294,11 @@ Use the wall times as end-to-end measurements of each pipeline.
 
 Each Oink attempt atomically replaces one JSON file containing its manifest
 fixture hash, pinned command, executable and source provenance, limits, elapsed
-time, peak RSS, exit status, watchdog expiry, outcome, final pair and logs in
-`.cache/cabp/oink-{old,new}-600s/`. Restarting reuses finished non-error records
+time, peak RSS, exit status, watchdog expiry, outcome, final pair and logs under
+`oink-{old,new}-600s/` in the output directory. Restarting reuses finished non-error records
 with matching inputs, executable, command and limits after rechecking the logs.
 SIGINT and SIGTERM stop scheduling cases and reap active solvers. The round-one native smoke JSON and four
-Oink smoke logs are in `.cache/cabp/smoke-*`. A fresh HEAD SIMD run on
+Oink smoke logs are in `.cache/cabp/smoke-*`. A fresh corrected Oink SIMD run on
 strong/data=2 verified `(2,1)` in 0.45 s under the 12 s smoke deadline.
 Its self-contained record is in `.cache/cabp/oink-new-12s/`.
 [Oink scalar search](https://github.com/vfluegel/oink/blob/f46e4b0621434b3ab8042831038ca6d941f03473/src/solvers/strpm.cpp)
@@ -303,40 +307,22 @@ Its self-contained record is in `.cache/cabp/oink-new-12s/`.
 Each shipped game has a verified strategy using t below 8. The strong games
 have AD chain solves. Branching data=2 has a fixed PM witness at `(3,5)` and
 branching data=4 solved in 15 PM+iter rounds using the monotone prefix
-`(1,0), (3,1)`. A method-specific threshold can still be higher. In particular,
-the plain-PM threshold for branching data=4 remains open. On branching
-data=2 the previous fixed PM witnesses `(3,7)` and `(3,5)` establish upper
-bounds for their respective builds. [Historical recording](results-60s.json)
+`(1,0), (3,1)`. Corrected plain PM solved branching data 4 at fixed (3,7).
+Its adaptive whole-game solve at (3,5) lowers the upper bound further.
+The exact minimum at k=3 remains open. On branching data 2 the earlier
+(3,7) was a ratio-search endpoint. Corrected plain PM solved at fixed (3,5).
+[Historical recording](results-60s.json)
 [Canonical-prefix recording](table-orders-canonical-60s.json)
 
 ### Larger CABP_SWP games
 
-Keep `capacity=1`. The templates use capacity only in the separate Buffer
-process. For CABP/SWP the effective controls are the alphabet `datasize` and
-SWP's `windowsize`. First increase data size at window 1, starting with
-strong bisimulation. Increasing the window also grows the sender and receiver
-data lists, occupancy bits and sequence-number range. Try `(data,capacity,window)
-= (2,1,2)` separately after measuring the first ladder. There is no calibrated
-vertex estimate for window 2. [Keiren's case definitions](https://github.com/jkeiren/paritygame-generator/blob/c3579ea8c2e04f569efeaf96a07108b166fe2ffe/cases/equivchecking/__init__.py)
+Knor produced split games of 480,104, 643,084 and 1,036,004 vertices for strong
+bisimulation at data 5, 6 and 8. All use capacity and window size 1.
+Capacity controls the separate Buffer process. For CABP/SWP, data size sets
+the message alphabet and window size changes the sender and receiver lists,
+occupancy bits and sequence-number range. Window 2 has no calibrated size estimate.
+[Keiren’s case definitions](https://github.com/jkeiren/paritygame-generator/blob/c3579ea8c2e04f569efeaf96a07108b166fe2ffe/cases/equivchecking/__init__.py) ·
 [SWP template](https://github.com/jkeiren/paritygame-generator/blob/c3579ea8c2e04f569efeaf96a07108b166fe2ffe/cases/equivchecking/specs/mcrl2/swp_lists.mcrl2)
-
-| Data at capacity/window 1 | Strong vertices | Branching vertices |
-|---:|---:|---:|
-| 2, measured | 125,084 | 875,281 |
-| 4, measured | 339,444 | 2,512,705 |
-| 5, projected | 0.47 M | 3.53 M |
-| 6, projected | 0.61 M | 4.66 M |
-| 8, projected | 0.92 M | 7.21 M |
-
-These are Knor split-game sizes, extrapolated separately by relation as
-`N(4) × (d/4)^log2(N(4)/N(2))`. Two points give a planning estimate only.
-At data 4 the successful branching PM+iter run used 679 MiB peak RSS.
-The original solver-memory projection gave about 0.93, 1.23 and 1.90 GiB at data 5, 6 and 8.
-Strong data 4 peaked at 99 MiB among completed canonical table runs. Strong
-5/6 and branching 5 are plausible solver pilots under 2 GiB. Branching 8
-leaves little headroom, especially with a virtual-memory cap. Different t,
-JSON output, mCRL2 instantiation and the in-memory eHOA/Knor conversions
-have their own peaks. The measured generation results follow.
 
 **Generator pilot results.** The r11703 build regenerated strong data 2 and
 4 and branching data 2 from specifications. In all three cases the raw GM
@@ -359,7 +345,10 @@ and the SHA-256 of both the compressed file and decompressed PG.
 Branching data 5 produced a **1,134,801-state, 188,652,217-byte eHOA**.
 Knor reached the 2 GiB cap before printing any vertices. A repeat on the
 same eHOA took 6.07 s, peaked at 2,147,483,648 bytes, and recorded one
-cgroup OOM kill. The split size and winner remain unmeasured.
+cgroup OOM kill. The split size and winner remain unmeasured. Extrapolating from the two
+measured branching sizes (875,281 vertices at data 2 and 2,512,705 at data 4)
+gives 3.53 M, 4.66 M and 7.21 M vertices at data 5, 6 and 8, using
+`N(4) × (d/4)^log2(N(4)/N(2))`.
 
 ### Generating from specifications
 
