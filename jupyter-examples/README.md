@@ -58,11 +58,10 @@ references without rerunning sweeps.
 From the repository root, prepare the release CLIs once in the checkout venv.
 The builder uses fresh source snapshots, stamps each executable with its
 SHA-256, source commit and applied patch hash, and runs Ninja with one job
-inside a 3 GiB systemd scope. For Oink it also stamps the Lace commit.
+inside a 3 GiB systemd scope.
 
 ```sh
 python scripts/build_family_tools.py local --revision 4936190
-python scripts/build_family_tools.py oink
 ```
 
 To collect a new comparison:
@@ -134,6 +133,16 @@ Both Nester-5 AD-sym variants at `2:15` require at least 2.66 GiB.
 | Nester-4 | 13 | AD-sym, PM, PM+iter | PM |
 | Nester-5 | 15 | PM, PM+iter | PM, PM+iter |
 | Nester-6 | 17 | PM, PM+iter | PM, PM+iter |
+
+## Zielonka baselines
+
+Before building Oink, clone Oink and Lace under `.cache/simd-oink/`, or pass
+`--oink-cache` with the directory containing both repositories. The builder
+records the Oink and Lace commits.
+
+```sh
+python scripts/build_family_tools.py oink
+```
 
 `--backends zielonka@oink zielonka --jobs 1` times each baseline once per game.
 Selecting either baseline forces one job for the whole recording, including

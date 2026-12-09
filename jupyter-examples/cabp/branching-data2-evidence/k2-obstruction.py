@@ -6,21 +6,32 @@ import sys
 
 with open(sys.argv[1]) as fixture:
     count = int(fixture.readline().split()[1].rstrip(';'))
+    if count <= 0:
+        raise ValueError('Expected a nonempty parity game')
     owner = bytearray(count)
     priority = bytearray(count)
     successors = [None] * count
     predecessors = [[] for _ in range(count)]
+    seen = 0
     for index, line in enumerate(fixture):
         vertex, raw_priority, parity, edges, *_ = line.split(maxsplit=4)
-        assert int(vertex) == index
+        if int(vertex) != index or index >= count:
+            raise ValueError(f'Unexpected vertex {vertex} at index {index} (declared count {count})')
+        seen += 1
         owner[index] = int(parity)
         priority[index] = {0: 0, 3: 1, 4: 2}[int(raw_priority)]
         successors[index] = [int(edge) for edge in edges.rstrip(';').split(',')]
         for target in successors[index]:
+            if not 0 <= target < count:
+                raise ValueError(f'Edge {index} -> {target} leaves the game')
             predecessors[target].append(index)
-assert index + 1 == count
-assert all(priority[target] == 0 for vertex, outgoing in enumerate(successors)
-           if priority[vertex] != 0 for target in outgoing)
+if seen != count:
+    raise ValueError(f'Expected {count} vertices, read {seen}')
+for vertex, outgoing in enumerate(successors):
+    if priority[vertex] != 0:
+        for target in outgoing:
+            if priority[target] != 0:
+                raise ValueError(f'Priority-zero premise fails on edge {vertex} -> {target}')
 
 
 def attractor(player, targets, active, active_degrees):
@@ -43,10 +54,12 @@ def attractor(player, targets, active, active_degrees):
         rank = ranks[vertex]
         if rank > 0:
             lower = (0 <= ranks[target] < rank for target in outgoing if active[target])
-            assert (any if owner[vertex] == player else all)(lower)
+            if not (any if owner[vertex] == player else all)(lower):
+                raise ValueError(f'Player {player} attractor rank {rank} fails at vertex {vertex}')
         elif rank < 0:
             outside = (ranks[target] < 0 for target in outgoing if active[target])
-            assert (all if owner[vertex] == player else any)(outside)
+            if not (all if owner[vertex] == player else any)(outside):
+                raise ValueError(f'Player {player} attractor complement fails at vertex {vertex}')
     return ranks
 
 
@@ -65,23 +78,28 @@ for number, round in enumerate(rounds, 1):
     active_degrees = [0] * count
     for v in vertices:
         active_degrees[v] = sum(active[target] for target in successors[v])
-        assert active_degrees[v] > 0
+        if active_degrees[v] == 0:
+            raise ValueError(f'Round {number}: vertex {v} has no active successor')
     even_reaches_2 = attractor(0, (v for v in vertices if priority[v] == 2), active, active_degrees)
     safe = [v for v in vertices if even_reaches_2[v] < 0]
     odd_reaches_safe = attractor(1, safe, active, active_degrees)
     bound = {v for v in vertices if odd_reaches_safe[v] >= 0}
-    if round is None:
+    if len(sys.argv) == 2:
         print(f'Full game: active={len(vertices)} safe={len(safe)} Odd attractor to safe={len(bound)}')
         break
     even, odd = round['trees']
-    assert not even['tree'] and not even['attracted']
-    assert not odd['shaved'] and not even['shaved']
+    if even['tree'] or even['attracted']:
+        raise ValueError(f'Round {number}: unexpected Even certificate or attraction')
+    if odd['shaved'] or even['shaved']:
+        raise ValueError(f'Round {number}: unexpected preliminary shave')
     shaved = set(leaves(odd['tree'])) | set(odd['attracted'])
     print(f'Round {number}: active={len(vertices)} safe={len(safe)} '
           f'Odd attractor to safe={len(bound)} native shaved={len(shaved)} '
           f'exact_match={bound == shaved}', flush=True)
-    assert shaved <= bound
+    if excess := shaved - bound:
+        raise ValueError(f'Round {number}: shaved vertex {min(excess)} lies outside the Odd attractor')
     for v in shaved:
         active[v] = 0
 else:
-    assert not any(active)
+    if any(active):
+        raise ValueError(f'After {len(rounds)} rounds vertex {active.index(1)} is still active')

@@ -117,6 +117,15 @@ def test_cabp_native_errno_trailer(reason, expected):
     assert family.failure_outcome(4, f'{reason}\nFailed to allocate memory\n', False) == expected
 
 
+def test_cabp_obstruction_premise_under_optimized_python(tmp_path):
+    game = tmp_path / 'cycle.pg'
+    game.write_text('parity 2;\n0 0 0 1;\n1 3 1 1;\n')
+    checker = family.HERE / 'cabp/branching-data2-evidence/k2-obstruction.py'
+    result = subprocess.run([sys.executable, '-O', checker, game], capture_output=True, text=True)
+    assert result.returncode != 0 and 'Priority-zero premise fails on edge 1 -> 1' in result.stderr
+    assert 'each cycle contains priority 0' not in result.stdout
+
+
 def test_cabp_oink_records_require_one_verified_endpoint():
     verified = '[    1.00] solution verified (10 strategies).'
     pair = '[    0.90] Solved with k = 2, t = 1\n'

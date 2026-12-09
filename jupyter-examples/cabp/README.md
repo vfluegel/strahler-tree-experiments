@@ -70,14 +70,15 @@ file-size cap applies to temporary reports; reaching it is an output limit.
 ## Ten-minute comparison
 
 Corrected plain PM solved branching data 4 at fixed (3,7) in 42.467 s.
-The exact minimum at k=3 remains open. All four archived games have a
-verified solve below t=8. Run from the CABP worktree root
+Its adaptive search found a whole-game witness at (3,5). The exact minimum
+at k=3 remains open. All four archived games have a verified solve below t=8. Run from the CABP worktree root
 when two solver slots are available. The default launch (`all`) runs the six stages
 in order, at **600 seconds and 2 GiB per
 case, fixed probe or reference**. Notebook 09 displays the native results.
 
 ```bash
-CABP_OUTPUT_DIR=.cache/cabp/my-run bash jupyter-examples/cabp/run-600s.sh
+export CABP_OUTPUT_DIR=.cache/cabp/my-run
+bash jupyter-examples/cabp/run-600s.sh
 ```
 
 The launcher writes native checkpoints, comparisons and Oink logs under
@@ -184,8 +185,9 @@ per-vertex Zielonka reports. The collector checks fresh references against
 them and uses them for winner checks if a fresh reference hits a limit.
 Native recordings use the `decisive-*-600s.json` and `generated-*-600s.json` filenames in the output directory.
 Each Oink STRPM record is under `oink-{old,new}-600s/` there.
-To summarize those logs, run `python3 jupyter-examples/summarize_cabp_oink.py --run-dir "$CABP_OUTPUT_DIR"`.
-See the [generated manifest](generated/manifest.json).
+Run `python3 jupyter-examples/summarize_cabp_oink.py` to summarize the logs.
+It uses the launcher's `CABP_OUTPUT_DIR` setting and the same default.
+For the historical ten-minute logs, pass `--run-dir .cache/cabp`. [Generated manifest](generated/manifest.json)
 
 The collector validates completed shipped checkpoints against the original
 worker provenance and requested run settings. For an interrupted shipped run,
@@ -251,8 +253,8 @@ python3 scripts/build_family_tools.py oink --revision 85230b6 --lace-revision 56
 python3 scripts/build_family_tools.py oink --revision f46e4b0 --lace-revision 56d1c65 --oink-cache "$upstream" --destination "$cache/oink-new"
 ```
 
-The native collector needs `ijson`. This worktree has a local copy for the
-system Python in `.cache/cabp/pylib`. The launcher selects it. Each build
+Run the launcher from the checkout virtual environment after installing
+`jupyter-examples/requirements-dev.txt`, which includes `ijson`. Each build
 uses an independent local clone and one Ninja job under `MemoryMax=3G`.
 The executable's `.provenance.json` records its digest, source and patch.
 
@@ -297,20 +299,18 @@ fixture hash, pinned command, executable and source provenance, limits, elapsed
 time, peak RSS, exit status, watchdog expiry, outcome, final pair and logs under
 `oink-{old,new}-600s/` in the output directory. Restarting reuses finished non-error records
 with matching inputs, executable, command and limits after rechecking the logs.
-SIGINT and SIGTERM stop scheduling cases and reap active solvers. The round-one native smoke JSON and four
-Oink smoke logs are in `.cache/cabp/smoke-*`. A fresh corrected Oink SIMD run on
-strong/data=2 verified `(2,1)` in 0.45 s under the 12 s smoke deadline.
-Its self-contained record is in `.cache/cabp/oink-new-12s/`.
+SIGINT and SIGTERM stop scheduling cases and reap active solvers.
+
+The round-one native smoke JSON and four Oink smoke logs were local pilot artifacts under `.cache/cabp/smoke-*`.
+The corrected Oink SIMD pilot on strong/data=2 verified `(2,1)` in 0.45 s under
+a 12 s deadline. Its local record was under `.cache/cabp/oink-new-12s/`.
+[Published ten-minute Oink summary](oink-strpm-600s.json) ·
 [Oink scalar search](https://github.com/vfluegel/oink/blob/f46e4b0621434b3ab8042831038ca6d941f03473/src/solvers/strpm.cpp)
 [Oink SIMD search](https://github.com/vfluegel/oink/blob/f46e4b0621434b3ab8042831038ca6d941f03473/src/solvers/strpm_simd.cpp)
 
-Each shipped game has a verified strategy using t below 8. The strong games
-have AD chain solves. Branching data=2 has a fixed PM witness at `(3,5)` and
-branching data=4 solved in 15 PM+iter rounds using the monotone prefix
-`(1,0), (3,1)`. Corrected plain PM solved branching data 4 at fixed (3,7).
-Its adaptive whole-game solve at (3,5) lowers the upper bound further.
-The exact minimum at k=3 remains open. On branching data 2 the earlier
-(3,7) was a ratio-search endpoint. Corrected plain PM solved at fixed (3,5).
+AD solved both strong archive games on a chain. Corrected plain PM solved branching
+data 2 at fixed `(3,5)`. The earlier ratio search ended at `(3,7)`. PM+iter solved
+branching data 4 in 15 rounds using `(1,0)` and `(3,1)`.
 [Historical recording](results-60s.json)
 [Canonical-prefix recording](table-orders-canonical-60s.json)
 
