@@ -6,6 +6,8 @@ import csv
 import json
 import sys
 
+from family_pair_plan import table_schedule
+
 # In the notebook ZIP gen_host_order.py sits alongside this module.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
 try:
@@ -15,10 +17,12 @@ finally:
 
 ITERATIVE = ('lifting-adaptive+iter', 'pm-strahler-adaptive+iter')
 BACKENDS = ('lifting', 'pm-strahler', *ITERATIVE)
-SKIP_CHAIN = ('lifting-skip-chain+iter', 'pm-strahler-skip-chain+iter')
+SKIP_CHAIN = {f'{backend}-{order}+iter': order for order in ('skip-chain', 'skip-chain-tab')
+              for backend in ('lifting', 'pm-strahler')}
 LABELS = {'lifting': 'AD', 'pm-strahler': 'PM', 'lifting-adaptive+iter': 'AD adaptive + iter',
           'pm-strahler-adaptive+iter': 'PM adaptive + iter',
-          'lifting-skip-chain+iter': 'AD skip-chain + iter', 'pm-strahler-skip-chain+iter': 'PM skip-chain + iter'}
+          **{name: f'{"PM" if name.startswith("pm-") else "AD"} {order} + iter'
+             for name, order in SKIP_CHAIN.items()}}
 SETS = {'keiren': 'Keiren', 'syntcomp': 'SYNTCOMP 2026'}
 CHECKPOINT_METADATA = {'type', 'archive', 'member', 'vertices', 'edges', 'distinct_priorities',
                        'maximum_priority', 'compact_maximum', 'ehoa_sha256', 'conversion', 'preparation',
@@ -101,13 +105,19 @@ def check_completion(row, vertices, compact_maximum=None):
         raise ValueError(f'Invalid final pair for {row["game"]}, {name}')
     history = row.get('pairs_used')
     if name in (*ITERATIVE, *SKIP_CHAIN):
-        if pm or name in SKIP_CHAIN:
+        if not isinstance(history, list) or not history:
+            raise ValueError(f'Invalid round history for {row["game"]}, {name}')
+        if SKIP_CHAIN.get(name) == 'skip-chain-tab':
+            height = max(even_height, odd_height) + int(pm)
+            schedule = table_schedule('skip-chain-tab', height, min(height, t_max + 1), t_max)
+            order = schedule[:len(history)]
+        elif pm or name in SKIP_CHAIN:
             order = [(a, b) for a in range(1, k + 1) for b in range((t if a == k else t_max) + 1)
                      if name not in SKIP_CHAIN or (a, b) == (1, 0) or (a, b) >= (2, 1)]
         else:
             height = max(even_height, odd_height)
             order = [(min(height, b + 1), b) for b in range(t + 1)]
-        if not isinstance(history, list) or len(history) != len(order) or order[-1] != (k, t):
+        if len(history) != len(order) or order[-1] != (k, t):
             raise ValueError(f'Invalid round history length for {row["game"]}, {name}')
         for visited, expected in zip(history, order):
             if (not isinstance(visited, (list, tuple)) or tuple(visited) != expected
@@ -196,20 +206,22 @@ def adjudicate(runs):
 
 
 def reported_backends(runs, selected=()):
-    return {b: rows for b, rows in runs.items() if b in BACKENDS or b in selected or rows}
+    if selected:
+        return {b: runs[b] for b in selected}
+    return {b: rows for b, rows in runs.items() if b in BACKENDS or rows}
 
 
 def read_recording(path, dataset, *, strict=False, catalog=None, backends=()):
     """Replay committed rows. Include games with only a checkpoint in attempted_games."""
-    runs = {backend: {} for backend in BACKENDS}
+    runs = {backend: {} for backend in (*BACKENDS, *backends)}
     if not path.exists():
-        return None, runs
+        return None, reported_backends(runs, backends)
     with path.open('rb') as stream:
         first = next((line for line in stream if line.strip()), None)
         if first is None:
-            return None, runs
+            return None, reported_backends(runs, backends)
         header = json.loads(first)
-        runs.update({b: {} for b in SKIP_CHAIN if b in header.get('commands', {}) or b in backends})
+        runs.update({b: {} for b in SKIP_CHAIN if b in header.get('commands', {})})
         if header['schema'] not in (1, 2) or header['set'] != dataset:
             raise ValueError(f'Unexpected recording header in {path.name}')
         if catalog is not None and header.get('expected_games', len(catalog)) != len(catalog):

@@ -53,8 +53,9 @@ static void check(size_t const height, size_t const k_max, size_t const t_max,
 static void check_monotone(size_t const even_height, size_t const odd_height,
                            size_t const k_max, size_t const t_max) {
   size_t const height = even_height > odd_height ? even_height : odd_height;
-  ParameterQueue queue = {0}, ratio = {0};
-  assert(parameter_monotone_init(&queue, k_max, t_max, height));
+  ParameterQueue queue = {0}, skip = {0}, ratio = {0};
+  assert(parameter_monotone_init(&queue, k_max, t_max, height, false));
+  assert(parameter_monotone_init(&skip, k_max, t_max, height, true));
   assert(parameter_queue_init(&ratio, k_max, t_max));
   bool visited[10][10] = {{false}};
   size_t previous[2] = {0};
@@ -65,6 +66,11 @@ static void check_monotone(size_t const even_height, size_t const odd_height,
     ParameterPair const pair = queue.ordered;
     assert(pair.k <= k_max && pair.t <= t_max);
     assert(!visited[pair.k][pair.t]);
+    if (pair.k != 1 || pair.t == 0) {
+      assert(skip.ordered_valid && skip.ordered.k == pair.k &&
+             skip.ordered.t == pair.t);
+      parameter_table_advance(&skip);
+    }
     if (queue.ordered_prefix) {
       assert(!fallback);
       bool larger = false;
@@ -97,6 +103,7 @@ static void check_monotone(size_t const even_height, size_t const odd_height,
     parameter_table_advance(&queue);
   }
   assert(count == 1 + k_max * t_max);
+  assert(!skip.ordered_valid);
   assert(visited[1][0]);
   for (size_t k = 1; k <= k_max; k++) {
     for (size_t t = 1; t <= t_max; t++) {
@@ -104,10 +111,16 @@ static void check_monotone(size_t const even_height, size_t const odd_height,
     }
   }
   parameter_queue_destroy(&ratio);
+  parameter_queue_destroy(&skip);
   parameter_queue_destroy(&queue);
 }
 
 int main(void) {
+  ParameterPair lex = {.k = 1, .t = 0};
+  assert(!parameter_lex_advance(&lex, 2, 0, true));
+  assert(parameter_lex_advance(&lex, 2, 1, true));
+  assert(lex.k == 2 && lex.t == 1);
+  assert(!parameter_lex_advance(&lex, 2, 1, true));
   for (size_t h = 1; h <= 7; h++) {
     for (size_t k = 1; k <= h; k++) {
       for (size_t t = 0; t <= 6; t++) {
@@ -116,6 +129,7 @@ int main(void) {
     }
   }
   check_monotone(1001, 1000, 3, 2);
+  check_monotone(8, 7, 7, 8);
   uint64_t *counts = nullptr;
   assert(stree_count_table(6, 6, 1000, &counts));
   size_t const heights[] = {1,   2,   3,   6,   7,    10,  100,

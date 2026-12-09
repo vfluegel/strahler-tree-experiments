@@ -41,7 +41,8 @@ typedef struct {
   /* Exhaust t=0..floor(log2 n) before increasing k. With incremental removal,
    * repeat a pair while it removes vertices. */
   bool lexicographic;
-  /* With lexicographic shaving, advance from (1,0) directly to (2,1). */
+  /* With lexicographic or monotone-table shaving, skip the remaining chain
+   * hosts. */
   bool skip_chain;
   bool ratio;
   bool table;

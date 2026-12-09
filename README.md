@@ -83,11 +83,21 @@ The skipped pairs all describe the same chain as `(1,0)`. The search is
 complete because it still reaches the universal host at the theoretical
 bounds, provided the host fits the resource limits. In our heat maps, no
 iterative run finished at a skipped pair, and PM with shaving spent about
-7,400 passes at `k=1, t>0`. In Python, pass `search='skip-chain', iter_shave=True`.
+7,400 passes at `k=1, t>0`.
 
-The family collector accepts `--orders skip-chain` for its `+iter` backends.
-For `scripts/kt_heatmap.py`, select `lifting-skip-chain+iter` or
-`pm-strahler-skip-chain+iter` with `--backends`.
+Use `--search=skip-chain-tab --iter-shave` to follow the same opening with
+the [monotone-tab order](HOST-ORDER.md). Once `(1,0)` stalls, the solver keeps
+the residual and continues with the next host in the nested prefix. It then
+tries the remaining positive-`t` pairs with `k >= 2` in ratio order, up to the
+original caps. A productive round repeats its pair in both phases.
+
+In Python, pass `search='skip-chain'` or `search='skip-chain-tab'` with
+`iter_shave=True`. The family collector accepts either name in `--orders`
+for its `+iter` backends. For `scripts/kt_heatmap.py --backends`, use
+`lifting-skip-chain+iter` or `pm-strahler-skip-chain+iter` for the
+lexicographic order, and `lifting-skip-chain-tab+iter` or
+`pm-strahler-skip-chain-tab+iter` for the table order. Collection and
+`--validate` report coverage for the backends you select.
 
 ## Python and notebooks
 

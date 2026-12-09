@@ -22,13 +22,14 @@ import fixed_pair_maps as fixed
 import cabp_sweep as cabp
 
 
-def test_skip_chain_only_schedules_iterative_backends():
-    assert 'skip-chain' in family.SUPPORTED_ORDERS and 'skip-chain' not in family.ORDERS
-    methods = family.backends_for_order('skip-chain', family.BACKENDS)
+@pytest.mark.parametrize('order', ['skip-chain', 'skip-chain-tab'])
+def test_skip_chain_only_schedules_iterative_backends(order):
+    assert order in family.SUPPORTED_ORDERS and order not in family.ORDERS
+    methods = family.backends_for_order(order, family.BACKENDS)
     assert set(methods) == {'PM+iter', 'AD+iter', 'AD-sym+iter'}
     for backend in methods:
-        command = family.solver_command(dict(build_dir='build', backend=backend, order='skip-chain'), 'game.pg')
-        assert '--search=skip-chain' in command and '--iter-shave' in command
+        command = family.solver_command(dict(build_dir='build', backend=backend, order=order), 'game.pg')
+        assert '--search=' + order in command and '--iter-shave' in command
 
 
 def test_min_t_binary_boundaries():

@@ -50,11 +50,12 @@ def commands(backends=BACKENDS):
     specs = {b.name: b for b in decomp.BACKENDS}
     result = {}
     for name in (*backends, 'zielonka'):
-        base = name.replace('-skip-chain', '') if name in SKIP_CHAIN else name
+        order = SKIP_CHAIN.get(name)
+        base = name.replace('-' + order, '') if order else name
         b = specs['pm-strahler+iter' if name == 'pm-strahler-adaptive+iter' else base]
         flags = list(b.options)
-        if name in SKIP_CHAIN:
-            flags.append('--search=skip-chain')
+        if order:
+            flags.append('--search=' + order)
         elif name == 'pm-strahler-adaptive+iter':
             flags.append('--search=lexicographic')
         if name.startswith('lifting'):

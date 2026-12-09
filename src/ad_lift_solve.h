@@ -46,7 +46,8 @@ typedef struct {
   bool fixed_t;
   /* ADAPTIVE: visit (K,t) lexicographically, with K as the outer loop. */
   bool lexicographic;
-  /* With lexicographic shaving, advance from (1,0) directly to (2,1). */
+  /* With lexicographic or monotone-table shaving, skip the remaining chain
+   * hosts. */
   bool skip_chain;
   /* ADAPTIVE: Oink integer-ratio order, starting at (1,1), skipping t=0. */
   bool ratio;

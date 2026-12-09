@@ -32,7 +32,8 @@ from lexicographic_nester import BACKENDS, bounds, winner_digest
 
 HERE = Path(__file__).resolve().parent
 ORDERS = ('lexicographic', 'ratio', 'table')
-SUPPORTED_ORDERS = (*ORDERS, 'monotone-tab', 'skip-chain')
+SHAVING_ORDERS = ('skip-chain', 'skip-chain-tab')
+SUPPORTED_ORDERS = (*ORDERS, 'monotone-tab', *SHAVING_ORDERS)
 FIXED_BACKENDS = ('AD-sym', 'AD-sym+iter', 'PM', 'PM+iter')
 BASELINES = ('zielonka', 'zielonka@oink')
 BASELINE_CONCURRENCY = 'One case at a time for both local Zielonka and Oink, including references.'
@@ -189,7 +190,7 @@ def pin_worker(directory, revision=None):
 
 
 def backends_for_order(order, backends):
-    return [b for b in backends if order != 'skip-chain' or b.endswith('+iter')]
+    return [b for b in backends if order not in SHAVING_ORDERS or b.endswith('+iter')]
 
 
 def check_capabilities(paths, backends, orders, fixed_backends, reference_algorithm):
@@ -760,8 +761,8 @@ def _run_locked(family, build_dir, seconds, memory_gib, jobs, output, orders, fi
         orders = ()
     elif not orders or len(set(orders)) != len(orders) or not set(orders) <= set(SUPPORTED_ORDERS):
         raise ValueError('Choose distinct supported search orders')
-    elif 'skip-chain' in orders and not backends_for_order('skip-chain', adaptive):
-        raise ValueError('skip-chain requires a +iter backend')
+    elif any(not backends_for_order(order, adaptive) for order in orders):
+        raise ValueError('Skip-chain searches require a +iter backend')
     explicit = {(g['id'], b): requested_pairs(g, b, pairs)
                 for g in info['games'] for b in fixed_backends if pairs is not None}
     if first_solve:

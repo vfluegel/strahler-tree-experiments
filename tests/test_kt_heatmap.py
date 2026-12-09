@@ -76,6 +76,25 @@ def test_incomplete_coverage_and_outcome_groups(tmp_path):
         'Conversion': 3, 'Memory': 2, 'Crash': 1, 'Other failures': 1, 'Missing': 1}
 
 
+def test_validate_covers_only_selected_backends(tmp_path, monkeypatch, capsys):
+    path = tmp_path / 'progress.jsonl'
+    name = 'lifting-skip-chain-tab+iter'
+    header = HEADER | dict(commands=kt.commands([name]), expected_games=1)
+    common = dict(game=GAME, attempt=1, pg_sha256=None)
+    with path.open('wb') as stream:
+        kt.append(stream, header)
+        kt.append(stream, dict(common, type='game', preparation='conversion timeout'))
+        kt.append(stream, dict(common, backend=name, outcome='conversion timeout', final_pair=None))
+    monkeypatch.setattr(maps, 'release_games', lambda _: {GAME})
+    for selected, code in [([name], 0), (['lifting', name], 1)]:
+        monkeypatch.setattr(sys, 'argv', ['kt_heatmap.py', '--set', 'keiren', '--output', str(path),
+                                          '--validate', '--backends', *selected])
+        with pytest.raises(SystemExit) as result:
+            kt.main()
+        assert result.value.code == code
+        assert f'1 of {len(selected)} backend outcomes' in capsys.readouterr().out
+
+
 @native
 @pytest.mark.parametrize('name', (*kt.BACKENDS, 'zielonka'))
 def test_verified_stats_only(name):
@@ -116,9 +135,17 @@ def test_skip_chain_stats_round_trip(tmp_path, name):
     with stats.open('w') as stream:
         subprocess.run([BUILD / binary, *flags, source], stderr=stream, timeout=5, check=True)
     row = kt.stats_summary(name, stats, 'complete', 17)
-    expected = [(1, 0), (2, 1), (2, 2), (2, 3), (2, 4), (3, 0), (3, 1), (3, 2)]
-    if name.startswith('pm-'):
-        expected.append((3, 3))
+    order = kt.SKIP_CHAIN[name]
+    pm = name.startswith('pm-')
+    if order == 'skip-chain-tab':
+        expected = [(1, 0), (4, 1), (4, 2), (4, 3)] if pm else [(1, 0), (3, 1), (3, 2)]
+    else:
+        expected = [(1, 0), (2, 1), (2, 2), (2, 3), (2, 4), (3, 0), (3, 1), (3, 2)]
+        if pm:
+            expected.append((3, 3))
+    if not pm:
+        assert f'{order.capitalize()} search: complete' in stats.read_text()
+        assert f'search={order} budget_exhausted=no' in stats.read_text()
     assert row['pairs_used'] == expected and row['final_pair'] == list(expected[-1])
     assert row['won'] == [16, 1]
 
@@ -135,8 +162,10 @@ def test_skip_chain_stats_round_trip(tmp_path, name):
         kt.record(stream, state, runs, dict(common, backend=name, outcome='complete', **row))
     _, runs = maps.read_recording(journal, 'keiren')
     assert tuple(runs) == (*kt.BACKENDS, name)
-    assert maps.visited_maxima(runs[name]) == (3, 4)
+    assert maps.visited_maxima(runs[name]) == tuple(map(max, zip(*expected)))
     assert runs[name][GAME]['winner_check'] == 'reference'
+    with pytest.raises(ValueError, match='Invalid round history'):
+        maps.check_completion(dict(row, backend=name, game=GAME, pairs_used=expected[1:]), 17)
 
 
 @pytest.mark.parametrize('vertices', ['0 0 0 0;\n', '0 0 0 0;\n0 0 0 0;\n',
@@ -397,10 +426,11 @@ def stamp(binary):
 
 
 @native
-def test_archive_listing_failures_continue_and_recover(tmp_path, monkeypatch):
+def test_archive_listing_failures_continue_and_recover(tmp_path, monkeypatch, capsys):
     parts = ('unavailable', 'empty', 'later')
     catalog = {name: {} for name in [GAME, *(f'{p}/games/recovered.gm' for p in parts[:2])]}
     monkeypatch.setattr(kt, 'keiren_index', lambda _: catalog)
+    monkeypatch.setattr(maps, 'release_games', lambda _: set(catalog))
     monkeypatch.setattr(kt.keiren, 'ARCHIVES', {part: part for part in parts})
     monkeypatch.setattr(kt.keiren, 'remote_zip', lambda part, check: zipfile.ZipFile(tmp_path / part))
     pg = (ROOT / 'tests/games/even_loop.pg').read_bytes()
@@ -432,6 +462,7 @@ def test_archive_listing_failures_continue_and_recover(tmp_path, monkeypatch):
                 archive.writestr(f'{part}/games/recovered.gm.bz2', bz2.compress(pg))
         cfg.games, cfg.max_games = re.compile('games/'), None
         kt.collect(cfg, stream, work, lambda: None)
+    assert '3 of 3 backend outcomes recorded' in capsys.readouterr().out
     _, runs = maps.read_recording(path, 'keiren')
     assert list(runs['lifting']) == [GAME]
     assert len(runs['pm-strahler']) == 3

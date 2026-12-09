@@ -43,8 +43,9 @@ bool pm_solve(PGGame const *game, PGSet const *active, PMOptions const *options,
       visit == nullptr || active->bit_count != game->vertex_count ||
       (options->monotone_table && !options->table) ||
       (options->skip_chain &&
-       (!options->lexicographic || !options->incremental ||
-        options->start_k != 0 || options->start_t != 0)) ||
+       ((!options->lexicographic && !options->monotone_table) ||
+        !options->incremental || options->start_k != 0 ||
+        options->start_t != 0)) ||
       ((options->lexicographic || options->ratio || options->table) &&
        (options->fixed || options->algorithm != PM_STRAHLER)) ||
       ((unsigned)options->lexicographic + (unsigned)options->ratio +
@@ -89,7 +90,8 @@ bool pm_solve(PGGame const *game, PGSet const *active, PMOptions const *options,
     size_t const height = (size_t)(game->max_priority / 2 + 2);
     initialized =
         options->monotone_table
-            ? parameter_monotone_init(&queue, queue.k_max, queue.t_max, height)
+            ? parameter_monotone_init(&queue, queue.k_max, queue.t_max, height,
+                                      options->skip_chain)
             : parameter_table_init(&queue, queue.k_max, queue.t_max, height);
   } else {
     queue.heap = calloc(slots, sizeof(queue.heap[0]));

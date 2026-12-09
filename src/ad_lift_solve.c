@@ -322,7 +322,7 @@ check_strahler_budget(Solver *solver, PGPlayer const player, size_t const k,
         table
             ? solver->options->monotone_table
                   ? parameter_monotone_init(queue, maximum, stats->t_full,
-                                            height)
+                                            height, solver->options->skip_chain)
                   : parameter_table_init(queue, maximum, stats->t_full, height)
             : parameter_queue_init(queue, maximum, stats->t_full);
     if (!initialized) {
@@ -512,7 +512,8 @@ solve_once(PGGame const *game, PGSet const *domain, PGSet const *host_domain,
       options->mode > AD_LIFT_HOST_TREE ||
       (options->monotone_table && !options->table) ||
       (options->skip_chain &&
-       (!options->lexicographic || !options->iter_shave)) ||
+       ((!options->lexicographic && !options->monotone_table) ||
+        !options->iter_shave)) ||
       (options->symmetric && options->mode == AD_LIFT_HOST_ADAPTIVE &&
        !options->lexicographic && !options->ratio && !options->table) ||
       options->schedule > AD_LIFT_SCHEDULE_SINGLE ||
@@ -702,7 +703,7 @@ solve_with_options(PGGame const *game, PGSet const *domain,
   }
   *result = (ADResult){0};
   if (options->skip_chain && (options->start_k != 0 || options->t != 0)) {
-    solve_error(error, "skip-chain starts at (1,0)");
+    solve_error(error, "skip-chain searches start at (1,0)");
     return false;
   }
   PGSet remaining = {0};
