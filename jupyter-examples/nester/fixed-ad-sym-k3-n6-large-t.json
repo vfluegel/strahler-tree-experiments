@@ -1,0 +1,142 @@
+{
+ "family": "nester",
+ "timeout_seconds": 3600.0,
+ "memory_gib": 8,
+ "jobs": 1,
+ "reference_algorithm": "zielonka",
+ "reference_timeout_seconds": 3600.0,
+ "memory_cap_enforced": true,
+ "report_size_cap_gib": 2,
+ "python_version": "3.14.10",
+ "source_commit": "b02d9007da1de168714512ad2aaec5b1c447a5f2",
+ "worker_bundle_sha256": "7d3f8dbbafd9914ce864812e47720b396323bd04f2e3322cbedae2a0af84cef5",
+ "worker_sha256": "5da4a99905933609aad6c95e7376147be34eba527d1a191a07c6e788a0e33228",
+ "pair_plan_sha256": "2444e5bf00558de99a30b12ccc059388ee02d0900e1a0964b082c805795d49ef",
+ "ijson_version": "3.6.0",
+ "machine": "Linux x86_64, 16 CPUs",
+ "fixture_sha256": {
+  "Nester-6": "0f4fab008559614a8e3d663bf525752ca70a62929cae538a637131595f9b68b9"
+ },
+ "pinned_fixtures": {
+  "Nester-6": "fixtures/0f4fab008559614a8e3d663bf525752ca70a62929cae538a637131595f9b68b9/Nestern=6.gm.bz2"
+ },
+ "build_provenance": {
+  "pg2adot": {
+   "source_commit": "b02d9007da1de168714512ad2aaec5b1c447a5f2",
+   "patch_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "sha256": "8ee70a2f56de53d7237e9d124f1134c75b0527d9ad0001faf2be33c6ec4d8efb"
+  }
+ },
+ "binary_sha256": {
+  "pg2adot": "8ee70a2f56de53d7237e9d124f1134c75b0527d9ad0001faf2be33c6ec4d8efb"
+ },
+ "version": "pg2adot 0.4.2.dev109+gb02d900 (git v0.4.1-109-gb02d900)",
+ "pm_algorithm": "strahler",
+ "requested_pm_backend": "simd",
+ "lifting_backends": {
+  "STRAHLER_AD_BACKEND": "auto",
+  "STRAHLER_PM_BACKEND": "simd"
+ },
+ "timing": "End-to-end worker including decompression, solve, verification, output and winner checks. Local Zielonka uses verified winner-only JSON. local_solve_seconds times the decomposition before verification.",
+ "games": [
+  "Nester-6"
+ ],
+ "orders": [],
+ "backends": [
+  "AD-sym",
+  "AD-sym+iter"
+ ],
+ "fixed_backends": [
+  "AD-sym",
+  "AD-sym+iter"
+ ],
+ "pairs": [
+  [
+   3,
+   7
+  ],
+  [
+   3,
+   8
+  ],
+  [
+   3,
+   9
+  ],
+  [
+   3,
+   10
+  ]
+ ],
+ "strpm_kernel": "unspecified",
+ "recorded_utc": "2026-12-09T21:40:29+00:00",
+ "complete": false,
+ "references": [
+  {
+   "game": "Nester-6",
+   "seconds": 2.528,
+   "timeout_seconds": 3600.0,
+   "memory_gib": 8,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": null,
+   "parameters": [
+    {},
+    {}
+   ],
+   "unresolved": 0,
+   "won": [
+    105536,
+    153919
+   ],
+   "winner_sha256": [
+    "ad95040c2239e1c9d43c83b3ca10b14b413926cb223071c0a0dc166198602320",
+    "a77c28e01f229a1fdc3baa343b8cded6e2af3c096a149b2d79e6f65689a369a5"
+   ],
+   "native_verification": true,
+   "independent_winner_check": false,
+   "reference_shape": null,
+   "metrics": {
+    "trees": [
+     {
+      "nodes": 113,
+      "leaves": 47,
+      "internal_nodes": 66,
+      "height": 11,
+      "width": 28,
+      "max_arity": 6,
+      "mean_internal_arity": 1.697,
+      "branching_nodes": 26,
+      "min_leaf_depth": 3,
+      "mean_leaf_depth": 6.383,
+      "strahler": 4
+     },
+     {
+      "nodes": 10,
+      "leaves": 1,
+      "internal_nodes": 9,
+      "height": 10,
+      "width": 1,
+      "max_arity": 1,
+      "mean_internal_arity": 1.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 10,
+      "mean_leaf_depth": 10.0,
+      "strahler": 1
+     }
+    ],
+    "shaves": []
+   },
+   "native_cli_seconds": 2.165,
+   "report_bytes": 3416074,
+   "peak_rss_mib": 38.46,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation",
+   "bitset_file": "references/f7654e4724579f344f72aa78915543af8254172606630dee23c0a564d8ac248a.winners.gz",
+   "bitset_sha256": "f7654e4724579f344f72aa78915543af8254172606630dee23c0a564d8ac248a"
+  }
+ ],
+ "rows": [],
+ "fixed_rows": [],
+ "followup_rows": []
+}
