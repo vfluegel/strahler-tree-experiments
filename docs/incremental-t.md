@@ -30,7 +30,8 @@ This inflationary operator is monotone on the product of the compatible
 position chains. At a fixed candidate label, lowering other labels
 only helps validity. If two current labels of v differ, a single compatible
 step from the smaller one cannot pass the larger one. If they agree,
-invalidity in the larger labelling implies invalidity in the smaller one.
+invalidity in the smaller labelling implies invalidity in the larger one,
+so the larger labelling steps whenever the smaller one does.
 
 Warm-start criterion: starting at a compatible labelling sigma returns
 the least fixed point mu precisely when `sigma <= mu`. Sufficiency follows
