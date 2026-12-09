@@ -322,7 +322,7 @@ check_strahler_budget(Solver *solver, PGPlayer const player, size_t const k,
         table
             ? solver->options->monotone_table
                   ? parameter_monotone_init(queue, maximum, stats->t_full,
-                                            height)
+                                            height, solver->options->skip_chain)
                   : parameter_table_init(queue, maximum, stats->t_full, height)
             : parameter_queue_init(queue, maximum, stats->t_full);
     if (!initialized) {
@@ -511,6 +511,9 @@ solve_once(PGGame const *game, PGSet const *domain, PGSet const *host_domain,
       result == nullptr || domain->bit_count != game->vertex_count ||
       options->mode > AD_LIFT_HOST_TREE ||
       (options->monotone_table && !options->table) ||
+      (options->skip_chain &&
+       ((!options->lexicographic && !options->monotone_table) ||
+        !options->iter_shave)) ||
       (options->symmetric && options->mode == AD_LIFT_HOST_ADAPTIVE &&
        !options->lexicographic && !options->ratio && !options->table) ||
       options->schedule > AD_LIFT_SCHEDULE_SINGLE ||
@@ -699,6 +702,10 @@ solve_with_options(PGGame const *game, PGSet const *domain,
     return false;
   }
   *result = (ADResult){0};
+  if (options->skip_chain && (options->start_k != 0 || options->t != 0)) {
+    solve_error(error, "skip-chain searches start at (1,0)");
+    return false;
+  }
   PGSet remaining = {0};
   ADResult history = {0};
   ADLiftOptions round_options = *options;
@@ -805,23 +812,27 @@ solve_with_options(PGGame const *game, PGSet const *domain,
       goto cleanup;
     }
     bool const adaptive = options->mode == AD_LIFT_HOST_ADAPTIVE;
-    size_t const even_k = stats->player[PG_EVEN].k;
-    size_t const odd_k = stats->player[PG_ODD].k;
-    size_t const current_k = even_k > odd_k ? even_k : odd_k;
-    bool const last_t = stats->player[0].t >= stats->t_full;
-    if (adaptive && options->ratio && queue->count != 0 && !progress) {
-      parameter_queue_advance(queue);
+    bool exhausted = false;
+    if (adaptive && !progress) {
+      if (options->ratio) {
+        parameter_queue_advance(queue);
+        exhausted = queue->count == 0;
+      } else if (options->table) {
+        parameter_table_advance(queue);
+        exhausted = !queue->ordered_valid;
+      } else if (options->lexicographic) {
+        ParameterPair next = {.k = shave->k, .t = shave->t};
+        exhausted = !parameter_lex_advance(
+            &next, lexicographic_k_max(stats, options->k), stats->t_full,
+            options->skip_chain);
+        round_options.start_k = next.k;
+        round_options.t = next.t;
+      } else {
+        exhausted = shave->t >= stats->t_full;
+        round_options.t = shave->t + 1;
+      }
     }
-    if (adaptive && options->table && !progress) {
-      parameter_table_advance(queue);
-    }
-    bool const last_host =
-        options->table ? !queue->ordered_valid
-        : options->ratio
-            ? queue->count == 0
-            : last_t && (!options->lexicographic ||
-                         current_k >= lexicographic_k_max(stats, options->k));
-    if (pg_set_empty(&remaining) || (adaptive && last_host && !progress)) {
+    if (pg_set_empty(&remaining) || exhausted) {
       if (adaptive && pg_set_empty(&remaining)) {
         stats->adaptive_complete = true;
         stats->first_complete_t = stats->player[0].t;
@@ -832,16 +843,6 @@ solve_with_options(PGGame const *game, PGSet const *domain,
       }
       succeeded = empty_residual(&remaining, result);
       goto cleanup;
-    }
-    if (adaptive && !options->ratio && !options->table) {
-      /* Advance the private round cursor, preserving the caller's start. */
-      round_options.t = progress ? stats->player[0].t
-                        : options->lexicographic && last_t
-                            ? 0
-                            : stats->player[0].t + 1;
-      if (options->lexicographic) {
-        round_options.start_k = current_k + (!progress && last_t);
-      }
     }
   }
 cleanup:

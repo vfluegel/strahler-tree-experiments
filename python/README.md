@@ -83,7 +83,12 @@ All lifting hosts are available: full/default, `tree_k` (optionally with
 `adaptive_t=True`, and `adaptive_t='incremental'`; iterative shaving is
 `iter_shave=True`. Symmetric lifting supports adaptive hosts through
 `search='lexicographic'`, `search='ratio'`, `search='table'`, or
-`search='monotone-tab'`; it rejects `adaptive_t`.
+`search='monotone-tab'`. Symmetric lifting rejects `adaptive_t`.
+Both lifting algorithms and Strahler PM accept two skip-chain orders with
+`iter_shave=True`. They repeat `(1,0)` while it removes vertices and keep the
+residual. Use `search='skip-chain'` to continue at `(2,1)` in lexicographic
+order or `search='skip-chain-tab'` to continue in monotone-tab order. Both
+skip every `(1,t>0)`.
 `search='lexicographic'` walks `(k,t)` with `k` as the outer loop and
 `t=0..floor(log2(n))` as the inner loop. It is available in
 `decompose(game, 'lifting', ...)`, `decompose(game, 'lifting-sym', ...)`

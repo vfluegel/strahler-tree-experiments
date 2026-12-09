@@ -53,6 +53,7 @@ typedef struct {
   bool ordered_valid;
   bool table_budget_skipped;
   bool monotone_table;
+  bool skip_chain;
   bool ordered_prefix;
   uint64_t monotone_prefix;
 } ParameterQueue;
@@ -166,6 +167,10 @@ static inline void parameter_table_next(ParameterQueue *queue) {
   while (queue->count != 0) {
     ParameterPair const pair = queue->heap[0];
     parameter_queue_advance(queue);
+    /* Expand the unary row so the ratio heap keeps its original order. */
+    if (queue->skip_chain && pair.k == 1) {
+      continue;
+    }
     bool const visited = (queue->seen[pair.k * queue->width + pair.t] & 2) != 0;
     if (queue->monotone_table
             ? !visited
@@ -207,14 +212,15 @@ static inline void parameter_table_advance(ParameterQueue *queue) {
   return true;
 }
 
-[[nodiscard]] static inline bool parameter_monotone_init(ParameterQueue *queue,
-                                                         size_t const k_max,
-                                                         size_t const t_max,
-                                                         size_t const height) {
+[[nodiscard]] static inline bool
+parameter_monotone_init(ParameterQueue *queue, size_t const k_max,
+                        size_t const t_max, size_t const height,
+                        bool const skip_chain) {
   if (!parameter_table_init(queue, k_max, t_max, height)) {
     return false;
   }
   queue->monotone_table = true;
+  queue->skip_chain = skip_chain;
   queue->zero_k = k_max + 1;
   queue->monotone_prefix =
       8; /* Chain, also when height is outside the table. */

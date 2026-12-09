@@ -137,6 +137,8 @@ def decompose(game, algorithm=None, *, args=None, **options):
     """Run pg2adot (default: lifting), returning certified complete/partial trees.
 
     search='lexicographic' accepts start_k/start_t; search='ratio' skips t=0.
+    search='skip-chain' with iter_shave=True advances from (1,0) to (2,1).
+    'skip-chain-tab' with iter_shave=True continues in monotone-tab order after (1,0) stalls.
     'table' orders small hosts by size; 'monotone-tab' keeps provable embeddings.
     Algorithms: zielonka, zielonka-sym, lifting, lifting-sym. Host options and
     preprocessing use the CLI's spelling, e.g. adaptive_t='incremental',
@@ -344,6 +346,8 @@ def progress_measures(game, *, args=None, **options):
     """Return the strahler-pm/1 dict of pg2pmdot rounds and prefix trees.
 
     search='lexicographic' accepts start_k/start_t; search='ratio' skips t=0.
+    search='skip-chain' with iter_shave=True advances from (1,0) to (2,1).
+    'skip-chain-tab' with iter_shave=True continues in monotone-tab order after (1,0) stalls.
     'table' orders small hosts by size; 'monotone-tab' keeps provable embeddings.
     algorithm='strahler' (default) or 'succinct'; k/t, bits, iter_shave and
     preprocessing options follow pg2pmdot. Each round keeps complete status.

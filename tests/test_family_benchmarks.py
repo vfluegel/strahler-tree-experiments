@@ -22,6 +22,16 @@ import fixed_pair_maps as fixed
 import cabp_sweep as cabp
 
 
+@pytest.mark.parametrize('order', ['skip-chain', 'skip-chain-tab'])
+def test_skip_chain_only_schedules_iterative_backends(order):
+    assert order in family.SUPPORTED_ORDERS and order not in family.ORDERS
+    methods = family.backends_for_order(order, family.BACKENDS)
+    assert set(methods) == {'PM+iter', 'AD+iter', 'AD-sym+iter'}
+    for backend in methods:
+        command = family.solver_command(dict(build_dir='build', backend=backend, order=order), 'game.pg')
+        assert '--search=' + order in command and '--iter-shave' in command
+
+
 def test_min_t_binary_boundaries():
     for cap in range(22):
         for threshold in range(cap + 2):
@@ -253,7 +263,7 @@ def test_generated_cabp_stage(monkeypatch, tmp_path, anchors, from_5):
     suffix = 'after-' + '-'.join(map(str, anchors)) if anchors else 'from-5'
     adaptive = records.pop(f'generated-adaptive-{suffix}-600s.json')
     assert adaptive['games'] == ids and adaptive['cabp_anchors'] == anchors
-    assert adaptive['orders'] == family.SUPPORTED_ORDERS and not adaptive['fixed']
+    assert adaptive['orders'] == ('lexicographic', 'ratio', 'table', 'monotone-tab') and not adaptive['fixed']
     assert adaptive.get('backends', family.BACKENDS) == family.BACKENDS and adaptive['jobs'] == 2
     serial = records.pop('generated-zielonka-serial-600s.json')
     assert serial['games'] == ids and serial['jobs'] == 1 and set(serial['backends']) == set(family.BASELINES)
@@ -966,16 +976,17 @@ def nester_mu_workspace(tmp_path, monkeypatch):
     return directory
 
 
-def test_nester_mu_exclusion_keeps_original_witnesses(nester_mu_workspace, case_request):
+@pytest.mark.parametrize(('order', 'backend'), [('table', 'AD-sym'), ('skip-chain-tab', 'AD-sym+iter')])
+def test_nester_mu_exclusion_keeps_original_witnesses(nester_mu_workspace, case_request, order, backend):
     directory = nester_mu_workspace
     args = ('nester-mu', case_request['build_dir'])
-    limits = dict(seconds=2, jobs=1, backends=['AD-sym'])
+    limits = dict(seconds=2, jobs=1, backends=[backend])
     pairs = [(3, 'tmax')]
     first = directory / 'standalone.json'
     original = family.run(*args, **limits, pairs=pairs, output=first)
     assert original['witness_recording_sha256'] == {} and original['fixed_rows'][0]['outcome'] == 'solved'
     minute = directory / 'results-60s.json'
-    family.run(*args, **limits, orders=['table'], fixed=False, output=minute)
+    family.run(*args, **limits, orders=[order], fixed=False, output=minute)
     assert family.recorded('nester-mu', first)[1] == original
     plan = family.run(*args, **limits, pairs=pairs, plan_only=True, output=directory / 'next.json')
     decision, = plan.values()

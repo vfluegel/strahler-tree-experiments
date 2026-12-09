@@ -52,18 +52,22 @@ def table_schedule(order, height, k_max, t_max):
         from gen_host_order import monotone_prefix, ratio_order
     finally:
         sys.path.pop(0)
-    cells = [(k, t) for k in range(1, min(6, height, k_max) + 1)
+    table_k = min(6, height, k_max) if height <= 1000 else 0
+    cells = [(k, t) for k in range(1, table_k + 1)
              for t in range(min(6, t_max) + 1)]
     cells.sort(key=lambda p: (host_size(*p, height, nodes=False), *p))
-    prefix = (monotone_prefix(cells, k_max, t_max) if order == 'monotone-tab' else
-              cells + [(k, 0) for k in range(7, k_max + 1)])
-    return list(dict.fromkeys([*prefix, *ratio_order(k_max, t_max)]))
+    prefix = (cells + [(k, 0) for k in range(table_k + 1, k_max + 1)] if order == 'table' else
+              monotone_prefix(cells, k_max, t_max))
+    tail = ratio_order(k_max, t_max) if t_max else []
+    if order == 'skip-chain-tab':
+        tail = [pair for pair in tail if pair[0] > 1]
+    return list(dict.fromkeys([*prefix, *tail]))
 
 
 def required_k(row, pair, game, fixed, search):
     if fixed or not row['backend'].endswith('+iter'):
         stages = [pair]
-    elif search in ('table', 'monotone-tab'):
+    elif search in ('table', 'monotone-tab', 'skip-chain-tab'):
         pm = row['backend'].startswith('PM')
         height = max(game['PM_depth']) + 1 if pm else max(game['AD_height'])
         cap = max(game['PM_k_max'] if pm else game['AD_k_max'])
@@ -149,7 +153,8 @@ def recorded_solves(directory, games, source_hashes=None, *, pm_stamp=None, witn
         if mu:
             # Validate the same bytes whose hash will identify each witness.
             from family_benchmarks import manifest, validate_document
-            if doc['pairs'] is not None or not doc['orders'] or not set(doc['orders']) <= {'table', 'monotone-tab'}:
+            orders = {'table', 'monotone-tab', 'skip-chain-tab'}
+            if doc['pairs'] is not None or not doc['orders'] or not set(doc['orders']) <= orders:
                 raise ValueError(f'Expected an adaptive table recording: {filename}')
             validate_document(manifest(directory.name, doc['games']), doc, directory, {}, {})
         else:

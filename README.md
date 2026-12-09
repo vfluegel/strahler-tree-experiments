@@ -71,6 +71,34 @@ and also creates PNGs when Graphviz is installed:
 python3 scripts/make_trees.py --backends zielonka,lifting-adaptive+iter --out trees tests/games/strahler_two.pg
 ```
 
+### Skip-chain search with iterative shaving
+
+Use `--search=skip-chain --iter-shave` with Strahler PM, lifting, or symmetric
+lifting. Each solver repeats a pair while it removes vertices. When the
+first pair `(1,0)` stalls, the same run continues on the residual game at
+`(2,1)`. It tries the remaining values through `t_max` at `k=2`, then
+starts each row from `k=3` onward at `t=0`.
+
+The skipped pairs all describe the same chain as `(1,0)`. The search is
+complete because it still reaches the universal host at the theoretical
+bounds, provided the host fits the resource limits. In our heat maps, no
+iterative run finished at a skipped pair, and PM with shaving spent about
+7,400 passes at `k=1, t>0`.
+
+Use `--search=skip-chain-tab --iter-shave` to follow the same opening with
+the [monotone-tab order](HOST-ORDER.md). Once `(1,0)` stalls, the solver keeps
+the residual and continues with the next host in the nested prefix. It then
+tries the remaining positive-`t` pairs with `k >= 2` in ratio order, up to the
+original caps. A productive round repeats its pair in both phases.
+
+In Python, pass `search='skip-chain'` or `search='skip-chain-tab'` with
+`iter_shave=True`. The family collector accepts either name in `--orders`
+for its `+iter` backends. For `scripts/kt_heatmap.py --backends`, use
+`lifting-skip-chain+iter` or `pm-strahler-skip-chain+iter` for the
+lexicographic order, and `lifting-skip-chain-tab+iter` or
+`pm-strahler-skip-chain-tab+iter` for the table order. Collection and
+`--validate` report coverage for the backends you select.
+
 ## Python and notebooks
 
 The [Jupyter notebooks](jupyter-examples/README.md) show how to build games,

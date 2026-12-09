@@ -1,6 +1,7 @@
 #define _POSIX_C_SOURCE 200809L
 
 #include <assert.h>
+#include <ctype.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <getopt.h>
@@ -66,8 +67,10 @@ static void usage(FILE *out, char *argv[]) {
           "complete; --tree-k caps K\n"
           "  --adaptive-t=incremental                    Reuse certified "
           "opponent wins as TOP\n"
-          "  --search=lexicographic|ratio|table|monotone-tab  Select adaptive "
-          "parameter order\n"
+          "  --search=lexicographic|ratio|table|monotone-tab|skip-chain|"
+          "skip-chain-tab\n"
+          "      Select the adaptive parameter order. Both skip-chain orders "
+          "require --iter-shave.\n"
           "  --start-k=K                                 First lexicographic K "
           "(default: 1)\n"
           "  --start-t=T                                 First adaptive t "
@@ -235,7 +238,7 @@ static void write_sym_stats(CLIIO *io, char const *name,
 
 static void write_lifting_stats(CLIIO *io, ADLiftSolveStats const *stats,
                                 ADLiftOptions const *options,
-                                ADResult const *result) {
+                                ADResult const *result, char const *search) {
   char const *name = options->symmetric ? "lifting-sym" : "lifting";
   fprintf(io->err, "%s: vertices=%zu t_full=%zu result=%s\n", name,
           stats->vertices, stats->t_full, result_kind(result));
@@ -255,7 +258,8 @@ static void write_lifting_stats(CLIIO *io, ADLiftSolveStats const *stats,
         k = shave->k;
       }
       fprintf(io->err, "iter-shave: round=%zu", round + 1);
-      if (options->ratio || options->table || options->start_k != 0) {
+      if (options->skip_chain || options->ratio || options->table ||
+          options->start_k != 0) {
         fprintf(io->err, " k=%zu", k);
       }
       if (options->mode == AD_LIFT_HOST_ADAPTIVE) {
@@ -272,12 +276,8 @@ static void write_lifting_stats(CLIIO *io, ADLiftSolveStats const *stats,
             name, counts->calls, counts->attractors, counts->moves,
             counts->sets, counts->certification_lifts, counts->separator);
   }
-  if (options->lexicographic || options->ratio || options->table) {
-    fprintf(io->err, "lifting: search=%s budget_exhausted=%s\n",
-            options->monotone_table ? "monotone-tab"
-            : options->table        ? "table"
-            : options->ratio        ? "ratio"
-                                    : "lexicographic",
+  if (search != nullptr) {
+    fprintf(io->err, "lifting: search=%s budget_exhausted=%s\n", search,
             stats->budget_exhausted ? "yes" : "no");
   } else if (options->mode == AD_LIFT_HOST_ADAPTIVE) {
     fputs("lifting: first_complete_t=", io->err);
@@ -406,6 +406,7 @@ int pg2adot_command(int argc, char *argv[], CLIIO *io) {
   size_t tree_k = 0;
   bool tree_t_given = false;
   size_t tree_t = 0;
+  char const *search = nullptr;
   bool adaptive_t = false;
   bool start_t_given = false;
   size_t start_t = 0;
@@ -537,21 +538,24 @@ int pg2adot_command(int argc, char *argv[], CLIIO *io) {
         return cli_error_to(io->err, argv[0], "Invalid --start-k value");
       }
       break;
-    case OPTION_SEARCH:
-      if (strcmp(parser.argument, "lexicographic") != 0 &&
-          strcmp(parser.argument, "ratio") != 0 &&
-          strcmp(parser.argument, "table") != 0 &&
-          strcmp(parser.argument, "monotone-tab") != 0) {
+    case OPTION_SEARCH: {
+      search = parser.argument;
+      bool const skip_chain = strcmp(search, "skip-chain") == 0;
+      bool const skip_chain_tab = strcmp(search, "skip-chain-tab") == 0;
+      lift_options.lexicographic =
+          skip_chain || strcmp(search, "lexicographic") == 0;
+      lift_options.ratio = strcmp(search, "ratio") == 0;
+      lift_options.monotone_table =
+          skip_chain_tab || strcmp(search, "monotone-tab") == 0;
+      lift_options.table =
+          lift_options.monotone_table || strcmp(search, "table") == 0;
+      lift_options.skip_chain = skip_chain || skip_chain_tab;
+      if (!lift_options.lexicographic && !lift_options.ratio &&
+          !lift_options.table) {
         return cli_error_to(io->err, argv[0], "Invalid --search value");
       }
-      lift_options.lexicographic =
-          strcmp(parser.argument, "lexicographic") == 0;
-      lift_options.ratio = strcmp(parser.argument, "ratio") == 0;
-      lift_options.monotone_table =
-          strcmp(parser.argument, "monotone-tab") == 0;
-      lift_options.table =
-          strcmp(parser.argument, "table") == 0 || lift_options.monotone_table;
       break;
+    }
     case OPTION_KARY:
       if (!parse_size(parser.argument, &arity) || arity == 0) {
         return cli_error_to(io->err, argv[0], "Invalid --kary value");
@@ -624,6 +628,13 @@ int pg2adot_command(int argc, char *argv[], CLIIO *io) {
   }
   static char const *const names[] = {"lifting", "zielonka", "zielonka-sym",
                                       "lifting-sym"};
+  if (lift_options.skip_chain && !lift_options.iter_shave) {
+    return cli_error_to(io->err, argv[0],
+                        "skip-chain searches require --iter-shave");
+  }
+  if (lift_options.skip_chain && (lift_options.start_k != 0 || start_t_given)) {
+    return cli_error_to(io->err, argv[0], "skip-chain searches start at (1,0)");
+  }
   if ((lift_options.lexicographic || lift_options.ratio ||
        lift_options.table) &&
       adaptive_t) {
@@ -893,19 +904,14 @@ int pg2adot_command(int argc, char *argv[], CLIIO *io) {
     if (lift_stats.budget_exhausted) {
       fprintf(io->err, "Warning: %s; the result is partial\n",
               lift_error.message);
-    } else if ((lift_options.lexicographic || lift_options.ratio ||
-                lift_options.table) &&
-               lift_stats.vertices != 0) {
+    } else if (search != nullptr && lift_stats.vertices != 0) {
       size_t const even_k = lift_stats.player[PG_EVEN].k;
       size_t const odd_k = lift_stats.player[PG_ODD].k;
       if (lift_options.ratio && even_k == 0 && odd_k == 0) {
         fputs("Ratio search: partial (no admissible pair)\n", io->err);
       } else {
-        fprintf(io->err, "%s search: %s at (K,t)=(%zu,%zu)\n",
-                lift_options.monotone_table ? "Monotone-tab"
-                : lift_options.table        ? "Table"
-                : lift_options.ratio        ? "Ratio"
-                                            : "Lexicographic",
+        fprintf(io->err, "%c%s search: %s at (K,t)=(%zu,%zu)\n",
+                toupper((unsigned char)search[0]), search + 1,
                 lift_stats.adaptive_complete ? "complete" : "partial",
                 even_k > odd_k ? even_k : odd_k, lift_stats.player[PG_EVEN].t);
       }
@@ -926,7 +932,7 @@ int pg2adot_command(int argc, char *argv[], CLIIO *io) {
               lift_stats.t_full, lift_options.k);
     }
     if (print_stats) {
-      write_lifting_stats(io, &lift_stats, &lift_options, &result);
+      write_lifting_stats(io, &lift_stats, &lift_options, &result, search);
     }
   }
 
@@ -1026,7 +1032,7 @@ int pg2adot_command(int argc, char *argv[], CLIIO *io) {
         }
         fputc('}', io->out);
       }
-      if (lift_options.ratio || lift_options.table ||
+      if (lift_options.skip_chain || lift_options.ratio || lift_options.table ||
           lift_options.start_k != 0) {
         fputs("],\"round_pairs\":[", io->out);
         for (size_t round = 0; round < result.shave_count; round++) {

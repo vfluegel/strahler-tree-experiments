@@ -55,8 +55,10 @@ static void usage(FILE *out, char *argv[]) {
         "between runs (default: off)\n"
         "  --repeat-fixed                              Repeat fixed STRPM "
         "hosts until shaving stalls; requires --k, --t, --iter-shave\n"
-        "  --search=lexicographic|ratio|table|monotone-tab  Select adaptive "
-        "parameter order\n"
+        "  --search=lexicographic|ratio|table|monotone-tab|skip-chain|"
+        "skip-chain-tab\n"
+        "      Select the adaptive parameter order. Both skip-chain orders "
+        "require --iter-shave.\n"
         "  --start-k=K --start-t=T                      First lexicographic "
         "pair (default: 1,0)\n"
         "  --stats                                     Print statistics to "
@@ -339,21 +341,24 @@ int pg2pmdot_command(int argc, char *argv[], CLIIO *io) {
       }
       start_t_given = true;
       break;
-    case OPT_SEARCH:
-      if (strcmp(parser.argument, "lexicographic") != 0 &&
-          strcmp(parser.argument, "ratio") != 0 &&
-          strcmp(parser.argument, "table") != 0 &&
-          strcmp(parser.argument, "monotone-tab") != 0) {
-        return cli_error_to(io->err, argv[0], "Invalid --search value");
-      }
+    case OPT_SEARCH: {
+      bool const skip_chain = strcmp(parser.argument, "skip-chain") == 0;
+      bool const skip_chain_tab =
+          strcmp(parser.argument, "skip-chain-tab") == 0;
       solve_options.lexicographic =
-          strcmp(parser.argument, "lexicographic") == 0;
+          skip_chain || strcmp(parser.argument, "lexicographic") == 0;
       solve_options.ratio = strcmp(parser.argument, "ratio") == 0;
       solve_options.monotone_table =
-          strcmp(parser.argument, "monotone-tab") == 0;
+          skip_chain_tab || strcmp(parser.argument, "monotone-tab") == 0;
       solve_options.table =
-          strcmp(parser.argument, "table") == 0 || solve_options.monotone_table;
+          solve_options.monotone_table || strcmp(parser.argument, "table") == 0;
+      solve_options.skip_chain = skip_chain || skip_chain_tab;
+      if (!solve_options.lexicographic && !solve_options.ratio &&
+          !solve_options.table) {
+        return cli_error_to(io->err, argv[0], "Invalid --search value");
+      }
       break;
+    }
     case OPT_STATS:
       output.stats = true;
       break;
@@ -381,6 +386,14 @@ int pg2pmdot_command(int argc, char *argv[], CLIIO *io) {
     return cli_error_to(
         io->err, argv[0],
         "--repeat-fixed requires --k, --t and --iter-shave for Strahler PM");
+  }
+  if (solve_options.skip_chain && !solve_options.incremental) {
+    return cli_error_to(io->err, argv[0],
+                        "skip-chain searches require --iter-shave");
+  }
+  if (solve_options.skip_chain &&
+      (solve_options.start_k != 0 || start_t_given)) {
+    return cli_error_to(io->err, argv[0], "skip-chain searches start at (1,0)");
   }
   if ((solve_options.lexicographic || solve_options.ratio ||
        solve_options.table) &&

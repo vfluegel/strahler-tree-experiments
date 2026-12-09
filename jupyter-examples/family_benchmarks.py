@@ -32,7 +32,8 @@ from lexicographic_nester import BACKENDS, bounds, winner_digest
 
 HERE = Path(__file__).resolve().parent
 ORDERS = ('lexicographic', 'ratio', 'table')
-SUPPORTED_ORDERS = (*ORDERS, 'monotone-tab')
+SHAVING_ORDERS = ('skip-chain', 'skip-chain-tab')
+SUPPORTED_ORDERS = (*ORDERS, 'monotone-tab', *SHAVING_ORDERS)
 FIXED_BACKENDS = ('AD-sym', 'AD-sym+iter', 'PM', 'PM+iter')
 BASELINES = ('zielonka', 'zielonka@oink')
 BASELINE_CONCURRENCY = 'One case at a time for both local Zielonka and Oink, including references.'
@@ -188,6 +189,10 @@ def pin_worker(directory, revision=None):
     return target / WORKER_FILES[0], digest
 
 
+def backends_for_order(order, backends):
+    return [b for b in backends if order not in SHAVING_ORDERS or b.endswith('+iter')]
+
+
 def check_capabilities(paths, backends, orders, fixed_backends, reference_algorithm):
     for name, path in paths.items():
         help_text = subprocess.check_output([path, '--help'], text=True, stderr=subprocess.STDOUT)
@@ -198,9 +203,10 @@ def check_capabilities(paths, backends, orders, fixed_backends, reference_algori
             methods = [b for b in backends if b.startswith('PM' if pm else 'AD')]
             needed = ['json', '--stats', '--no-verify']
             if methods:
-                if orders:
+                requested = {order for order in orders if backends_for_order(order, methods)}
+                if requested:
                     values = re.search(r'--search=([\w|-]+)', help_text)
-                    require(values and set(orders) <= set(values[1].split('|')), f'{path} lacks requested search orders')
+                    require(values and requested <= set(values[1].split('|')), f'{path} lacks requested search orders')
                 needed += (['strahler'] if pm else ['lifting', '--max-host-leaves'])
             if any(b.startswith('AD-sym') for b in methods):
                 needed.append('lifting-sym')
@@ -755,6 +761,8 @@ def _run_locked(family, build_dir, seconds, memory_gib, jobs, output, orders, fi
         orders = ()
     elif not orders or len(set(orders)) != len(orders) or not set(orders) <= set(SUPPORTED_ORDERS):
         raise ValueError('Choose distinct supported search orders')
+    elif any(not backends_for_order(order, adaptive) for order in orders):
+        raise ValueError('Skip-chain searches require a +iter backend')
     explicit = {(g['id'], b): requested_pairs(g, b, pairs)
                 for g in info['games'] for b in fixed_backends if pairs is not None}
     if first_solve:
@@ -995,7 +1003,7 @@ def _run_locked(family, build_dir, seconds, memory_gib, jobs, output, orders, fi
     with ThreadPoolExecutor(jobs) as pool:
         futures = [pool.submit(frontier, series, backend, order)
                    for order in orders for series in sorted({g['series'] for g in info['games']})
-                   for backend in adaptive]
+                   for backend in backends_for_order(order, adaptive)]
         futures.extend(pool.submit(measured, game, backend)
                        for game in info['games'] for backend in baselines)
         finish(futures)
@@ -1200,7 +1208,8 @@ def validate_document(info, doc, directory, plan, digests, stops=None):
     require(backends and len(set(backends)) == len(backends) and set(backends) <= set((*BACKENDS, *BASELINES))
             and set(fixed) <= set(FIXED_BACKENDS) & set(backends) and len(set(fixed)) == len(fixed)
             and bool(orders) == bool(adaptive) and len(set(orders)) == len(orders)
-            and set(orders) <= set(SUPPORTED_ORDERS), 'Invalid methods or orders')
+            and set(orders) <= set(SUPPORTED_ORDERS) and all(backends_for_order(o, adaptive) for o in orders),
+            'Invalid methods or orders')
     algorithm = doc.get('reference_algorithm', 'zielonka')
     require(algorithm == info.get('reference_algorithm', 'zielonka') or
             (bool(baselines) and algorithm in (None, 'zielonka@oink')), 'Invalid reference algorithm')
@@ -1229,7 +1238,7 @@ def validate_document(info, doc, directory, plan, digests, stops=None):
     expected_refs = {(gid,) for gid in games if algorithm and
                      (not plan or any(key[0] == gid and 'outcome' not in decision for key, decision in plan.items()))}
     rows = indexed(doc['rows'], ('game', 'backend', 'order'))
-    expected_rows = {(gid, b, order) for gid in games for b in adaptive for order in orders}
+    expected_rows = {(gid, b, order) for gid in games for order in orders for b in backends_for_order(order, adaptive)}
     expected_rows.update((gid, b, None) for gid in games for b in baselines)
     cells = indexed(doc['fixed_rows'], ('game', 'backend', 'k', 't'))
     followups = indexed(doc.get('followup_rows', []), ('game', 'backend', 'k', 't'))
@@ -1363,7 +1372,7 @@ def validate_document(info, doc, directory, plan, digests, stops=None):
             require(row['independent_winner_check'] is verified, 'Incorrect independent winner check')
 
     for order in orders:
-        for backend in adaptive:
+        for backend in backends_for_order(order, adaptive):
             for series in {g['series'] for g in games.values()}:
                 stopped = (stops or {}).get((backend, order))
                 gap = False
