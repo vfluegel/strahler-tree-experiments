@@ -1,0 +1,217 @@
+{
+ "family": "nester",
+ "timeout_seconds": 3600.0,
+ "memory_gib": 2,
+ "jobs": 2,
+ "reference_algorithm": "zielonka",
+ "reference_timeout_seconds": 3600.0,
+ "memory_cap_enforced": true,
+ "report_size_cap_gib": 2,
+ "python_version": "3.14.10",
+ "source_commit": "4936190fc865ad61db35fc3f9ed65bdbc5d11774",
+ "worker_bundle_sha256": "a0eae8bf16a9606567266fdf026769700acedf2ab82f88825f3d58a53447a796",
+ "worker_sha256": "eb09ca71dc5cda4fed379eae31a0e90262bbf57eef664841768faaa3cb2db3f8",
+ "pair_plan_sha256": "f9a049056f07ea42c02e630fba1b3a3e9c6abfe76b7b5d1bd8a88afafb3febf6",
+ "ijson_version": "3.6.0",
+ "machine": "Linux x86_64, 4 CPUs",
+ "fixture_sha256": {
+  "Nester-6": "0f4fab008559614a8e3d663bf525752ca70a62929cae538a637131595f9b68b9"
+ },
+ "pinned_fixtures": {
+  "Nester-6": "fixtures/0f4fab008559614a8e3d663bf525752ca70a62929cae538a637131595f9b68b9/Nestern=6.gm.bz2"
+ },
+ "build_provenance": {
+  "pg2adot": {
+   "source_commit": "4936190fc865ad61db35fc3f9ed65bdbc5d11774",
+   "patch_sha256": "0e5a0314aba5fa8dfe3cf07af065f6feacaf3cde3d024187338cc8a9490c4b3a",
+   "sha256": "51d3fee21d281a7e21c2274ca34488c0545d5173aa7ec9e050c75db49b77cfe6"
+  }
+ },
+ "binary_sha256": {
+  "pg2adot": "51d3fee21d281a7e21c2274ca34488c0545d5173aa7ec9e050c75db49b77cfe6"
+ },
+ "version": "pg2adot 0.4.2.dev72+g4936190.dirty (git v0.4.1-72-g4936190-dirty)",
+ "pm_algorithm": "strahler",
+ "requested_pm_backend": "simd",
+ "lifting_backends": {
+  "STRAHLER_AD_BACKEND": "auto",
+  "STRAHLER_PM_BACKEND": "simd"
+ },
+ "timing": "End-to-end worker including decompression, solve, verification, output and winner checks. Local Zielonka uses verified winner-only JSON. local_solve_seconds times the decomposition before verification.",
+ "games": [
+  "Nester-6"
+ ],
+ "orders": [],
+ "backends": [
+  "AD-sym",
+  "AD-sym+iter"
+ ],
+ "fixed_backends": [
+  "AD-sym",
+  "AD-sym+iter"
+ ],
+ "pairs": [
+  [
+   3,
+   4
+  ],
+  [
+   3,
+   5
+  ],
+  [
+   3,
+   6
+  ]
+ ],
+ "strpm_kernel": "unspecified",
+ "recorded_utc": "2026-12-09T09:33:02+00:00",
+ "complete": true,
+ "references": [
+  {
+   "game": "Nester-6",
+   "seconds": 5.048,
+   "timeout_seconds": 3600.0,
+   "memory_gib": 2,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": null,
+   "parameters": [
+    {},
+    {}
+   ],
+   "unresolved": 0,
+   "won": [
+    105536,
+    153919
+   ],
+   "winner_sha256": [
+    "ad95040c2239e1c9d43c83b3ca10b14b413926cb223071c0a0dc166198602320",
+    "a77c28e01f229a1fdc3baa343b8cded6e2af3c096a149b2d79e6f65689a369a5"
+   ],
+   "native_verification": true,
+   "independent_winner_check": false,
+   "reference_shape": null,
+   "metrics": {
+    "trees": [
+     {
+      "nodes": 113,
+      "leaves": 47,
+      "internal_nodes": 66,
+      "height": 11,
+      "width": 28,
+      "max_arity": 6,
+      "mean_internal_arity": 1.697,
+      "branching_nodes": 26,
+      "min_leaf_depth": 3,
+      "mean_leaf_depth": 6.383,
+      "strahler": 4
+     },
+     {
+      "nodes": 10,
+      "leaves": 1,
+      "internal_nodes": 9,
+      "height": 10,
+      "width": 1,
+      "max_arity": 1,
+      "mean_internal_arity": 1.0,
+      "branching_nodes": 0,
+      "min_leaf_depth": 10,
+      "mean_leaf_depth": 10.0,
+      "strahler": 1
+     }
+    ],
+    "shaves": []
+   },
+   "native_cli_seconds": 4.37,
+   "report_bytes": 3416090,
+   "peak_rss_mib": 37.2,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation",
+   "bitset_file": "references/f7654e4724579f344f72aa78915543af8254172606630dee23c0a564d8ac248a.winners.gz",
+   "bitset_sha256": "f7654e4724579f344f72aa78915543af8254172606630dee23c0a564d8ac248a"
+  }
+ ],
+ "rows": [],
+ "fixed_rows": [
+  {
+   "game": "Nester-6",
+   "backend": "AD-sym",
+   "order": null,
+   "seconds": 3600.01,
+   "timeout_seconds": 3600.0,
+   "memory_gib": 2,
+   "outcome": "timeout",
+   "stage": "native solve and JSON output",
+   "k": 3,
+   "t": 4,
+   "estimated_host_bytes": 35425552
+  },
+  {
+   "game": "Nester-6",
+   "backend": "AD-sym",
+   "order": null,
+   "seconds": 3600.017,
+   "timeout_seconds": 3600.0,
+   "memory_gib": 2,
+   "outcome": "timeout",
+   "stage": "native solve and JSON output",
+   "k": 3,
+   "t": 5,
+   "estimated_host_bytes": 89808144
+  },
+  {
+   "game": "Nester-6",
+   "backend": "AD-sym+iter",
+   "order": null,
+   "seconds": 3600.009,
+   "timeout_seconds": 3600.0,
+   "memory_gib": 2,
+   "outcome": "timeout",
+   "stage": "native solve and JSON output",
+   "k": 3,
+   "t": 4,
+   "estimated_host_bytes": 35425552
+  },
+  {
+   "game": "Nester-6",
+   "backend": "AD-sym",
+   "order": null,
+   "seconds": 3600.03,
+   "timeout_seconds": 3600.0,
+   "memory_gib": 2,
+   "outcome": "timeout",
+   "stage": "native solve and JSON output",
+   "k": 3,
+   "t": 6,
+   "estimated_host_bytes": 217791760
+  },
+  {
+   "game": "Nester-6",
+   "backend": "AD-sym+iter",
+   "order": null,
+   "seconds": 3600.015,
+   "timeout_seconds": 3600.0,
+   "memory_gib": 2,
+   "outcome": "timeout",
+   "stage": "native solve and JSON output",
+   "k": 3,
+   "t": 5,
+   "estimated_host_bytes": 89808144
+  },
+  {
+   "game": "Nester-6",
+   "backend": "AD-sym+iter",
+   "order": null,
+   "seconds": 3600.026,
+   "timeout_seconds": 3600.0,
+   "memory_gib": 2,
+   "outcome": "timeout",
+   "stage": "native solve and JSON output",
+   "k": 3,
+   "t": 6,
+   "estimated_host_bytes": 217791760
+  }
+ ],
+ "followup_rows": []
+}
