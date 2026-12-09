@@ -2,6 +2,30 @@
 
 Notebook 12 reads `keiren.jsonl` and `syntcomp.jsonl` offline. The campaign allowed 60 s per game and backend, with two jobs at a time and 2 GiB per solver. If a campaign file is missing, the notebook labels the five-second smoke sample separately.
 
+Plain AD (`lifting`) uses the universal host. For a game with N vertices it sets
+`t = floor(log2 N)` and chooses `K = min(H, t+1)` for each player's priority-derived
+height H. The recorded k is the larger of those two caps. All 461 Keiren and 213
+SYNTCOMP completions satisfy both formulas. Of the 288 plain-AD completions with
+t above 8, 258 have k of 1 or 2. The largest caps occur on different games.
+The sole t=23 occurs at k=1, and all four k=6 completions use t=8. Notebook 12 shows
+these caps separately. Plain
+AD never searches for a smaller host. [Host selection](../../../src/ad_lift_solve.c)
+
+| Largest search endpoints (max k and max t separately) | Keiren k | Keiren t | SYNTCOMP k | SYNTCOMP t |
+| --- | ---: | ---: | ---: | ---: |
+| Plain PM | 4 | 9 | 4 | 7 |
+| AD+iter | 2 | 2 | 3 | 3 |
+| PM+iter | 3 | 6 | 2 | 6 |
+
+Only the two Keiren encodings of nine-disk Towers of Hanoi reach t above 8 in
+plain PM. Both finish at (2,9), with depth 1 for both players. Each player counts
+one priority. The finite measure then works as a counter with one leading zero
+and up to t additional bits, or 2^(t+1) − 1 possible ranks. A shortest nine-disk
+transfer takes 511 moves. The recorded Even trees occupy 513 distinct ranks in
+the PGSolver game and 514 in the model-checking game. The t=8 host has only 511.
+[PM lift](../../../src/pm_lift.c) · [Canonical bitstrings](../../../docs/host-monotonicity.md#constructing-the-embedding) ·
+[PGSolver tree counts](../../../keiren/pgsolver-5.md) · [Model-checking tree counts](../../../keiren/modelchecking-3.md)
+
 These commands check the committed rows and print the outcome counts from the repository root.
 
 ```sh
@@ -22,7 +46,21 @@ nice -n 19 systemd-run --user --scope -q -p MemoryMax=2G timeout -k 2 110 \
   --heatmap-stats --destination .cache/cabp/native-new-kt-stats
 ```
 
-With the staged build, run these campaigns **one at a time**. Each solver, local reference, conversion and metadata subprocess has its own 60-second and 2 GiB address-space limit. The enclosing scope limits the whole campaign to 2 GiB. Backend time includes launch, input parsing, solving, verification and writing statistics. The CLI skips all DOT output, including intermediate PM shaving rounds.
+The published journals used collector revision `e942d14`. From a checkout at that
+revision with the staged build, the campaign ran Keiren then SYNTCOMP under
+these settings (use a fresh output when reproducing it).
+
+```sh
+for set in keiren syntcomp; do
+  nice -n 19 systemd-run --user --scope -q -p MemoryMax=5G -p TasksMax=64 \
+    python3 scripts/kt_heatmap.py --set "$set" --seconds 60 --jobs 2 --scratch-mib 4096 \
+    --output ".cache/kt-heatmap/${set}-2jobs.jsonl"
+done
+```
+
+The following serial recipe starts a separate experiment with the current
+collector. Resume requires the original collector hashes and matching header settings.
+Run the two commands one at a time. Each solver, local reference, conversion and metadata subprocess has its own 60-second and 2 GiB address-space limit. The enclosing scope limits the whole campaign to 2 GiB. Backend time includes launch, input parsing, solving, verification and writing statistics. The CLI skips all DOT output, including intermediate PM shaving rounds.
 
 ```sh
 nice -n 19 systemd-run --user --scope -q -p MemoryMax=2G \
@@ -40,14 +78,14 @@ Use `--games REGEX`, `--max-games N` and `--backends NAME ...` to select a subse
 | `lifting-adaptive+iter` | AD `--adaptive-t --iter-shave` with K = min(H, t+1) for each player |
 | `pm-strahler-adaptive+iter` | PM `--iter-shave --search=lexicographic` starting at (1,0) |
 
-Both players run with verification enabled. Initial shaving and compression are off. AD uses the Keiren host-leaf limit. PM requests SIMD with native fallback. Each completed game contributes at its last productive pair, including vertices won by attraction. The cell uses the larger effective player bound and shared t. AD retains the original host heights throughout shaving. `parameters` records each player's terminal bounds and `pairs_used` records distinct iterative pairs in order of first visit. A non-completion has a null final pair.
+Both players run with verification enabled. Initial shaving and compression are off. AD uses the Keiren host-leaf limit. PM requests SIMD with native fallback. Each completed search contributes at its last productive pair, including vertices won by attraction. The cell uses the larger effective player bound and shared t. AD retains the original host heights throughout shaving. `parameters` records each player's terminal bounds and `pairs_used` records distinct iterative pairs in order of first visit. A non-completion has a null final pair.
 
 ## Input and winner checks
 
 - **Keiren.** The range reader streams one compressed member of the Figshare v1 archives at a time. The pinned results CSV supplies graph dimensions and published start winners. Missing dimensions use a separately capped metadata pass. If that pass fails on a Keiren PG, its diagnostic is recorded and the backends can still attempt the game. Before extraction, the collector skips games whose two adjacency arrays, offset arrays and vertex table already require the full address-space budget. It skips both AD methods and local Zielonka when the number of distinct priorities and the maximum priority's parity prove the compact maximum exceeds 1024. The 1,037-game index establishes 20 input-memory skips on the 64-bit build and 115 additional AD depth skips. Each skip contributes an outcome to the requested backend's denominator. [Keiren v1](https://doi.org/10.6084/m9.figshare.6004130.v1)
 - **SYNTCOMP.** The collector verifies the v2026 ZIP digest and hashes the extracted eHOA. Five of its 484 members declare an acceptance type the pinned Knor rejects. Each receives an `unsupported acceptance` outcome. On supported inputs, Knor's zero exit is followed by a check of the vertex count, complete records, ordered dense IDs and successor ranges. Only then is the PG hashed and published for solving. [v2026 release](https://github.com/SYNTCOMP/benchmarks/releases/tag/v2026)
 - **References.** The two `FLCTLStarLimitClosuren=1` variants use the documented upstream Oink start winner and Even/Odd counts, with the original published Boolean retained in the game checkpoint as `published_start`. Other Keiren games use the published start winner when available. All other inputs use a local verified Zielonka reference when feasible. [Keiren winner discrepancies](../../../KEIREN.md)
-- **Maps.** The reader directly compares the start winner and both region sizes across all completed backends on the same PG hash. A disagreement with an applicable reference or between any two completions excludes the whole game's completions from all six maps. Raw pairs, winners and references remain in the journal and the notebook's contradiction table. Peer-only agreement and unchecked solitary completions have separate counts. These checks cover start winners and cardinalities. Vertex-by-vertex agreement is unmeasured.
+- **Maps.** The reader directly compares the start winner and both region sizes across all completed backends on the same PG hash. A disagreement with an applicable reference or between any two completions excludes the whole game's completions from the cap table and all search maps. Raw pairs, winners and references remain in the journal and the notebook's contradiction table. Peer-only agreement and unchecked solitary completions have separate counts. These checks cover start winners and cardinalities. Vertex-by-vertex agreement is unmeasured.
 
 ## Checkpoints, scratch and retries
 

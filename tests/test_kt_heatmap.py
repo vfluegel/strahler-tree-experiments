@@ -243,6 +243,13 @@ def test_native_scratch_limit_is_hard(tmp_path):
     assert result['outcome'] == 'complete' and out.read_text().split() == [str(limit)] * 2
 
 
+def single_vertex_completion(name):
+    fields = dict(k=1, depth=1) if name.startswith('pm-') else dict(K=1, H=1)
+    return dict(outcome='complete', final_pair=[1, 0], won=[1, 0], start_winner='even',
+                parameters={p: dict(fields, t=0) for p in kt.PLAYERS},
+                pairs_used=[[1, 0]] if name in maps.ITERATIVE else None)
+
+
 def measure_local(tmp_path, cfg, pg):
     path = tmp_path / 'journal'
     work = tmp_path / 'scratch'
@@ -265,7 +272,7 @@ def test_restore_failure_preserves_measurements_until_hash_matches(tmp_path, mon
     def solve(name, command, game, *unused):
         assert game.read_bytes() == pg
         calls.append(name)
-        return dict(outcome='complete', final_pair=[1, 0], won=[1, 0], start_winner='even')
+        return single_vertex_completion(name)
 
     monkeypatch.setattr(kt, 'solve', solve)
     measure_local(tmp_path, cfg, pg)
@@ -309,8 +316,7 @@ def test_retry_only_failed_solver_on_pinned_pg(tmp_path, monkeypatch, failed):
             return dict(outcome='timeout', seconds=5)
         if failed == 'pm-strahler' and name == 'lifting':
             return dict(outcome='partial', seconds=1)
-        return dict(outcome='complete', final_pair=[1, 0], won=[1, 0], start_winner='even',
-                    seconds=len(calls))
+        return single_vertex_completion(name) | dict(seconds=len(calls))
 
     monkeypatch.setattr(kt, 'solve', solve)
     records = measure_local(tmp_path, cfg, pg)
@@ -408,3 +414,53 @@ def test_stats_preflight_rejects_stamped_old_build_before_dataset(tmp_path, monk
         with pytest.raises(ValueError, match='--format=stats preflight failed.*unknown option'):
             kt.collect(cfg, stream, work, lambda: None)
         assert stream.tell() == 0
+
+
+@pytest.mark.parametrize('dataset,expected', [('keiren', 461), ('syntcomp', 213)])
+def test_published_universal_hosts(dataset, expected):
+    header, runs = maps.read_recording(kt.DATA / f'{dataset}.jsonl', dataset, strict=True)
+    assert maps.campaign_status(dataset, kt.COUNTS[dataset], header['attempted_games'], runs)[0]
+    assert all(maps.summary(rows)[3] == 0 for rows in runs.values())
+    solved = [r for r in runs['lifting'].values() if r['outcome'] == 'complete']
+    assert len(solved) == expected
+    for row in solved:
+        t = row['vertices'].bit_length() - 1
+        assert row['final_pair'][1] == t
+        for p in row['parameters'].values():
+            assert (p['t'], p['K']) == (t, min(p['H'], t + 1))
+
+
+def test_replay_checks_completed_pairs_counts_and_game_replacement():
+    rows = {b: {} for b in kt.BACKENDS}
+    state = {}
+    checkpoint = dict(type='game', attempt=1, game=GAME, pg_sha256='a' * 64,
+                      vertices=2, preparation='ready', reference={'start_winner': 'even'})
+    maps.apply_record(state, rows, checkpoint)
+    backend = 'pm-strahler-adaptive+iter'
+    row = dict(game=GAME, backend=backend, attempt=1, pg_sha256=checkpoint['pg_sha256'],
+               outcome='complete', final_pair=[2, 1], won=[2, 0], start_winner='even',
+               parameters={side: dict(k=2, t=1, depth=1) for side in kt.PLAYERS},
+               pairs_used=[[1, 0], [2, 1]])
+    for change in (dict(final_pair=[1, 1]), dict(pairs_used=[[1, 0]]), dict(won=[3, 0]),
+                   dict(won=[3, -1]), dict(start_winner='odd')):
+        with pytest.raises(ValueError):
+            maps.apply_record(state, rows, row | change)
+    maps.apply_record(state, rows, row)
+    with pytest.raises(ValueError, match='checkpoint sequence'):
+        maps.apply_record(state, rows, checkpoint | dict(attempt=2))
+    assert rows[backend][GAME]['final_pair'] == [2, 1]
+
+
+def test_historical_completion_consistency(tmp_path):
+    header = dict(HEADER, schema=1)
+    row = dict(single_vertex_completion('lifting'), game=GAME, backend='lifting', vertices=1,
+               reference={'start_winner': 'even'}, pg_sha256='a' * 64)
+    path = tmp_path / 'old.jsonl'
+    with path.open('wb') as stream:
+        for record in (header, row):
+            kt.append(stream, record)
+    assert maps.read_recording(path, 'keiren')[1]['lifting'][GAME]['winner_check'] == 'reference'
+    with path.open('ab') as stream:
+        kt.append(stream, dict(row, game='other', final_pair=[6, 23]))
+    with pytest.raises(ValueError, match='Invalid final pair'):
+        maps.read_recording(path, 'keiren')

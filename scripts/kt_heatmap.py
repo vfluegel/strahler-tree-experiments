@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Collect final host pairs on the Keiren v1 and SYNTCOMP v2026 selections."""
+"""Collect host parameters on Keiren v1 and SYNTCOMP v2026.
+
+Plain lifting uses the universal host: t=floor(log2 N), K_p=min(H_p,t+1).
+PM and the two iterative searches record the pair at completion."""
 import argparse
 import bz2
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -28,7 +31,7 @@ ROOT = decomp.ROOT
 sys.path.insert(0, str(ROOT / 'jupyter-examples'))
 from family_benchmarks import pin_binary, pin_file, sha256
 import kt_maps
-from kt_maps import OINK, apply_record, retryable_outcome
+from kt_maps import OINK, apply_record, joint_pair, retryable_outcome
 
 DATA = ROOT / 'jupyter-examples/data/kt-heatmap'
 CACHE = ROOT / '.cache/kt-heatmap'
@@ -212,13 +215,6 @@ def stats_summary(name, path, outcome, vertices):
         raise ValueError('Complete run has no productive pair')
     return dict(final_pair=final if outcome == 'complete' else None, parameters=parameters,
                 pairs_used=used, start_winner=start, won=won)
-
-
-def joint_pair(parameters, key):
-    even, odd = (parameters[p] for p in PLAYERS)
-    if even['t'] != odd['t']:
-        raise ValueError('Players have different t')
-    return [max(even[key], odd[key]), even['t']]
 
 
 def knor_info(pg):
@@ -642,7 +638,6 @@ def main():
 
     def stop(signum, frame):
         cancelled.set()
-        raise KeyboardInterrupt
 
     signal.signal(signal.SIGTERM, stop)
     signal.signal(signal.SIGINT, stop)

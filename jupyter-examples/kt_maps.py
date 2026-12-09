@@ -6,7 +6,7 @@ import json
 LABELS = {'lifting': 'AD', 'pm-strahler': 'PM', 'lifting-adaptive+iter': 'AD adaptive + iter',
           'pm-strahler-adaptive+iter': 'PM adaptive + iter'}
 SETS = {'keiren': 'Keiren', 'syntcomp': 'SYNTCOMP 2026'}
-COMPARISONS = [('lifting', 'pm-strahler'), ('lifting-adaptive+iter', 'pm-strahler-adaptive+iter')]
+ITERATIVE = ('lifting-adaptive+iter', 'pm-strahler-adaptive+iter')
 
 
 # KEIREN.md records upstream Oink's start winner and winning counts on these members.
@@ -20,13 +20,55 @@ def retryable_outcome(outcome, *, reference=False):
     return outcome not in ('complete', 'unsupported acceptance', 'input memory limit', 'priority depth limit')
 
 
+def joint_pair(parameters, key):
+    even, odd = (parameters[p] for p in ('even', 'odd'))
+    if even['t'] != odd['t']:
+        raise ValueError('Players have different t')
+    return [max(even[key], odd[key]), even['t']]
+
+
+def check_completion(row, vertices):
+    name = row['backend']
+    pm = name.startswith('pm-')
+    k_field, height_field = ('k', 'depth') if pm else ('K', 'H')
+    parameters = row.get('parameters')
+    won = row.get('won')
+    winner = row.get('start_winner')
+    if not (isinstance(won, list) and len(won) == 2 and all(type(n) is int and n >= 0 for n in won)
+            and winner in ('even', 'odd') and won[int(winner == 'odd')] > 0
+            and (vertices is None or sum(won) == vertices)):
+        raise ValueError(f'Invalid winner counts for {row["game"]}, {name}')
+    if not isinstance(parameters, dict) or set(parameters) != {'even', 'odd'}:
+        raise ValueError(f'Missing player parameters for {row["game"]}, {name}')
+    for side in parameters.values():
+        if not (isinstance(side, dict) and all(type(side.get(f)) is int for f in (k_field, height_field, 't'))
+                and side['t'] >= 0 and 1 <= side[k_field] <= side[height_field] + int(pm)
+                and (pm or side[k_field] == min(side['H'], side['t'] + 1))):
+            raise ValueError(f'Invalid player parameters for {row["game"]}, {name}')
+    pair = joint_pair(parameters, k_field)
+    if (row['final_pair'] != pair or not all(type(n) is int for n in row['final_pair'])
+            or (name == 'lifting' and pair[1] != sum(won).bit_length() - 1)):
+        raise ValueError(f'Invalid final pair for {row["game"]}, {name}')
+    history = row.get('pairs_used')
+    if name in ITERATIVE:
+        if not (isinstance(history, list) and history and all(
+                isinstance(p, (tuple, list)) and len(p) == 2 and all(type(n) is int for n in p)
+                and p[0] >= 1 and p[1] >= 0 for p in history)
+                and list(history[-1]) == pair and len(set(map(tuple, history))) == len(history)):
+            raise ValueError(f'Invalid round history for {row["game"]}, {name}')
+    elif history is not None:
+        raise ValueError(f'Unexpected round history for {row["game"]}, {name}')
+
+
 def apply_record(checkpoints, runs, row):
     if row.get('type') == 'archive_error':
         return
     game = row['game']
     previous = checkpoints.get(game)
     if row.get('type') == 'game':
-        if row['attempt'] != (previous['attempt'] + 1 if previous else 1):
+        if (row['attempt'] != (previous['attempt'] + 1 if previous else 1)
+                or (previous and (previous['preparation'] == 'ready'
+                                  or not retryable_outcome(previous['preparation'])))):
             raise ValueError(f'Invalid checkpoint sequence for {game}')
         for field in ('pg_sha256', 'ehoa_sha256'):
             if previous and previous.get(field) and previous[field] != row.get(field):
@@ -57,10 +99,12 @@ def apply_record(checkpoints, runs, row):
                 rows[game]['reference'] = row['reference']
         return
     rows = runs[row['backend']]
-    if ((row['outcome'] == 'complete') != bool(row['final_pair'])
+    if ((row['outcome'] == 'complete') != (row['final_pair'] is not None)
             or (previous['preparation'] == 'ready' and previous.get('reference') is None)
             or (row['final_pair'] and (not row['pg_sha256'] or previous['preparation'] != 'ready'))):
         raise ValueError(f'Invalid measurement for {game}, {row["backend"]}')
+    if row['outcome'] == 'complete':
+        check_completion(row, previous.get('vertices'))
     rows[game] = previous | row
 
 
@@ -106,8 +150,10 @@ def read_recording(path, dataset, *, strict=False):
                 apply_record(checkpoints, runs, row)
             else:  # Historical DOT-timed samples.
                 rows = runs[row['backend']]
-                if row['game'] in rows or (row['outcome'] == 'complete') != bool(row['final_pair']):
+                if row['game'] in rows or (row['outcome'] == 'complete') != (row['final_pair'] is not None):
                     raise ValueError(f'Invalid measurement for {row["game"]}, {row["backend"]}')
+                if row['outcome'] == 'complete':
+                    check_completion(row, row.get('vertices'))
                 if dataset == 'keiren' and row['game'] in OINK:
                     row['reference'] = dict(source='Oink (KEIREN.md)', start_winner='even',
                                             won=OINK[row['game']], published=row['reference'])
@@ -151,32 +197,24 @@ def histogram(rows, games):
 
 
 def pair_notes(runs, counts):
-    for ad, pm in COMPARISONS:
-        sentences = []
-        for b in (ad, pm):
-            if counts[b]:
-                pair, n = counts[b].most_common(1)[0]
-                total = counts[b].total()
-                if b == ad:
-                    sentences.append(f'{LABELS[b]} finished most often at {pair}, on {n:,} of {total:,} solves.')
-                else:
-                    sentences.append(f'For {LABELS[b]} the busiest cell was {pair}, with {n:,} of {total:,}.')
-        if not sentences:
-            continue
-        # Report the widest observed t gap on a shared solve; break ties by k and then path.
-        examples = []
-        for game in runs[ad].keys() & runs[pm].keys():
-            a, p = runs[ad][game], runs[pm][game]
-            if (a['final_pair'] and p['final_pair'] and a['final_pair'] != p['final_pair']
-                    and 'contradiction' not in (a['winner_check'], p['winner_check'])):
-                ka, ta = a['final_pair']
-                kp, tp = p['final_pair']
-                examples.append((abs(ta - tp), abs(ka - kp), game))
-        if examples:
-            _, _, game = max(examples)
-            a, p = (tuple(runs[b][game]['final_pair']) for b in (ad, pm))
-            sentences.append(f'On `{game}`, AD finished at {a} and PM at {p}.')
-        yield ' '.join(sentences)
+    for name, cells in counts.items():
+        if cells:
+            pair, n = cells.most_common(1)[0]
+            yield f'{LABELS[name]} finished most often at {pair}, on {n:,} of {cells.total():,} solves.'
+
+    ad, pm = ITERATIVE
+    examples = []
+    for game in runs[ad].keys() & runs[pm].keys():
+        a, p = runs[ad][game], runs[pm][game]
+        if (a['final_pair'] and p['final_pair'] and a['final_pair'] != p['final_pair']
+                and 'contradiction' not in (a['winner_check'], p['winner_check'])):
+            ka, ta = a['final_pair']
+            kp, tp = p['final_pair']
+            examples.append((abs(ta - tp), abs(ka - kp), game))
+    if examples:
+        _, _, game = max(examples)
+        a, p = (tuple(runs[b][game]['final_pair']) for b in ITERATIVE)
+        yield f'On `{game}`, AD+iter finished at {a} and PM+iter at {p}.'
 
 
 def heatmap(title, counts, k_max, t_max, scale, *, signed=False, unsolved=None):

@@ -79,6 +79,8 @@ class NotebooksZip(unittest.TestCase):
                     'HOST-ORDER.md': '# Host sizes\n\n[Counts](experimental/host-order/sizes.csv)\n',
                     'docs/incremental-t.md': '# Technical notes\n',
                     'docs/host-monotonicity.md': '# Embedding bound\n',
+                    'src/ad_lift_solve.c': '/* AD host selection */\n',
+                    'src/pm_lift.c': '/* PM counter semantics */\n',
                     'scripts/incremental_t.py': '# Embedding witness\n',
                     'scripts/find_disagreements.py': '# Research helper\n',
                     'examples/README.md': '# Counterexamples\n',

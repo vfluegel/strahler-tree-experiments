@@ -28,6 +28,7 @@ name = f'strahler-notebooks-{version}'
 archive = output / f'{name}.zip'
 shared = ('keiren/results.csv', 'KEIREN.md', 'HOST-ORDER.md', 'docs/incremental-t.md', 'docs/host-monotonicity.md',
           'experimental/host-order/sizes.csv', 'experimental/host-order/summary.json',
+          'src/ad_lift_solve.c', 'src/pm_lift.c',
           'scripts/incremental_t.py', 'scripts/find_disagreements.py',
           'examples/README.md', 'examples/ad-nonmonotone.pg', 'examples/strpm-nonmonotone.pg',
           'examples/strpm-nonstrict-tail.pg')

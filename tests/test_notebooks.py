@@ -189,11 +189,16 @@ def test_kt_heatmap_saved_counts_match_full_journals():
 
     doc = json.loads((EXAMPLES / '12-kt-heatmap.ipynb').read_bytes())
     cell = next(c for c in doc['cells'] if c['id'] == 'maps')
-    panels = [ElementTree.fromstring(''.join(html)).findall('table') for out in cell['outputs']
+    panels = [ElementTree.fromstring(''.join(html)) for out in cell['outputs']
               if (html := out.get('data', {}).get('text/html'))]
-    count_maps = [tables for tables in panels if tables[0].find('tfoot') is not None]
-    for dataset, tables in zip(SETS, count_maps, strict=True):
+    count_maps = [p.findall('table') for p in panels if p.tag == 'div']
+    cap_tables = [p for p in panels if p.findtext('thead/tr/th') == 'Plain AD universal host cap k']
+    for dataset, tables, caps in zip(SETS, count_maps, cap_tables, strict=True):
         _, runs = read_recording(EXAMPLES / 'data/kt-heatmap' / f'{dataset}.jsonl', dataset, strict=True)
+        universal = runs.pop('lifting')
+        assert {int(k.text): int(n.text) for k, n in caps.findall('tbody/tr')} == Counter(
+            r['final_pair'][0] for r in universal.values()
+            if r['outcome'] == 'complete' and r['winner_check'] != 'contradiction')
         for (backend, rows), grid in zip(runs.items(), tables, strict=True):
             assert grid.findtext('caption') == LABELS[backend]
             ts = [int(th.text) for th in grid.findall('thead/tr/th')[1:]]
