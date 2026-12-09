@@ -71,6 +71,20 @@ and also creates PNGs when Graphviz is installed:
 python3 scripts/make_trees.py --backends zielonka,lifting-adaptive+iter --out trees tests/games/strahler_two.pg
 ```
 
+### Skip-chain search with iterative shaving
+
+Use `--search=skip-chain --iter-shave` with Strahler PM, lifting, or symmetric
+lifting. Each solver repeats a pair while it removes vertices. When the
+first pair `(1,0)` stalls, the same run continues on the residual game at
+`(2,1)`. It tries the remaining values through `t_max` at `k=2`, then
+starts each row from `k=3` onward at `t=0`.
+
+The skipped pairs all describe the same chain as `(1,0)`. The search is
+complete because it still reaches the universal host at the theoretical
+bounds, provided the host fits the resource limits. In our heat maps, no
+iterative run finished at a skipped pair, and PM with shaving spent about 7,400 passes at
+`k=1, t>0`. In Python, pass `search='skip-chain', iter_shave=True`.
+
 ## Python and notebooks
 
 The [Jupyter notebooks](jupyter-examples/README.md) show how to build games,

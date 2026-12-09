@@ -66,8 +66,9 @@ static void usage(FILE *out, char *argv[]) {
           "complete; --tree-k caps K\n"
           "  --adaptive-t=incremental                    Reuse certified "
           "opponent wins as TOP\n"
-          "  --search=lexicographic|ratio|table|monotone-tab  Select adaptive "
-          "parameter order\n"
+          "  --search=lexicographic|ratio|table|monotone-tab|skip-chain  "
+          "Select adaptive "
+          "parameter order (skip-chain requires --iter-shave)\n"
           "  --start-k=K                                 First lexicographic K "
           "(default: 1)\n"
           "  --start-t=T                                 First adaptive t "
@@ -255,7 +256,8 @@ static void write_lifting_stats(CLIIO *io, ADLiftSolveStats const *stats,
         k = shave->k;
       }
       fprintf(io->err, "iter-shave: round=%zu", round + 1);
-      if (options->ratio || options->table || options->start_k != 0) {
+      if (options->skip_chain || options->ratio || options->table ||
+          options->start_k != 0) {
         fprintf(io->err, " k=%zu", k);
       }
       if (options->mode == AD_LIFT_HOST_ADAPTIVE) {
@@ -277,6 +279,7 @@ static void write_lifting_stats(CLIIO *io, ADLiftSolveStats const *stats,
             options->monotone_table ? "monotone-tab"
             : options->table        ? "table"
             : options->ratio        ? "ratio"
+            : options->skip_chain   ? "skip-chain"
                                     : "lexicographic",
             stats->budget_exhausted ? "yes" : "no");
   } else if (options->mode == AD_LIFT_HOST_ADAPTIVE) {
@@ -538,13 +541,16 @@ int pg2adot_command(int argc, char *argv[], CLIIO *io) {
       }
       break;
     case OPTION_SEARCH:
-      if (strcmp(parser.argument, "lexicographic") != 0 &&
+      if (strcmp(parser.argument, "skip-chain") != 0 &&
+          strcmp(parser.argument, "lexicographic") != 0 &&
           strcmp(parser.argument, "ratio") != 0 &&
           strcmp(parser.argument, "table") != 0 &&
           strcmp(parser.argument, "monotone-tab") != 0) {
         return cli_error_to(io->err, argv[0], "Invalid --search value");
       }
+      lift_options.skip_chain = strcmp(parser.argument, "skip-chain") == 0;
       lift_options.lexicographic =
+          lift_options.skip_chain ||
           strcmp(parser.argument, "lexicographic") == 0;
       lift_options.ratio = strcmp(parser.argument, "ratio") == 0;
       lift_options.monotone_table =
@@ -624,6 +630,14 @@ int pg2adot_command(int argc, char *argv[], CLIIO *io) {
   }
   static char const *const names[] = {"lifting", "zielonka", "zielonka-sym",
                                       "lifting-sym"};
+  if (lift_options.skip_chain && !lift_options.iter_shave) {
+    return cli_error_to(io->err, argv[0],
+                        "--search=skip-chain requires --iter-shave");
+  }
+  if (lift_options.skip_chain && (lift_options.start_k != 0 || start_t_given)) {
+    return cli_error_to(io->err, argv[0],
+                        "--search=skip-chain starts at (1,0)");
+  }
   if ((lift_options.lexicographic || lift_options.ratio ||
        lift_options.table) &&
       adaptive_t) {
@@ -1026,7 +1040,7 @@ int pg2adot_command(int argc, char *argv[], CLIIO *io) {
         }
         fputc('}', io->out);
       }
-      if (lift_options.ratio || lift_options.table ||
+      if (lift_options.skip_chain || lift_options.ratio || lift_options.table ||
           lift_options.start_k != 0) {
         fputs("],\"round_pairs\":[", io->out);
         for (size_t round = 0; round < result.shave_count; round++) {

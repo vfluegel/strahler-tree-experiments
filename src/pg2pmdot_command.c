@@ -55,8 +55,9 @@ static void usage(FILE *out, char *argv[]) {
         "between runs (default: off)\n"
         "  --repeat-fixed                              Repeat fixed STRPM "
         "hosts until shaving stalls; requires --k, --t, --iter-shave\n"
-        "  --search=lexicographic|ratio|table|monotone-tab  Select adaptive "
-        "parameter order\n"
+        "  --search=lexicographic|ratio|table|monotone-tab|skip-chain  Select "
+        "adaptive "
+        "parameter order (skip-chain requires --iter-shave)\n"
         "  --start-k=K --start-t=T                      First lexicographic "
         "pair (default: 1,0)\n"
         "  --stats                                     Print statistics to "
@@ -340,13 +341,16 @@ int pg2pmdot_command(int argc, char *argv[], CLIIO *io) {
       start_t_given = true;
       break;
     case OPT_SEARCH:
-      if (strcmp(parser.argument, "lexicographic") != 0 &&
+      if (strcmp(parser.argument, "skip-chain") != 0 &&
+          strcmp(parser.argument, "lexicographic") != 0 &&
           strcmp(parser.argument, "ratio") != 0 &&
           strcmp(parser.argument, "table") != 0 &&
           strcmp(parser.argument, "monotone-tab") != 0) {
         return cli_error_to(io->err, argv[0], "Invalid --search value");
       }
+      solve_options.skip_chain = strcmp(parser.argument, "skip-chain") == 0;
       solve_options.lexicographic =
+          solve_options.skip_chain ||
           strcmp(parser.argument, "lexicographic") == 0;
       solve_options.ratio = strcmp(parser.argument, "ratio") == 0;
       solve_options.monotone_table =
@@ -381,6 +385,15 @@ int pg2pmdot_command(int argc, char *argv[], CLIIO *io) {
     return cli_error_to(
         io->err, argv[0],
         "--repeat-fixed requires --k, --t and --iter-shave for Strahler PM");
+  }
+  if (solve_options.skip_chain && !solve_options.incremental) {
+    return cli_error_to(io->err, argv[0],
+                        "--search=skip-chain requires --iter-shave");
+  }
+  if (solve_options.skip_chain &&
+      (solve_options.start_k != 0 || start_t_given)) {
+    return cli_error_to(io->err, argv[0],
+                        "--search=skip-chain starts at (1,0)");
   }
   if ((solve_options.lexicographic || solve_options.ratio ||
        solve_options.table) &&

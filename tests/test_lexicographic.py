@@ -692,6 +692,8 @@ def test_warm_start_skips_the_prefix_and_clamps_t(algorithm, iterate, start):
 
 @pytest.mark.parametrize('solver', [strahler.decompose, strahler.progress_measures])
 @pytest.mark.parametrize('options', [dict(start_k=1), dict(start_t=0),
+    dict(search='skip-chain'), dict(search='skip-chain', iter_shave=True, start_t=0),
+    dict(search='skip-chain', iter_shave=True, start_k=2),
     dict(search='ratio', start_k=1), dict(search='ratio', start_t=0),
     dict(search='lexicographic', start_k=0), dict(search='lexicographic', start_k=-1),
     dict(search='lexicographic', start_t=-1), dict(search='ratio', kary=2)])
@@ -699,6 +701,48 @@ def test_new_search_option_validation(solver, options):
     with strahler.Game.from_text('0 0 0 0;') as game:
         with pytest.raises(strahler.InputError):
             solver(game, **options)
+
+
+@pytest.mark.parametrize('fixture', ['strahler_two', 'shave_strahler_three'])
+@pytest.mark.parametrize('backend', ['lifting', 'lifting-sym', 'PM'])
+def test_skip_chain_visits_and_certificates(fixture, backend):
+    expected = [(1, 0), (1, 0)]
+    if fixture == 'shave_strahler_three':
+        # The isolated Odd loop shaves first. The saturated binary tree needs k=3.
+        expected += [(2, 1), (2, 2), (2, 3), (2, 4), (3, 0), (3, 1), (3, 2)]
+        if backend == 'PM':
+            expected.append((3, 3))
+    with strahler.Game.from_file(EXAMPLES.parent / 'tests/games' / (fixture + '.pg')) as game:
+        truth = ad_wins(strahler.decompose(game, 'zielonka'))
+        if backend == 'PM':
+            def rounds(order):
+                result = strahler.progress_measures(game, search=order, iter_shave=True)
+                check_document(result)
+                assert result['rounds'][-1]['complete'] and pm_wins(result) == truth
+                return [((max(p['parameters']['k'] for p in r['trees']), r['trees'][0]['parameters']['t']),
+                         r['trees'], r['unresolved']) for r in result['rounds']]
+
+            actual = rounds('skip-chain')
+            assert [pair for pair, _, _ in actual] == expected
+            assert actual == [r for r in rounds('lexicographic') if r[0] in expected]
+        else:
+            run = strahler.trace(game, backend, search='skip-chain', iter_shave=True)
+            assert visited_pairs(run) == expected
+            assert [tuple(p) for p in run.result.data['round_pairs']] == expected
+            lex = strahler.decompose(game, backend, search='lexicographic', iter_shave=True)
+            for result in (run.result, lex):
+                check_document(result.data)
+                assert result.complete and ad_wins(result) == truth
+            assert run.result.trees == lex.trees
+            assert [s for s in run.result.data['shaves'] if any(s['attracted'])] == [
+                s for s in lex.data['shaves'] if any(s['attracted'])]
+
+
+def test_skip_chain_stops_at_an_explicit_unary_cap():
+    with strahler.Game.from_file(EXAMPLES.parent / 'tests/games/shave_strahler_three.pg') as game:
+        run = strahler.trace(game, 'lifting', search='skip-chain', iter_shave=True, tree_k=1)
+        assert visited_pairs(run) == [(1, 0), (1, 0)]
+        assert not run.result.complete and ad_wins(run.result) == [set(), {16}]
 
 
 @pytest.mark.parametrize('mode', ['ratio', 'boundary'])

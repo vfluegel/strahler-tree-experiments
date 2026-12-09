@@ -42,6 +42,9 @@ bool pm_solve(PGGame const *game, PGSet const *active, PMOptions const *options,
   if (game == nullptr || active == nullptr || options == nullptr ||
       visit == nullptr || active->bit_count != game->vertex_count ||
       (options->monotone_table && !options->table) ||
+      (options->skip_chain &&
+       (!options->lexicographic || !options->incremental ||
+        options->start_k != 0 || options->start_t != 0)) ||
       ((options->lexicographic || options->ratio || options->table) &&
        (options->fixed || options->algorithm != PM_STRAHLER)) ||
       ((unsigned)options->lexicographic + (unsigned)options->ratio +
@@ -192,12 +195,8 @@ bool pm_solve(PGGame const *game, PGSet const *active, PMOptions const *options,
       if (options->incremental && pg_set_count(&remaining) < before) {
         continue;
       }
-      if (parameters.t < queue.t_max) {
-        parameters.t++;
-      } else if (parameters.k < queue.k_max) {
-        parameters.k++;
-        parameters.t = 0;
-      } else {
+      if (!parameter_lex_advance(&parameters, queue.k_max, queue.t_max,
+                                 options->skip_chain)) {
         pm_error(error,
                  "lexicographic search exhausted before covering the game");
         goto cleanup;
