@@ -63,12 +63,10 @@ typedef struct {
                            PGPlayer player, PMResult *result, PMError *error);
 /* Same result as pm_lift when the caller knows no measure stays below top;
  * no lifting is done, so lifts and attempts are zero. */
-[[nodiscard]] bool pm_lift_known_empty(PGGame const *game,
-                                       PGSet const *active,
+[[nodiscard]] bool pm_lift_known_empty(PGGame const *game, PGSet const *active,
                                        PMAlgorithm algorithm,
-                                       PMParameters parameters,
-                                       PGPlayer player, PMResult *result,
-                                       PMError *error);
+                                       PMParameters parameters, PGPlayer player,
+                                       PMResult *result, PMError *error);
 void pm_result_destroy(PMResult *result);
 [[nodiscard]] int pm_compare(PMMeasure const *left, PMMeasure const *right,
                              int pindex);

@@ -389,8 +389,7 @@ bool pm_lift_known_empty(PGGame const *game, PGSet const *active,
                          PMAlgorithm const algorithm,
                          PMParameters const parameters, PGPlayer const player,
                          PMResult *result, PMError *error) {
-  return lift(game, active, algorithm, parameters, player, true, result,
-              error);
+  return lift(game, active, algorithm, parameters, player, true, result, error);
 }
 
 bool pm_verify(PGGame const *game, PGSet const *active, PMResult const *result,

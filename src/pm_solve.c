@@ -150,15 +150,13 @@ bool pm_solve(PGGame const *game, PGSet const *active, PMOptions const *options,
       /* Removing an opponent attractor leaves an opponent trap: the
        * opponent keeps every move and this player only loses some. Lifting
        * is monotone in that, so at the same host an empty pass stays empty. */
-      bool const known_empty =
-          options->incremental && empty_valid[player] &&
-          empty_at[player].k == parameters.k &&
-          empty_at[player].t == parameters.t &&
-          empty_at[player].bits == parameters.bits;
+      bool const known_empty = options->incremental && empty_valid[player] &&
+                               empty_at[player].k == parameters.k &&
+                               empty_at[player].t == parameters.t &&
+                               empty_at[player].bits == parameters.bits;
       if (!(known_empty ? pm_lift_known_empty
-                        : pm_lift)(game, domain, options->algorithm,
-                                   parameters, (PGPlayer)player,
-                                   &result[player], error) ||
+                        : pm_lift)(game, domain, options->algorithm, parameters,
+                                   (PGPlayer)player, &result[player], error) ||
           (options->verify &&
            !pm_verify(game, domain, &result[player], error))) {
         goto cleanup;
