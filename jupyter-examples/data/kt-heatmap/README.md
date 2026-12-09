@@ -10,6 +10,8 @@ t above 8, 258 have k of 1 or 2. The largest caps occur on different games.
 The sole t=23 occurs at k=1, and all four k=6 completions use t=8. Notebook 12 shows
 these caps separately. [AD host selection](../../../src/ad_lift_solve.c#L558-L595)
 
+The adaptive searches without shaving (AD `--adaptive-t`, PM `--search=lexicographic`) haven't been run yet. Notebook 12 lists them as a missing comparison.
+
 Each heat-map cell counts games by search endpoint (upper bound) for that backend's search and shaving policy. The campaign did not measure minimum (k,t) pairs.
 
 | Backend | Search |
