@@ -95,18 +95,28 @@ def test_validate_covers_only_selected_backends(tmp_path, monkeypatch, capsys):
         assert f'1 of {len(selected)} backend outcomes' in capsys.readouterr().out
 
 
-def test_validate_without_backends_counts_every_recorded_backend(tmp_path, monkeypatch, capsys):
+@pytest.mark.parametrize('retried', [False, True])
+def test_validate_without_backends_counts_every_recorded_backend(tmp_path, monkeypatch, capsys, retried):
     path = tmp_path / 'progress.jsonl'
     name = 'pm-strahler-skip-chain+iter'
     games = [GAME, 'other.gm']
     header = HEADER | dict(commands=kt.commands([*kt.BACKENDS, name]), expected_games=2)
+
+    def attempt(stream, game, number, backends):
+        common = dict(game=game, attempt=number, pg_sha256=None)
+        kt.append(stream, dict(common, type='game', preparation='conversion timeout'))
+        for backend in backends:
+            kt.append(stream, dict(common, backend=backend, outcome='conversion timeout', final_pair=None))
+
     with path.open('wb') as stream:
         kt.append(stream, header)
-        for game in games:
-            common = dict(game=game, attempt=1, pg_sha256=None)
-            kt.append(stream, dict(common, type='game', preparation='conversion timeout'))
-            for backend in (*kt.BACKENDS, name)[:None if game == GAME else -1]:
-                kt.append(stream, dict(common, backend=backend, outcome='conversion timeout', final_pair=None))
+        attempt(stream, GAME, 1, (*kt.BACKENDS, name))
+        # Either the optional backend never ran on the second game, or a retry was interrupted after
+        # the standard backends and cleared every outcome the optional backend had.
+        attempt(stream, 'other.gm', 1, (*kt.BACKENDS, name) if retried else kt.BACKENDS)
+        if retried:
+            attempt(stream, GAME, 2, kt.BACKENDS)
+            attempt(stream, 'other.gm', 2, kt.BACKENDS)
     monkeypatch.setattr(maps, 'release_games', lambda _: set(games))
     for flags, code in [(['--backends', *kt.BACKENDS], 0), ([], 1)]:
         monkeypatch.setattr(sys, 'argv', ['kt_heatmap.py', '--set', 'keiren', '--output', str(path),
@@ -484,6 +494,9 @@ def test_archive_listing_failures_continue_and_recover(tmp_path, monkeypatch, ca
         cfg.games, cfg.max_games = re.compile('games/'), None
         kt.collect(cfg, stream, work, lambda: None)
     assert '3 of 3 backend outcomes recorded' in capsys.readouterr().out
+    hashes = json.loads(path.read_bytes().splitlines()[0])['collector_sha256']
+    for module in (kt.family_pair_plan, kt.gen_host_order):
+        assert hashes[Path(module.__file__).name] == kt.sha256(Path(module.__file__))
     _, runs = maps.read_recording(path, 'keiren')
     assert list(runs['lifting']) == [GAME]
     assert len(runs['pm-strahler']) == 3

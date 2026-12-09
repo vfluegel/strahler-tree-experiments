@@ -205,10 +205,11 @@ def adjudicate(runs):
                                  else 'backend agreement' if len(complete) > 1 else 'unchecked')
 
 
-def reported_backends(runs, selected=()):
+def reported_backends(runs, selected=(), recorded=()):
+    # A retry clears a game's outcomes, so a backend can be recorded yet hold none right now.
     if selected:
         return {b: runs[b] for b in selected}
-    return {b: rows for b, rows in runs.items() if b in BACKENDS or rows}
+    return {b: rows for b, rows in runs.items() if b in BACKENDS or b in recorded or rows}
 
 
 def read_recording(path, dataset, *, strict=False, catalog=None, backends=()):
@@ -226,7 +227,7 @@ def read_recording(path, dataset, *, strict=False, catalog=None, backends=()):
             raise ValueError(f'Unexpected recording header in {path.name}')
         if catalog is not None and header.get('expected_games', len(catalog)) != len(catalog):
             raise ValueError(f'{path.name}: expected_games differs from the {dataset} release catalog')
-        checkpoints = {}
+        checkpoints, recorded = {}, set()
         for line in stream:
             if not line.endswith(b'\n'):
                 if strict:
@@ -237,6 +238,8 @@ def read_recording(path, dataset, *, strict=False, catalog=None, backends=()):
                 raise ValueError(f'{path.name}: unknown {dataset} release member {row["game"]}')
             if header['schema'] == 2:
                 apply_record(checkpoints, runs, row)
+                if 'backend' in row:
+                    recorded.add(row['backend'])
             else:  # Historical DOT-timed samples.
                 rows = runs[row['backend']]
                 if row['game'] in rows or (row['outcome'] == 'complete') != (row['final_pair'] is not None):
@@ -249,7 +252,7 @@ def read_recording(path, dataset, *, strict=False, catalog=None, backends=()):
                 rows[row['game']] = row
     adjudicate(runs)
     header['attempted_games'] = len(checkpoints) if header['schema'] == 2 else len(set().union(*runs.values()))
-    return header, reported_backends(runs, backends)
+    return header, reported_backends(runs, backends, recorded)
 
 
 def summary(rows):
