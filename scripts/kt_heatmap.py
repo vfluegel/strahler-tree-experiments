@@ -31,14 +31,13 @@ ROOT = decomp.ROOT
 sys.path.insert(0, str(ROOT / 'jupyter-examples'))
 from family_benchmarks import pin_binary, pin_file, sha256
 import kt_maps
-from kt_maps import OINK, apply_record, joint_pair, retryable_outcome
+from kt_maps import COUNTS, OINK, apply_record, joint_pair, retryable_outcome
 
 DATA = ROOT / 'jupyter-examples/data/kt-heatmap'
 CACHE = ROOT / '.cache/kt-heatmap'
 MEMORY = 2 * 1024**3
 SYNTCOMP_URL = 'https://github.com/SYNTCOMP/benchmarks/releases/download/v2026/parity.zip'
 ZIP_SHA = '8e3f0c463cb816bd9a7696595d0d4629f1bad8526384b369896e9731e17fcd1a'
-COUNTS = {'keiren': 1037, 'syntcomp': 484}
 BACKENDS = ('lifting', 'pm-strahler', 'lifting-adaptive+iter', 'pm-strahler-adaptive+iter')
 PLAYERS = ('even', 'odd')
 DEVNULL = Path(os.devnull)
@@ -82,9 +81,26 @@ class ScratchLimit(ValueError):
     pass
 
 
-def copy_limited(source, target, limit):
+def chunks(source, check):
+    while True:
+        check()
+        chunk = source.read(1 << 20)
+        if not chunk:
+            return
+        yield chunk
+
+
+def checked_digest(path, check):
+    digest = hashlib.sha256()
+    with path.open('rb') as stream:
+        for chunk in chunks(stream, check):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def copy_limited(source, target, limit, check):
     written = 0
-    while chunk := source.read(1 << 20):
+    for chunk in chunks(source, check):
         written += len(chunk)
         if written > limit:
             raise ScratchLimit('scratch file exceeds available budget')
@@ -96,32 +112,39 @@ def allowance(directory, budget):
     return max(0, min(budget - used, shutil.disk_usage(directory).free - RESERVE))
 
 
-def syntcomp_zip(cache):
+def syntcomp_zip(cache, check):
     path = cache / 'v2026-parity.zip'
     if not path.exists():
         with path.with_suffix('.lock').open('a') as lock:
-            fcntl.flock(lock, fcntl.LOCK_EX)
+            while True:
+                check()
+                try:
+                    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    break
+                except BlockingIOError:
+                    time.sleep(0.1)
             if not path.exists():
                 part = path.with_suffix('.part')
                 def fetch():
                     with part.open('wb') as target, urlopen(SYNTCOMP_URL, timeout=60) as source:
-                        copy_limited(source, target, min(ZIP_BYTES, shutil.disk_usage(cache).free - RESERVE))
-                    if sha256(part) != ZIP_SHA:
+                        copy_limited(source, target, min(ZIP_BYTES, shutil.disk_usage(cache).free - RESERVE), check)
+                    if checked_digest(part, check) != ZIP_SHA:
                         raise ValueError('Incorrect v2026 asset digest')
                     part.replace(path)
                 try:
-                    keiren.retry(fetch)
+                    keiren.retry(fetch, check)
                 finally:
                     part.unlink(missing_ok=True)
-    if sha256(path) != ZIP_SHA:
+    if checked_digest(path, check) != ZIP_SHA:
         raise ValueError(f'Incorrect v2026 asset digest in {path}')
     return zipfile.ZipFile(path)
 
 
-def keiren_members(archive_error):
+def keiren_members(archive_error, check):
     for part, file_id in keiren.ARCHIVES.items():
+        check()
         try:
-            with keiren.remote_zip(file_id) as archive:
+            with keiren.remote_zip(file_id, check) as archive:
                 entries = keiren.game_members(archive)
                 if not entries:
                     raise ValueError(f'Empty Figshare part {part}')
@@ -140,11 +163,11 @@ def select_games(paths, pattern, limit):
     return set(sorted(matches, key=lambda p: (hashlib.sha256(p.encode()).digest(), p))[:limit])
 
 
-def print_summary(dataset, expected, attempted, runs):
-    complete, message = kt_maps.campaign_status(dataset, expected, attempted, runs)
+def print_summary(dataset, catalog, attempted, runs):
+    complete, message = kt_maps.campaign_status(dataset, catalog, attempted, runs)
     print(message)
     table = csv.writer(sys.stdout, delimiter='\t', lineterminator='\n')
-    counts = {name: kt_maps.outcomes(rows, expected) for name, rows in runs.items()}
+    counts = {name: kt_maps.outcomes(rows, len(catalog)) for name, rows in runs.items()}
     table.writerow(['Backend', *next(iter(counts.values()))])
     for name, row in counts.items():
         table.writerow([kt_maps.LABELS[name], *row.values()])
@@ -281,6 +304,11 @@ def append(stream, record):
     os.fsync(stream.fileno())
 
 
+def record(stream, checkpoints, runs, row):
+    apply_record(checkpoints, runs, row)
+    append(stream, row)
+
+
 def resume(stream, config):
     """A newline commits a key. Only an interrupted trailing append can be discarded."""
     stream.seek(0)
@@ -318,20 +346,20 @@ def skip_reason(info, backend):
     return None
 
 
-def extract(archive, member, path, limit, knor):
+def extract(archive, member, path, limit, knor, check):
     def copy():
         opener = archive.open if knor else lambda m: keiren.open_member(archive, m)
         with opener(member) as raw, path.open('wb') as target:
             if knor:
-                copy_limited(raw, target, limit)
+                copy_limited(raw, target, limit, check)
             else:
                 with bz2.open(raw) as source:
-                    copy_limited(source, target, limit)
-    keiren.retry(copy)
+                    copy_limited(source, target, limit, check)
+    keiren.retry(copy, check)
 
 
-def check_hash(state, field, path):
-    digest = sha256(path)
+def check_hash(state, field, path, check):
+    digest = checked_digest(path, check)
     if state.get(field) and state[field] != digest:
         raise ValueError(f'{field} mismatch: expected {state[field]}, got {digest}')
     state[field] = digest
@@ -368,16 +396,17 @@ def prepare(state, archive, member, directory, knor, args, check):
     if skip_reason(state, 'pm-strahler'):
         return 'input memory limit'
     if pg.exists() and state.get('pg_sha256'):
-        check_hash(state, 'pg_sha256', pg)
+        check_hash(state, 'pg_sha256', pg, check)
         return 'ready'
 
     temp = directory / 'input.part'
     if knor:
         hoa = directory / 'input.ehoa'
-        extract(archive, member, hoa, space(), knor)
-        check_hash(state, 'ehoa_sha256', hoa)
+        extract(archive, member, hoa, space(), knor, check)
+        check_hash(state, 'ehoa_sha256', hoa, check)
         with hoa.open('rb') as stream:
             for line in stream:
+                check()
                 if line.startswith(b'acc-name:'):
                     names = line.partition(b':')[2].split()
                     if not names:
@@ -396,13 +425,13 @@ def prepare(state, archive, member, directory, knor, args, check):
         if conversion['outcome'] != 'complete':
             return 'conversion ' + conversion['outcome']
     else:
-        extract(archive, member, temp, space(), knor)
+        extract(archive, member, temp, space(), knor, check)
 
     if knor or any(state.get(f) is None for f in keiren.GAME_FIELDS):
         failure = inspect_pg(state, temp, knor, args, check, space() // 2)
         if failure:
             return failure
-    check_hash(state, 'pg_sha256', temp)
+    check_hash(state, 'pg_sha256', temp, check)
     temp.replace(pg)
     return skip_reason(state, 'pm-strahler') or 'ready'
 
@@ -459,7 +488,7 @@ def measure_game(args, archive, member, game, part, work, knor, index, commands_
 
     if ready and state['preparation'] != 'ready':
         detail = state.get('detail') or state.get('conversion', {}).get('detail', '')
-        append(stream, dict(type='restore_failure', game=game, attempt=old['attempt'],
+        record(stream, checkpoints, runs, dict(type='restore_failure', game=game, attempt=old['attempt'],
                             pg_sha256=old['pg_sha256'], backends=pending, outcome=state['preparation'],
                             detail=detail))
         shutil.rmtree(directory)
@@ -472,8 +501,7 @@ def measure_game(args, archive, member, game, part, work, knor, index, commands_
         pending = [b for b in BACKENDS if b in requested or b in state['replaces_backends']]
         state['attempt'] = old['attempt'] + 1 if old else 1
         state['reference'] = None
-        append(stream, state)
-        apply_record(checkpoints, runs, state)
+        record(stream, checkpoints, runs, state)
     state = checkpoints[game]
     if state['preparation'] == 'ready' and (state.get('reference') is None or retry_ref):
         result = reference(state, commands_by_name, directory, args, check)
@@ -481,16 +509,14 @@ def measure_game(args, archive, member, game, part, work, knor, index, commands_
                    reference=result)
         if retry_ref:
             row['retry'] = True
-        append(stream, row)
-        apply_record(checkpoints, runs, row)
+        record(stream, checkpoints, runs, row)
 
     def save(name, result):
         row = dict(game=game, backend=name, attempt=state['attempt'], pg_sha256=state['pg_sha256'],
                    final_pair=None, parameters=None, pairs_used=None, start_winner=None, won=None) | result
         if game in runs[name]:
             row['retry'] = True
-        append(stream, row)
-        apply_record(checkpoints, runs, row)
+        record(stream, checkpoints, runs, row)
 
     active = []
     for name in pending:
@@ -567,13 +593,13 @@ def collect(args, stream, work, check):
     failed_archives = []
 
     def archive_error(part, error):
-        append(stream, dict(type='archive_error', archive=part, detail=str(error)[:500]))
+        record(stream, checkpoints, runs, dict(type='archive_error', archive=part, detail=str(error)[:500]))
         failed_archives.append(part)
 
     with ExitStack() as stack:
-        stack.callback(lambda: print_summary(args.set, COUNTS[args.set], len(checkpoints), runs))
+        stack.callback(lambda: print_summary(args.set, kt_maps.release_games(args.set), len(checkpoints), runs))
         if args.set == 'syntcomp':
-            release = stack.enter_context(syntcomp_zip(CACHE))
+            release = stack.enter_context(syntcomp_zip(CACHE, check))
             entries = sorted((m for m in release.infolist() if m.filename.endswith('.ehoa')),
                              key=lambda m: m.filename)
             paths = [m.filename for m in entries]
@@ -582,7 +608,7 @@ def collect(args, stream, work, check):
             members = ((release, m, m.filename, 'parity.zip') for m in entries)
         else:
             paths = index
-            members = keiren_members(archive_error)
+            members = keiren_members(archive_error, check)
         selected = select_games(paths, args.games, args.max_games)
         for archive, member, game, part in members:
             check()
@@ -621,10 +647,11 @@ def main():
     args.backends = list(dict.fromkeys(args.backends))
     output = args.output or DATA / f'{args.set}.jsonl'
     if args.validate:
-        header, runs = kt_maps.read_recording(output, args.set, strict=True)
+        catalog = kt_maps.release_games(args.set)
+        header, runs = kt_maps.read_recording(output, args.set, strict=True, catalog=catalog)
         if header is None:
             sys.exit(f'{output.name}: no data yet')
-        complete = print_summary(args.set, header['expected_games'], header['attempted_games'], runs)
+        complete = print_summary(args.set, catalog, header['attempted_games'], runs)
         contradictions = sum(kt_maps.summary(rows)[3] for rows in runs.values())
         print(f'{contradictions} completions excluded by winner checks.')
         sys.exit(0 if complete and not contradictions else 1)
@@ -639,18 +666,21 @@ def main():
     def stop(signum, frame):
         cancelled.set()
 
-    signal.signal(signal.SIGTERM, stop)
-    signal.signal(signal.SIGINT, stop)
-    os.environ['STRAHLER_PM_BACKEND'] = 'simd'
-    for key in ('STRAHLER_AD_BACKEND', 'STRAHLER_BACKEND_REPORT'):
-        os.environ.pop(key, None)
-    with output.open('a+b') as stream:
-        fcntl.flock(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        key = hashlib.sha256(os.fsencode(output.resolve())).hexdigest()
-        work = args.scratch_dir.resolve() / ('kt-' + key)
-        work.mkdir(parents=True, exist_ok=True, mode=0o700)
-        collect(args, stream, work, check)
-        shutil.rmtree(work)
+    with ExitStack() as handlers:
+        for sig in (signal.SIGTERM, signal.SIGINT):
+            handlers.callback(signal.signal, sig, signal.signal(sig, stop))
+        os.environ['STRAHLER_PM_BACKEND'] = 'simd'
+        for key in ('STRAHLER_AD_BACKEND', 'STRAHLER_BACKEND_REPORT'):
+            os.environ.pop(key, None)
+        with output.open('a+b') as stream:
+            fcntl.flock(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            key = hashlib.sha256(os.fsencode(output.resolve())).hexdigest()
+            work = args.scratch_dir.resolve() / ('kt-' + key)
+            work.mkdir(parents=True, exist_ok=True, mode=0o700)
+            collect(args, stream, work, check)
+            shutil.rmtree(work)
+
+    check()
 
 
 if __name__ == '__main__':

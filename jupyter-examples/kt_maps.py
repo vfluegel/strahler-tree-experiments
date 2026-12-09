@@ -1,12 +1,33 @@
 """Offline summaries of universal AD caps and search endpoints in kt_heatmap.py recordings."""
 from collections import Counter
 from html import escape
+from pathlib import Path
+import csv
 import json
 
 LABELS = {'lifting': 'AD', 'pm-strahler': 'PM', 'lifting-adaptive+iter': 'AD adaptive + iter',
           'pm-strahler-adaptive+iter': 'PM adaptive + iter'}
 SETS = {'keiren': 'Keiren', 'syntcomp': 'SYNTCOMP 2026'}
 ITERATIVE = ('lifting-adaptive+iter', 'pm-strahler-adaptive+iter')
+
+
+COUNTS = {'keiren': 1037, 'syntcomp': 484}
+
+
+def release_games(dataset):
+    here = Path(__file__).resolve().parent
+    if dataset == 'keiren':
+        # The release ZIP places shared assets alongside the notebooks.
+        path = here / 'keiren/results.csv'
+        if not path.exists():
+            path = here.parent / 'keiren/results.csv'
+        with path.open(newline='') as stream:
+            games = {row['game'] for row in csv.DictReader(stream)}
+    else:
+        games = set((here / 'data/kt-heatmap/syntcomp-v2026-members.txt').read_text().splitlines())
+    if len(games) != COUNTS[dataset]:
+        raise ValueError(f'Unexpected {dataset} release catalog size: {len(games)}')
+    return games
 
 
 # KEIREN.md records upstream Oink's start winner and winning counts on these members.
@@ -46,21 +67,36 @@ def check_completion(row, vertices):
                 and (pm or side[k_field] == min(side['H'], side['t'] + 1))):
             raise ValueError(f'Invalid player parameters for {row["game"]}, {name}')
     pair = joint_pair(parameters, k_field)
+    k, t = pair
+    t_max = sum(won).bit_length() - 1
+    plain_pm = name == 'pm-strahler'
     if (row['final_pair'] != pair or not all(type(n) is int for n in row['final_pair'])
-            or (name == 'lifting' and pair[1] != sum(won).bit_length() - 1)):
+            or (name == 'lifting' and t != t_max)
+            or not int(plain_pm) <= t <= max(t_max, int(plain_pm))
+            or (pm and (k > t_max + 1 + int(plain_pm) or any(
+                side['k'] != min(k, side['depth'] + 1) for side in parameters.values())))):
         raise ValueError(f'Invalid final pair for {row["game"]}, {name}')
     history = row.get('pairs_used')
     if name in ITERATIVE:
-        if not (isinstance(history, list) and history and all(
-                isinstance(p, (tuple, list)) and len(p) == 2 and all(type(n) is int for n in p)
-                and p[0] >= 1 and p[1] >= 0 for p in history)
-                and list(history[-1]) == pair and len(set(map(tuple, history))) == len(history)):
-            raise ValueError(f'Invalid round history for {row["game"]}, {name}')
+        if pm:
+            length = (k - 1) * (t_max + 1) + t + 1
+        else:
+            length = t + 1
+        if not isinstance(history, list) or len(history) != length:
+            raise ValueError(f'Invalid round history length for {row["game"]}, {name}')
+        height = max(side[height_field] for side in parameters.values())
+        for i, visited in enumerate(history):
+            expected = (1 + i // (t_max + 1), i % (t_max + 1)) if pm else (min(height, i + 1), i)
+            if (not isinstance(visited, (list, tuple)) or tuple(visited) != expected
+                    or any(type(n) is not int for n in visited)):
+                raise ValueError(f'Invalid round history at {expected} for {row["game"]}, {name}')
     elif history is not None:
         raise ValueError(f'Unexpected round history for {row["game"]}, {name}')
 
 
 def apply_record(checkpoints, runs, row):
+    if 'backend' in row and 'type' in row:
+        raise ValueError(f'Backend row carries checkpoint field type: {row["type"]}')
     if row.get('type') == 'archive_error':
         return
     game = row['game']
@@ -98,6 +134,11 @@ def apply_record(checkpoints, runs, row):
             if game in rows:
                 rows[game]['reference'] = row['reference']
         return
+    measurement_fields = {'game', 'attempt', 'pg_sha256', 'backend', 'retry', 'outcome', 'seconds',
+                          'detail', 'peak_rss_mib', 'returncode', 'final_pair', 'parameters',
+                          'pairs_used', 'start_winner', 'won'}
+    if extra := row.keys() - measurement_fields:
+        raise ValueError(f'Unexpected backend fields for {game}: {sorted(extra)}')
     rows = runs[row['backend']]
     if ((row['outcome'] == 'complete') != (row['final_pair'] is not None)
             or (previous['preparation'] == 'ready' and previous.get('reference') is None)
@@ -105,7 +146,9 @@ def apply_record(checkpoints, runs, row):
         raise ValueError(f'Invalid measurement for {game}, {row["backend"]}')
     if row['outcome'] == 'complete':
         check_completion(row, previous.get('vertices'))
-    rows[game] = previous | row
+    rows[game] = row | {key: value for key, value in previous.items() if key != 'detail'}
+    if 'detail' in previous:
+        rows[game]['preparation_detail'] = previous['detail']
 
 
 def adjudicate(runs):
@@ -127,7 +170,7 @@ def adjudicate(runs):
                                  else 'backend agreement' if len(complete) > 1 else 'unchecked')
 
 
-def read_recording(path, dataset, *, strict=False):
+def read_recording(path, dataset, *, strict=False, catalog=None):
     """Replay committed rows. Include games with only a checkpoint in attempted_games."""
     runs = {backend: {} for backend in LABELS}
     if not path.exists():
@@ -139,6 +182,8 @@ def read_recording(path, dataset, *, strict=False):
         header = json.loads(first)
         if header['schema'] not in (1, 2) or header['set'] != dataset:
             raise ValueError(f'Unexpected recording header in {path.name}')
+        if catalog is not None and header.get('expected_games', len(catalog)) != len(catalog):
+            raise ValueError(f'{path.name}: expected_games differs from the {dataset} release catalog')
         checkpoints = {}
         for line in stream:
             if not line.endswith(b'\n'):
@@ -146,6 +191,8 @@ def read_recording(path, dataset, *, strict=False):
                     raise ValueError(f'Uncommitted trailing row in {path.name}')
                 break
             row = json.loads(line)
+            if catalog is not None and 'game' in row and row['game'] not in catalog:
+                raise ValueError(f'{path.name}: unknown {dataset} release member {row["game"]}')
             if header['schema'] == 2:
                 apply_record(checkpoints, runs, row)
             else:  # Historical DOT-timed samples.
@@ -182,8 +229,9 @@ def outcomes(rows, expected):
             'Other failures': failed - conversion - memory - raw['crash'], 'Missing': expected - len(rows)}
 
 
-def campaign_status(dataset, expected, attempted, runs):
-    complete = attempted == expected and all(len(rows) == expected for rows in runs.values())
+def campaign_status(dataset, catalog, attempted, runs):
+    expected = len(catalog)
+    complete = attempted == expected and all(rows.keys() == catalog for rows in runs.values())
     status = 'Campaign coverage complete' if complete else 'Incomplete campaign'
     recorded = sum(map(len, runs.values()))
     message = (f'{SETS[dataset]}: {status}. {attempted:,} of {expected:,} games attempted, '

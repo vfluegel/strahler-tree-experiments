@@ -63,13 +63,17 @@ NETWORK_ERRORS = (OSError, urllib.error.URLError, http.client.HTTPException,
                   EOFError, zipfile.BadZipFile)
 
 
-def retry(operation):
+def retry(operation, check=lambda: None):
     for attempt in range(3):
+        check()
         try:
             return operation()
+        except InterruptedError:
+            raise
         except NETWORK_ERRORS as error:
             if isinstance(error, urllib.error.HTTPError):
                 error.close()
+            check()
             if attempt == 2:
                 raise
             time.sleep(2 ** attempt)
@@ -82,8 +86,9 @@ def download_url(file_id):
 class RangeReader(io.RawIOBase):
     """Seek over HTTP ranges; never accept an accidental full-archive response."""
 
-    def __init__(self, url):
+    def __init__(self, url, check=lambda: None):
         super().__init__()
+        self.check = check
         self.source = self.url = url
         self.pos = 0
         self.size = None
@@ -113,7 +118,7 @@ class RangeReader(io.RawIOBase):
                 # Signed S3 redirects expire; retry through Figshare for a fresh URL.
                 self.url = self.source
                 raise
-        return retry(request)
+        return retry(request, self.check)
 
     def readable(self):
         return True
@@ -145,8 +150,8 @@ class RangeReader(io.RawIOBase):
 
 
 @contextmanager
-def remote_zip(file_id):
-    with RangeReader(download_url(file_id)) as raw:
+def remote_zip(file_id, check=lambda: None):
+    with RangeReader(download_url(file_id), check) as raw:
         with io.BufferedReader(raw, 1 << 20) as stream:
             with zipfile.ZipFile(stream) as archive:
                 yield archive
