@@ -105,6 +105,40 @@ def test_unequal_ad_ks(tmp_path):
     assert row['final_pair'] == [2, 1] and row['won'] == [2, 2]
 
 
+@native
+@pytest.mark.parametrize('name', kt.SKIP_CHAIN)
+def test_skip_chain_stats_round_trip(tmp_path, name):
+    assert name not in kt.commands()
+    commands = kt.commands(kt.SUPPORTED_BACKENDS)
+    binary, *flags = commands[name]
+    source = ROOT / 'tests/games/shave_strahler_three.pg'
+    stats = tmp_path / 'stats'
+    with stats.open('w') as stream:
+        subprocess.run([BUILD / binary, *flags, source], stderr=stream, timeout=5, check=True)
+    row = kt.stats_summary(name, stats, 'complete', 17)
+    expected = [(1, 0), (2, 1), (2, 2), (2, 3), (2, 4), (3, 0), (3, 1), (3, 2)]
+    if name.startswith('pm-'):
+        expected.append((3, 3))
+    assert row['pairs_used'] == expected and row['final_pair'] == list(expected[-1])
+    assert row['won'] == [16, 1]
+
+    journal = tmp_path / 'journal'
+    common = dict(game=GAME, attempt=1, pg_sha256=sha256(source.read_bytes()).hexdigest())
+    header = HEADER | dict(commands=commands)
+    with journal.open('a+b') as stream:
+        state, runs = kt.resume(stream, header)
+        kt.record(stream, state, runs, dict(common, type='game', preparation='ready', vertices=17,
+                                            reference=dict(start_winner='even')))
+    assert tuple(maps.read_recording(journal, 'keiren')[1]) == kt.BACKENDS
+    with journal.open('a+b') as stream:
+        state, runs = kt.resume(stream, header)
+        kt.record(stream, state, runs, dict(common, backend=name, outcome='complete', **row))
+    _, runs = maps.read_recording(journal, 'keiren')
+    assert tuple(runs) == (*kt.BACKENDS, name)
+    assert maps.visited_maxima(runs[name]) == (3, 4)
+    assert runs[name][GAME]['winner_check'] == 'reference'
+
+
 @pytest.mark.parametrize('vertices', ['0 0 0 0;\n', '0 0 0 0;\n0 0 0 0;\n',
                                       '0 0 0 0;\n2 0 0 0;\n', '0 0 0 2;\n1 0 0 0;\n'])
 def test_invalid_zero_exit_conversion(tmp_path, vertices):

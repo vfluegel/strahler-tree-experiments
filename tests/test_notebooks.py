@@ -185,7 +185,7 @@ def test_kt_heatmap_empty_and_missing_journals(tmp_path, monkeypatch, capsys):
 def test_kt_heatmap_saved_counts_match_full_journals():
     from collections import Counter
     from xml.etree import ElementTree
-    from kt_maps import LABELS, SETS, read_recording
+    from kt_maps import BACKENDS, LABELS, SETS, read_recording
 
     doc = json.loads((EXAMPLES / '12-kt-heatmap.ipynb').read_bytes())
     cell = next(c for c in doc['cells'] if c['id'] == 'maps')
@@ -198,7 +198,7 @@ def test_kt_heatmap_saved_counts_match_full_journals():
                        'syntcomp': [(5, 13), (4, 7), (3, 3), (2, 20)]}
     for dataset, tables, caps, visited in zip(SETS, count_maps, cap_tables, visits, strict=True):
         assert [(row[0].text, int(row[1].text), int(row[2].text)) for row in visited.findall('tbody/tr')] == [
-            (label, *pair) for label, pair in zip(LABELS.values(), expected_visits[dataset], strict=True)]
+            (LABELS[b], *pair) for b, pair in zip(BACKENDS, expected_visits[dataset], strict=True)]
         _, runs = read_recording(EXAMPLES / 'data/kt-heatmap' / f'{dataset}.jsonl', dataset, strict=True)
         universal = runs.pop('lifting')
         assert {int(k.text): int(n.text) for k, n in caps.findall('tbody/tr')} == Counter(

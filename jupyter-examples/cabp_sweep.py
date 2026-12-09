@@ -21,6 +21,7 @@ from gen_keiren import execute
 CABP = family.HERE / 'cabp'
 CACHE = family.ROOT / '.cache/cabp'
 PINS = family.ROOT / '.cache/family-benchmarks'
+CABP_ORDERS = ('lexicographic', 'ratio', 'table', 'monotone-tab')
 BRANCH4 = 'cabp-branching-bisim-data4'
 OINK = {'old': '85230b6d06307adbf6db6e474ec5fcf546b09400',
         'new': 'f46e4b0621434b3ab8042831038ca6d941f03473'}
@@ -49,7 +50,7 @@ def preflight():
                 oink[build] = pinned, stamp
             else:
                 native[build][name], paths[name] = stamp, pinned
-        family.check_capabilities(paths, family.BACKENDS, family.SUPPORTED_ORDERS if build == 'new' else (),
+        family.check_capabilities(paths, family.BACKENDS, CABP_ORDERS if build == 'new' else (),
                                   family.FIXED_BACKENDS, 'zielonka')
     return native, oink
 
@@ -263,7 +264,7 @@ def generated(builds, oink, games, *, from_5=False):
                 anchors.append(size)
     # Standalone frontiers with fewer anchors keep separate checkpoints.
     label = 'generated-adaptive-' + ('after-' + '-'.join(map(str, anchors)) if anchors else 'from-5')
-    native_run(builds, 'new', label, games=ids, orders=family.SUPPORTED_ORDERS, fixed=False, cabp_anchors=anchors)
+    native_run(builds, 'new', label, games=ids, orders=CABP_ORDERS, fixed=False, cabp_anchors=anchors)
     run_oink(oink, games)
     baseline_build = dict(builds['new'], oink=oink['new'][1])
     native_run({'new': baseline_build}, 'new', 'generated-zielonka-serial', jobs=1, games=ids,
@@ -295,7 +296,7 @@ def main():
     if all_stages or stage == 'adaptive':
         for size in (2, 4):
             native_run(builds, 'new', f'adaptive-data{size}', games=[g['id'] for g in games if g['data_size'] == size],
-                       orders=family.SUPPORTED_ORDERS, fixed=False)
+                       orders=CABP_ORDERS, fixed=False)
     if all_stages or stage == 'generated':
         generated(builds, oink, new, from_5=args.from_5)
     if stage == 'min-t':

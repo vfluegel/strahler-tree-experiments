@@ -2,7 +2,7 @@
 """Collect host parameters on Keiren v1 and SYNTCOMP v2026.
 
 Plain lifting uses the universal host: t=floor(log2 N), K_p=min(H_p,t+1).
-PM and the two iterative searches record the pair at completion."""
+PM and the iterative searches record the pair at completion."""
 import argparse
 import bz2
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -31,14 +31,14 @@ ROOT = decomp.ROOT
 sys.path.insert(0, str(ROOT / 'jupyter-examples'))
 from family_benchmarks import pin_binary, pin_file, sha256
 import kt_maps
-from kt_maps import COUNTS, OINK, apply_record, joint_pair, retryable_outcome
+from kt_maps import BACKENDS, COUNTS, OINK, SKIP_CHAIN, apply_record, joint_pair, retryable_outcome
 
 DATA = ROOT / 'jupyter-examples/data/kt-heatmap'
 CACHE = ROOT / '.cache/kt-heatmap'
 MEMORY = 2 * 1024**3
 SYNTCOMP_URL = 'https://github.com/SYNTCOMP/benchmarks/releases/download/v2026/parity.zip'
 ZIP_SHA = '8e3f0c463cb816bd9a7696595d0d4629f1bad8526384b369896e9731e17fcd1a'
-BACKENDS = ('lifting', 'pm-strahler', 'lifting-adaptive+iter', 'pm-strahler-adaptive+iter')
+SUPPORTED_BACKENDS = (*BACKENDS, *SKIP_CHAIN)
 PLAYERS = ('even', 'odd')
 DEVNULL = Path(os.devnull)
 RESERVE = 64 << 20
@@ -46,14 +46,16 @@ ZIP_BYTES = 129237265
 DEFAULT_BUILD = ROOT / '.cache/cabp/native-new-kt-stats'
 
 
-def commands():
+def commands(backends=BACKENDS):
     specs = {b.name: b for b in decomp.BACKENDS}
     result = {}
-    for name in (*BACKENDS, 'zielonka'):
-        pm_adaptive = name == 'pm-strahler-adaptive+iter'
-        b = specs['pm-strahler+iter' if pm_adaptive else name]
+    for name in (*backends, 'zielonka'):
+        base = name.replace('-skip-chain', '') if name in SKIP_CHAIN else name
+        b = specs['pm-strahler+iter' if name == 'pm-strahler-adaptive+iter' else base]
         flags = list(b.options)
-        if pm_adaptive:
+        if name in SKIP_CHAIN:
+            flags.append('--search=skip-chain')
+        elif name == 'pm-strahler-adaptive+iter':
             flags.append('--search=lexicographic')
         if name.startswith('lifting'):
             flags.append(f'--max-host-leaves={keiren.MAX_HOST_LEAVES}')
@@ -196,7 +198,9 @@ def stats_summary(name, path, outcome, vertices):
             if label == 'start':
                 start = values['winner']
             elif label == 'iter-shave' and 'round' in values:  # AD
-                rounds.append([int(values['t']), int(values['shaved'])])
+                t = int(values['t'])
+                pair = [int(values['k']), t] if name in SKIP_CHAIN else t
+                rounds.append((pair, int(values['shaved'])))
                 for i, p in enumerate(PLAYERS):
                     won[i] += int(values[p])
             elif side in PLAYERS:
@@ -216,7 +220,7 @@ def stats_summary(name, path, outcome, vertices):
         raise ValueError('Missing start winner or incomplete winner counts')
     if name == 'zielonka':
         return dict(start_winner=start, won=won)
-    if not pm and iterative and len(parameters) == 2:
+    if name == 'lifting-adaptive+iter' and len(parameters) == 2:
         height = max(p['H'] for p in parameters.values())
         # --adaptive-t selects K_p=min(H_p,t+1) and prints only t for earlier rounds.
         rounds = [([min(height, t + 1), t], n) for t, n in rounds]
@@ -312,7 +316,7 @@ def record(stream, checkpoints, runs, row):
 def resume(stream, config):
     """A newline commits a key. Only an interrupted trailing append can be discarded."""
     stream.seek(0)
-    checkpoints, runs = {}, {name: {} for name in BACKENDS}
+    checkpoints, runs = {}, {name: {} for name in SUPPORTED_BACKENDS if name in config.get('commands', BACKENDS)}
     header_seen = False
     while line := stream.readline():
         if not line.endswith(b'\n'):
@@ -459,7 +463,7 @@ def measure_game(args, archive, member, game, part, work, knor, index, commands_
     ref = (old or {}).get('reference') or {}
     retry_ref = retry_ready and retryable_outcome(ref.get('outcome', 'complete'), reference=True)
     requested = set(args.backends) | set((old or {}).get('replaces_backends', []))
-    pending = [b for b in BACKENDS if b in requested and game not in runs[b]]
+    pending = [b for b in runs if b in requested and game not in runs[b]]
     if retry_ready:
         pending.extend(b for b in args.backends if game in runs[b] and retryable_outcome(runs[b][game]['outcome']))
     if not pending and not retry_prep and not retry_ref:
@@ -496,9 +500,9 @@ def measure_game(args, archive, member, game, part, work, knor, index, commands_
         return
 
     if not old or retry_prep:
-        state['replaces_backends'] = [b for b in BACKENDS if game in runs[b] or
+        state['replaces_backends'] = [b for b in runs if game in runs[b] or
                                       b in (old or {}).get('replaces_backends', [])]
-        pending = [b for b in BACKENDS if b in requested or b in state['replaces_backends']]
+        pending = [b for b in runs if b in requested or b in state['replaces_backends']]
         state['attempt'] = old['attempt'] + 1 if old else 1
         state['reference'] = None
         record(stream, checkpoints, runs, state)
@@ -566,9 +570,11 @@ def collect(args, stream, work, check):
         raise ScratchLimit('insufficient scratch space to stage the pinned binaries')
     for binary in ('pg2adot', 'pg2pmdot'):
         binaries[binary], stamps[binary] = pin_binary(args.build_dir / binary, pins, binary)
-    flags = commands()
+    # Pin every command so a later invocation can add backends to this journal.
+    flags = commands(SUPPORTED_BACKENDS)
     commands_by_name = {name: [binaries[binary], *opts] for name, (binary, *opts) in flags.items()}
-    preflight(commands_by_name, pins, args, check)
+    preflight({b: cmd for b, cmd in commands_by_name.items() if b not in SKIP_CHAIN or b in args.backends},
+              pins, args, check)
     config = dict(schema=2, set=args.set, seconds=args.seconds, jobs=args.jobs, memory_bytes=MEMORY,
                   scratch_bytes=args.scratch_bytes, reserve_bytes=RESERVE,
                   expected_games=COUNTS[args.set], commands=flags, binaries=stamps,
@@ -597,7 +603,8 @@ def collect(args, stream, work, check):
         failed_archives.append(part)
 
     with ExitStack() as stack:
-        stack.callback(lambda: print_summary(args.set, kt_maps.release_games(args.set), len(checkpoints), runs))
+        stack.callback(lambda: print_summary(args.set, kt_maps.release_games(args.set), len(checkpoints),
+                                             kt_maps.reported_backends(runs, args.backends)))
         if args.set == 'syntcomp':
             release = stack.enter_context(syntcomp_zip(CACHE, check))
             entries = sorted((m for m in release.infolist() if m.filename.endswith('.ehoa')),
@@ -627,7 +634,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--set', required=True, choices=COUNTS)
     parser.add_argument('--validate', action='store_true', help='check and summarize the journal offline')
-    parser.add_argument('--backends', nargs='+', choices=BACKENDS, default=BACKENDS)
+    parser.add_argument('--backends', nargs='+', choices=SUPPORTED_BACKENDS, default=BACKENDS)
     parser.add_argument('--seconds', type=int, default=60)
     parser.add_argument('--jobs', type=int, choices=(1, 2), default=1)
     parser.add_argument('--output', type=Path, help='JSONL file (default jupyter-examples/data/kt-heatmap/SET.jsonl)')
@@ -648,7 +655,7 @@ def main():
     output = args.output or DATA / f'{args.set}.jsonl'
     if args.validate:
         catalog = kt_maps.release_games(args.set)
-        header, runs = kt_maps.read_recording(output, args.set, strict=True, catalog=catalog)
+        header, runs = kt_maps.read_recording(output, args.set, strict=True, catalog=catalog, backends=args.backends)
         if header is None:
             sys.exit(f'{output.name}: no data yet')
         complete = print_summary(args.set, catalog, header['attempted_games'], runs)

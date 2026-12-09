@@ -82,8 +82,12 @@ starts each row from `k=3` onward at `t=0`.
 The skipped pairs all describe the same chain as `(1,0)`. The search is
 complete because it still reaches the universal host at the theoretical
 bounds, provided the host fits the resource limits. In our heat maps, no
-iterative run finished at a skipped pair, and PM with shaving spent about 7,400 passes at
-`k=1, t>0`. In Python, pass `search='skip-chain', iter_shave=True`.
+iterative run finished at a skipped pair, and PM with shaving spent about
+7,400 passes at `k=1, t>0`. In Python, pass `search='skip-chain', iter_shave=True`.
+
+The family collector accepts `--orders skip-chain` for its `+iter` backends.
+For `scripts/kt_heatmap.py`, select `lifting-skip-chain+iter` or
+`pm-strahler-skip-chain+iter` with `--backends`.
 
 ## Python and notebooks
 

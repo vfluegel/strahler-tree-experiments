@@ -22,6 +22,15 @@ import fixed_pair_maps as fixed
 import cabp_sweep as cabp
 
 
+def test_skip_chain_only_schedules_iterative_backends():
+    assert 'skip-chain' in family.SUPPORTED_ORDERS and 'skip-chain' not in family.ORDERS
+    methods = family.backends_for_order('skip-chain', family.BACKENDS)
+    assert set(methods) == {'PM+iter', 'AD+iter', 'AD-sym+iter'}
+    for backend in methods:
+        command = family.solver_command(dict(build_dir='build', backend=backend, order='skip-chain'), 'game.pg')
+        assert '--search=skip-chain' in command and '--iter-shave' in command
+
+
 def test_min_t_binary_boundaries():
     for cap in range(22):
         for threshold in range(cap + 2):
@@ -253,7 +262,7 @@ def test_generated_cabp_stage(monkeypatch, tmp_path, anchors, from_5):
     suffix = 'after-' + '-'.join(map(str, anchors)) if anchors else 'from-5'
     adaptive = records.pop(f'generated-adaptive-{suffix}-600s.json')
     assert adaptive['games'] == ids and adaptive['cabp_anchors'] == anchors
-    assert adaptive['orders'] == family.SUPPORTED_ORDERS and not adaptive['fixed']
+    assert adaptive['orders'] == ('lexicographic', 'ratio', 'table', 'monotone-tab') and not adaptive['fixed']
     assert adaptive.get('backends', family.BACKENDS) == family.BACKENDS and adaptive['jobs'] == 2
     serial = records.pop('generated-zielonka-serial-600s.json')
     assert serial['games'] == ids and serial['jobs'] == 1 and set(serial['backends']) == set(family.BASELINES)

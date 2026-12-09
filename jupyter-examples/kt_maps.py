@@ -13,10 +13,13 @@ try:
 finally:
     sys.path.pop(0)
 
-LABELS = {'lifting': 'AD', 'pm-strahler': 'PM', 'lifting-adaptive+iter': 'AD adaptive + iter',
-          'pm-strahler-adaptive+iter': 'PM adaptive + iter'}
-SETS = {'keiren': 'Keiren', 'syntcomp': 'SYNTCOMP 2026'}
 ITERATIVE = ('lifting-adaptive+iter', 'pm-strahler-adaptive+iter')
+BACKENDS = ('lifting', 'pm-strahler', *ITERATIVE)
+SKIP_CHAIN = ('lifting-skip-chain+iter', 'pm-strahler-skip-chain+iter')
+LABELS = {'lifting': 'AD', 'pm-strahler': 'PM', 'lifting-adaptive+iter': 'AD adaptive + iter',
+          'pm-strahler-adaptive+iter': 'PM adaptive + iter',
+          'lifting-skip-chain+iter': 'AD skip-chain + iter', 'pm-strahler-skip-chain+iter': 'PM skip-chain + iter'}
+SETS = {'keiren': 'Keiren', 'syntcomp': 'SYNTCOMP 2026'}
 CHECKPOINT_METADATA = {'type', 'archive', 'member', 'vertices', 'edges', 'distinct_priorities',
                        'maximum_priority', 'compact_maximum', 'ehoa_sha256', 'conversion', 'preparation',
                        'metadata_error', 'published_start', 'reference', 'replaces_backends'}
@@ -75,7 +78,7 @@ def check_completion(row, vertices, compact_maximum=None):
     for side in parameters.values():
         if not (isinstance(side, dict) and all(type(side.get(f)) is int for f in (k_field, height_field, 't'))
                 and side['t'] >= 0 and 1 <= side[k_field] <= side[height_field] + int(pm)
-                and (pm or side[k_field] == min(side['H'], side['t'] + 1))):
+                and (pm or name in SKIP_CHAIN or side[k_field] == min(side['H'], side['t'] + 1))):
             raise ValueError(f'Invalid player parameters for {row["game"]}, {name}')
     even_height, odd_height = (parameters[side][height_field] for side in ('even', 'odd'))
     if (even_height - odd_height not in (0, -1 if pm else 1) or odd_height < 1):
@@ -93,20 +96,20 @@ def check_completion(row, vertices, compact_maximum=None):
     if (row['final_pair'] != pair or not all(type(n) is int for n in row['final_pair'])
             or (name == 'lifting' and t != t_max)
             or not int(plain_pm) <= t <= max(t_max, int(plain_pm))
-            or (pm and (k > t_max + 1 + int(plain_pm) or any(
-                side['k'] != min(k, side['depth'] + 1) for side in parameters.values())))):
+            or ((pm or name in SKIP_CHAIN) and (k > t_max + 1 + int(plain_pm) or any(
+                side[k_field] != min(k, side[height_field] + int(pm)) for side in parameters.values())))):
         raise ValueError(f'Invalid final pair for {row["game"]}, {name}')
     history = row.get('pairs_used')
-    if name in ITERATIVE:
-        if pm:
-            length = (k - 1) * (t_max + 1) + t + 1
+    if name in (*ITERATIVE, *SKIP_CHAIN):
+        if pm or name in SKIP_CHAIN:
+            order = [(a, b) for a in range(1, k + 1) for b in range((t if a == k else t_max) + 1)
+                     if name not in SKIP_CHAIN or (a, b) == (1, 0) or (a, b) >= (2, 1)]
         else:
-            length = t + 1
-        if not isinstance(history, list) or len(history) != length:
+            height = max(even_height, odd_height)
+            order = [(min(height, b + 1), b) for b in range(t + 1)]
+        if not isinstance(history, list) or len(history) != len(order) or order[-1] != (k, t):
             raise ValueError(f'Invalid round history length for {row["game"]}, {name}')
-        height = max(side[height_field] for side in parameters.values())
-        for i, visited in enumerate(history):
-            expected = (1 + i // (t_max + 1), i % (t_max + 1)) if pm else (min(height, i + 1), i)
+        for visited, expected in zip(history, order):
             if (not isinstance(visited, (list, tuple)) or tuple(visited) != expected
                     or any(type(n) is not int for n in visited)):
                 raise ValueError(f'Invalid round history at {expected} for {row["game"]}, {name}')
@@ -192,9 +195,13 @@ def adjudicate(runs):
                                  else 'backend agreement' if len(complete) > 1 else 'unchecked')
 
 
-def read_recording(path, dataset, *, strict=False, catalog=None):
+def reported_backends(runs, selected=()):
+    return {b: rows for b, rows in runs.items() if b in BACKENDS or b in selected or rows}
+
+
+def read_recording(path, dataset, *, strict=False, catalog=None, backends=()):
     """Replay committed rows. Include games with only a checkpoint in attempted_games."""
-    runs = {backend: {} for backend in LABELS}
+    runs = {backend: {} for backend in BACKENDS}
     if not path.exists():
         return None, runs
     with path.open('rb') as stream:
@@ -202,6 +209,7 @@ def read_recording(path, dataset, *, strict=False, catalog=None):
         if first is None:
             return None, runs
         header = json.loads(first)
+        runs.update({b: {} for b in SKIP_CHAIN if b in header.get('commands', {}) or b in backends})
         if header['schema'] not in (1, 2) or header['set'] != dataset:
             raise ValueError(f'Unexpected recording header in {path.name}')
         if catalog is not None and header.get('expected_games', len(catalog)) != len(catalog):
@@ -229,7 +237,7 @@ def read_recording(path, dataset, *, strict=False, catalog=None):
                 rows[row['game']] = row
     adjudicate(runs)
     header['attempted_games'] = len(checkpoints) if header['schema'] == 2 else len(set().union(*runs.values()))
-    return header, runs
+    return header, reported_backends(runs, backends)
 
 
 def summary(rows):
@@ -279,7 +287,7 @@ def visited_maxima(rows):
             k_cap = min(t_cap + 2, row['parameters']['odd']['depth'] + 1)
             order = ratio_order(k_cap, max(1, t_cap))
             pairs = order[:order.index(endpoint) + 1]
-        elif row['backend'] in ITERATIVE:
+        elif row['backend'] in (*ITERATIVE, *SKIP_CHAIN):
             pairs = row['pairs_used']
         else:
             pairs = [endpoint]
