@@ -976,16 +976,17 @@ def nester_mu_workspace(tmp_path, monkeypatch):
     return directory
 
 
-def test_nester_mu_exclusion_keeps_original_witnesses(nester_mu_workspace, case_request):
+@pytest.mark.parametrize(('order', 'backend'), [('table', 'AD-sym'), ('skip-chain-tab', 'AD-sym+iter')])
+def test_nester_mu_exclusion_keeps_original_witnesses(nester_mu_workspace, case_request, order, backend):
     directory = nester_mu_workspace
     args = ('nester-mu', case_request['build_dir'])
-    limits = dict(seconds=2, jobs=1, backends=['AD-sym'])
+    limits = dict(seconds=2, jobs=1, backends=[backend])
     pairs = [(3, 'tmax')]
     first = directory / 'standalone.json'
     original = family.run(*args, **limits, pairs=pairs, output=first)
     assert original['witness_recording_sha256'] == {} and original['fixed_rows'][0]['outcome'] == 'solved'
     minute = directory / 'results-60s.json'
-    family.run(*args, **limits, orders=['table'], fixed=False, output=minute)
+    family.run(*args, **limits, orders=[order], fixed=False, output=minute)
     assert family.recorded('nester-mu', first)[1] == original
     plan = family.run(*args, **limits, pairs=pairs, plan_only=True, output=directory / 'next.json')
     decision, = plan.values()

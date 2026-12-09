@@ -153,7 +153,8 @@ def recorded_solves(directory, games, source_hashes=None, *, pm_stamp=None, witn
         if mu:
             # Validate the same bytes whose hash will identify each witness.
             from family_benchmarks import manifest, validate_document
-            if doc['pairs'] is not None or not doc['orders'] or not set(doc['orders']) <= {'table', 'monotone-tab'}:
+            orders = {'table', 'monotone-tab', 'skip-chain-tab'}
+            if doc['pairs'] is not None or not doc['orders'] or not set(doc['orders']) <= orders:
                 raise ValueError(f'Expected an adaptive table recording: {filename}')
             validate_document(manifest(directory.name, doc['games']), doc, directory, {}, {})
         else:

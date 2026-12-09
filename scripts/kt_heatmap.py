@@ -30,6 +30,8 @@ import gen_keiren as keiren
 ROOT = decomp.ROOT
 sys.path.insert(0, str(ROOT / 'jupyter-examples'))
 from family_benchmarks import pin_binary, pin_file, sha256
+import family_pair_plan
+import gen_host_order
 import kt_maps
 from kt_maps import BACKENDS, COUNTS, OINK, SKIP_CHAIN, apply_record, joint_pair, retryable_outcome
 
@@ -581,7 +583,9 @@ def collect(args, stream, work, check):
                   expected_games=COUNTS[args.set], commands=flags, binaries=stamps,
                   pm_backend='simd', machine=keiren.machine_info(), metadata_seconds=args.seconds,
                   collector_sha256={p.name: sha256(p) for p in (Path(__file__), Path(keiren.__file__),
-                                                               Path(decomp.__file__), Path(kt_maps.__file__))})
+                                                               Path(decomp.__file__), Path(kt_maps.__file__),
+                                                               Path(family_pair_plan.__file__),
+                                                               Path(gen_host_order.__file__))})
     if args.set == 'syntcomp':
         manifest = json.loads((ROOT / 'jupyter-examples/cabp/manifest.json').read_bytes())
         digest = manifest['reference_knor_sha256']
@@ -635,7 +639,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--set', required=True, choices=COUNTS)
     parser.add_argument('--validate', action='store_true', help='check and summarize the journal offline')
-    parser.add_argument('--backends', nargs='+', choices=SUPPORTED_BACKENDS, default=BACKENDS)
+    parser.add_argument('--backends', nargs='+', choices=SUPPORTED_BACKENDS,
+                        help='default: the four standard backends; --validate defaults to every recorded backend')
     parser.add_argument('--seconds', type=int, default=60)
     parser.add_argument('--jobs', type=int, choices=(1, 2), default=1)
     parser.add_argument('--output', type=Path, help='JSONL file (default jupyter-examples/data/kt-heatmap/SET.jsonl)')
@@ -652,11 +657,12 @@ def main():
         parser.error('Budgets and sample sizes must be positive')
     args.scratch_bytes = args.scratch_mib << 20
     args.games = re.compile(args.games)
-    args.backends = list(dict.fromkeys(args.backends))
+    explicit = tuple(dict.fromkeys(args.backends or ()))
+    args.backends = list(explicit or BACKENDS)
     output = args.output or DATA / f'{args.set}.jsonl'
     if args.validate:
         catalog = kt_maps.release_games(args.set)
-        header, runs = kt_maps.read_recording(output, args.set, strict=True, catalog=catalog, backends=args.backends)
+        header, runs = kt_maps.read_recording(output, args.set, strict=True, catalog=catalog, backends=explicit)
         if header is None:
             sys.exit(f'{output.name}: no data yet')
         complete = print_summary(args.set, catalog, header['attempted_games'], runs)
