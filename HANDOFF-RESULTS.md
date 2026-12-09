@@ -55,6 +55,19 @@ Notes:
 
 The machine has 16.08 GB, so it meets the ≥ 16 GB condition, if barely. The plan check passes every pair (largest host estimate 5.94 GB at (3,10)). Runs use `--memory-gib 8`, unlike the published 2 GiB runs. Output: `jupyter-examples/nester/fixed-ad-sym-k3-n6-large-t.json`.
 
-## C. Compact Nester-8 (running)
+## C. Compact Nester-8 (done)
 
-MLSolver 1.2 and OCaml 4.00.1 were built locally from the archived tarballs, whose digests match the provenance. The local binary's digest differs (`c48cabfd…`), but it regenerates compact Nester-7 byte for byte (`b7af9a81…`). Generation runs with MemoryMax=12G, TasksMax=8 and a 4 h limit. If it succeeds: `bzip2 -9`, a Zielonka reference, then AD-sym and AD-sym+iter at (4,3) and (5,4), 3600 s / 2 GiB each, via `scripts/nester_compact_fixed.py`. Compact Nester-7 was run by a driver that was never committed; this script reproduces its manifest fields exactly.
+MLSolver 1.2 and OCaml 4.00.1 were built locally from the archived tarballs, whose digests match the provenance. The local binary's digest differs (`c48cabfd…`), but it regenerates compact Nester-7 byte for byte (`b7af9a81…`).
+
+**Generation.** Same formula, `--option comp` and `OCAMLRUNPARAM=o=40` as Nester-7, under MemoryMax=12G, TasksMax=8 and a 4 h limit (the plan said to allow the machine's RAM; the published attempt used 2 GiB and 1 h). It finished in 1 h 25 min with a 9.9 GiB peak and no swap. Fixture `jupyter-examples/nester/Nestern=8_compact.gm.bz2`: 1,500,986 vertices, 3,458,739 edges, 21 priorities, normalized maximum 22, t_max 20, AD heights [12, 12]. Record: `jupyter-examples/nester/compact-8-generation-provenance.json`.
+
+**Check.** Local Zielonka (`pg2adot --algorithm=zielonka --format=winners`, 2 GiB) solved it in 132 s, 475 MiB peak: Even wins 443,070 and Odd 1,057,916 vertices. The winner bitset is in `jupyter-examples/nester/references/7610341637….winners.gz`.
+
+**Fixed pairs** (3600 s, 2 GiB, as for Nester-7), in `jupyter-examples/nester/fixed-ad-sym-compact-n8-3600s.json`:
+
+| Backend | (4,3) | (5,4) |
+| --- | --- | --- |
+| AD-sym | timeout | memory preflight (estimated host 3.80 GB > 2 GiB), not run |
+| AD-sym+iter | timeout | memory preflight (estimated host 3.80 GB > 2 GiB), not run |
+
+Compact Nester-7 was run by a driver that was never committed (`.cache/nester-compact-serial/driver.py`). `scripts/nester_compact_fixed.py` replaces it: it derives the manifest entry from the fixture (it reproduces compact Nester-7's sizes and caps exactly), then runs the Zielonka reference and each fixed pair through `family_benchmarks.measure()`, which applies the same worker, native verification and winner cross-check.
