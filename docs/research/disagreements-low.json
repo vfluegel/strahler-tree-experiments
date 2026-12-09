@@ -1,7 +1,7 @@
 {
   "seed": 17,
   "parameters": {
-    "binary": "/tmp/strahler-research-bin/pg2adot",
+    "binary": "pg2adot",
     "seed": 17,
     "n": "6,12,24",
     "h": "3,5",
@@ -11,7 +11,7 @@
     "samples": 1000,
     "cpu_seconds": 100.0,
     "timeout": 2,
-    "output": "/tmp/disagreements-low.json",
+    "output": "disagreements-low.json",
     "no_shrink": false
   },
   "cpu_seconds": 91.52227500000001,

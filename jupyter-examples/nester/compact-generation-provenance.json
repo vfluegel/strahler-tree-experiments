@@ -42,7 +42,7 @@
         "3600",
         "env",
         "OCAMLRUNPARAM=o=40",
-        "/home/gaperez/GIT-repos/strahler-tree-experiments-cabp/.cache/mlsolver/mlsolver/bin/mlsolver",
+        ".cache/mlsolver/mlsolver/bin/mlsolver",
         "-ve",
         "--option",
         "comp",
@@ -72,7 +72,7 @@
         "bzip2",
         "-9",
         "-c",
-        "/home/gaperez/GIT-repos/strahler-tree-experiments-cabp/.cache/nester-compact-serial/Nestern=7_compact.gm"
+        ".cache/nester-compact-serial/Nestern=7_compact.gm"
       ],
       "compression_returncode": 0,
       "compression_seconds": 1.133,
@@ -125,7 +125,6 @@
       "gm_bytes": 12042074,
       "compressed_bytes": 3200611,
       "systemd_accounting": {
-        "unit": "run-p340869-i334692.scope",
         "memory_peak_bytes": 2147483648,
         "swap_peak_bytes": 459878400,
         "cpu_seconds": 381.668
@@ -152,7 +151,7 @@
         "3600",
         "env",
         "OCAMLRUNPARAM=o=40",
-        "/home/gaperez/GIT-repos/strahler-tree-experiments-cabp/.cache/mlsolver/mlsolver/bin/mlsolver",
+        ".cache/mlsolver/mlsolver/bin/mlsolver",
         "-ve",
         "--option",
         "comp",
@@ -168,7 +167,6 @@
       "outcome": "timeout",
       "detail": "ing...609000\nBuilding...610000\nBuilding...611000\nBuilding...612000\nBuilding...613000\nBuilding...614000\nBuilding...615000\nBuilding...616000\nBuilding...617000\nBuilding...618000\nBuilding...619000\nBuilding...620000\nBuilding...621000\nBuilding...622000\nBuilding...623000\nBuilding...624000\nBuilding...625000\nBuilding...626000\nBuilding...627000\nBuilding...628000\nBuilding...629000\nBuilding...630000\nBuilding...631000\nBuilding...632000\nBuilding...633000\nBuilding...634000\nBuilding...635000\nBuilding...636000\nBuilding...637000\nBuilding...638000\nBuilding...639000\nBuilding...640000\nBuilding...641000\nBuilding...642000\nBuilding...643000\nBuilding...644000\nBuilding...645000\nBuilding...646000\nBuilding...647000\nBuilding...648000\nBuilding...649000\nBuilding...650000\nBuilding...651000\nBuilding...652000\nBuilding...653000\nBuilding...654000\nBuilding...655000\nBuilding...656000\nBuilding...657000\nBuilding...658000\nBuilding...659000\nBuilding...660000\nBuilding...661000\nBuilding...662000\nBuilding...663000\nBuilding...664000\nBuilding...665000\nBuilding...666000\nBuilding...667000\nBuilding...668000\nBuilding...669000\nBuilding...670000\nBuilding...671000\nBuilding...672000\nBuilding...673000\nBuilding...674000\nBuilding...675000",
       "systemd_accounting": {
-        "unit": "run-p341232-i343590.scope",
         "memory_peak_bytes": 2147483648,
         "swap_peak_bytes": 2892439552,
         "cpu_seconds": 3567.505
