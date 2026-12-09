@@ -84,6 +84,10 @@ is under `references/`. [Compact Nester-7](Nestern=7_compact.gm.bz2) ·
 [Nester-6 symmetric runs](fixed-ad-4-3-n6-3600s.json) ·
 [AD comparison and lexicographic follow-ups](fixed-compact-and-n6-ad.json)
 
+The plain Nester-6 AD timeout in that comparison came from the local pilot record
+`6-AD-fixed.json`. The reused row identifies the original record by its SHA-256
+and names the decompressed fixture `Nestern=6.gm`.
+
 The notebook reads the saved [Nester-1 host drawings](nester-1-host-views.json)
 and [Nester-3 answer trees](nester-3-ad-sym-views.json).
 

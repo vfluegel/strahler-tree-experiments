@@ -421,7 +421,7 @@
         "--max-host-leaves=18446744073709551615",
         "--tree-k=4",
         "--tree-t=3",
-        ".cache/compact-nester-zC81LFin/input-6.gm"
+        "Nestern=6.gm"
       ],
       "estimated_host_bytes": 48742536,
       "fixed_pair": [
@@ -438,7 +438,7 @@
       "native_verification": null,
       "independent_winner_check": null,
       "reused": true,
-      "source_recording": ".cache/compact-nester-zC81LFin/6-AD-fixed.json",
+      "source_recording": "6-AD-fixed.json",
       "source_recording_sha256": "a0166885c5ca272fb2eaa63ddf555b7321e2d4347693d489b1f79dedf82c1235",
       "note": "Two other solver jobs shared the machine. A runaway process consumed memory near the end of this run."
     },
