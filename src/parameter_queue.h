@@ -31,7 +31,6 @@
 
 #include "host_order_data.h"
 #include "parameter_pair.h"
-#include "scc_rank.h"
 
 static inline size_t parameter_ratio(ParameterPair const parameters) {
   return parameters.k > parameters.t ? parameters.k / parameters.t
@@ -51,7 +50,6 @@ typedef struct {
   size_t table_at;
   size_t zero_k;
   ParameterPair ordered;
-  SCCProbe probe;
   bool ordered_valid;
   bool table_budget_skipped;
   bool monotone_table;
@@ -143,14 +141,10 @@ static inline void parameter_queue_advance(ParameterQueue *queue) {
 static inline void parameter_table_next(ParameterQueue *queue) {
   queue->ordered_valid = true;
   queue->ordered_prefix = false;
-  while (queue->monotone_table && queue->monotone_prefix != 0) {
+  if (queue->monotone_table && queue->monotone_prefix != 0) {
     unsigned const code = (unsigned)(queue->monotone_prefix & 63);
     queue->monotone_prefix >>= 6;
     queue->ordered = (ParameterPair){.k = code >> 3, .t = code & 7};
-    if (queue->probe.rank &&
-        (queue->seen[queue->ordered.k * queue->width + queue->ordered.t] & 2)) {
-      continue;
-    }
     queue->ordered_prefix = true;
     return;
   }

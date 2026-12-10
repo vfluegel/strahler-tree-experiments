@@ -17,6 +17,7 @@ class Replay:
         self.labels = [None, None]
         self.levels = [{}, {}]
         self.shaves = []
+        self.scc_probe = False
         # Two raises describe an SCC round. A third suffices to detect extras.
         self.round_parameters = deque(maxlen=3)
         self.step = 0
@@ -76,6 +77,11 @@ class Replay:
         kind = event['event']
         if kind == 'header':
             assert event['schema'] == 'strahler-trace/1'
+            for option in event.get('options', ()):
+                if option == '--':
+                    break
+                if option.startswith('--search='):
+                    self.scc_probe = option == '--search=skip-chain-scc'
             return
         assert event['step'] == self.step + 1, event
         self.step = event['step']
@@ -85,6 +91,7 @@ class Replay:
             if event['phase'] in ('k_raised', 't_raised'):
                 self.round_parameters.append((event['phase'], event['value']))
             elif event['phase'] == 'iteration_done':
+                assert not self.scc_probe or 'round_pair' in event, event
                 if 'round_pair' in event:
                     k, t = event['round_pair']
                     assert list(self.round_parameters) == [('k_raised', k), ('t_raised', t)], event

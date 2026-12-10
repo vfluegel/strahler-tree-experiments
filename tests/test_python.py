@@ -106,15 +106,22 @@ def test_scc_rank_uses_only_the_stalled_residual():
     assert run.stderr.count('scc-rank: r=2 probe=(2,1)') == 1
 
 
-def test_replay_rejects_tampered_scc_probe_parameter():
+@pytest.mark.parametrize('drop_round_pair', [False, True])
+def test_replay_rejects_tampered_scc_probe_parameter(drop_round_pair):
     with strahler.Game.from_file(ROOT / 'tests/games/shave_strahler_three.pg') as game:
         trace = strahler.trace(game, 'lifting', search='skip-chain-scc', iter_shave=True)
         assert trace.state(-1).trees == trace.result.trees
         probe = next(e for e in trace.events if e.get('phase') == 't_raised' and e['value'] == 2)
+        done = next(e for e in trace.events if e.get('round_pair') == [3, 2])
         replay = Replay()
         with pytest.raises(AssertionError, match='iteration_done'):
             for event in trace.events:
-                replay.apply(dict(event, value=1) if event is probe else event)
+                if event is probe:
+                    event = dict(event, value=1)
+                elif event is done and drop_round_pair:
+                    event = event.copy()
+                    del event['round_pair']
+                replay.apply(event)
 
 
 def test_skipped_pass_trace(tmp_path):

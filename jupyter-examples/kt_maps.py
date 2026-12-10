@@ -1,12 +1,13 @@
 """Offline summaries of universal AD caps and search endpoints in kt_heatmap.py recordings."""
 from collections import Counter
 from html import escape
+from itertools import islice
 from pathlib import Path
 import csv
 import json
 import sys
 
-from family_pair_plan import table_schedule
+from family_pair_plan import host_size, table_schedule
 
 # In the notebook ZIP gen_host_order.py sits alongside this module.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
@@ -79,12 +80,43 @@ def lexicographic_order(k, t, t_max):
     return [(a, b) for a in range(1, k + 1) for b in range((t if a == k else t_max) + 1)]
 
 
-def check_table_history(row, height, t_max):
+def ad_host_caps(command):
+    options = dict(arg.split('=', 1) for arg in map(str, command) if '=' in arg)
+    k_cap = int(options.get('--tree-k', sys.maxsize))
+    leaves = int(options.get('--max-host-leaves', 1_000_000))
+    # SIZE_MAX disables the leaf check. Other limits reject saturated unsigned counts.
+    return k_cap, None if leaves == 2 * sys.maxsize + 1 else min(leaves, 2**32 - 2)
+
+
+def host_fits(pair, height, leaf_limit):
+    # The taller AD host contains the shorter player's host with its clamped k.
+    return leaf_limit is None or host_size(*pair, height, nodes=False) <= leaf_limit
+
+
+def valid_scc_probe(probe, ranks, height, t_max, k_cap, leaf_limit):
+    if (not isinstance(probe, (list, tuple)) or len(probe) != 2 or
+            any(type(n) is not int or n < 1 for n in probe)):
+        return False
+    k, t = probe
+    # A truncated report leaves some caps unknown. Try the smallest ones that admit the pair.
+    height = k if height is None else height
+    t_max = t if t_max is None else t_max
+    return (any((k, t) == (min(r, height, k_cap, t_max + 1), min(r - 1, t_max)) for r in ranks)
+            and host_fits(probe, height, leaf_limit))
+
+
+def check_table_history(row, height, t_max, command=()):
     history = row.get('pairs_used')
     finished = row.get('outcome', 'complete') in ('complete', 'partial')
     error = f'Invalid round history for {row["game"]}, {row["backend"]}'
+    k_cap, leaf_limit = (ad_host_caps(command) if row['backend'].startswith('lifting')
+                         else (sys.maxsize, None))
     if history is None and not finished:
         history = []
+    if leaf_limit == 0:
+        if history != [] or row.get('scc_probe') is not None or row.get('outcome') == 'complete':
+            raise ValueError(error)
+        return
     if not isinstance(history, list) or (finished and not history):
         raise ValueError(error)
     if any(not isinstance(p, (list, tuple)) or len(p) != 2 or
@@ -95,10 +127,8 @@ def check_table_history(row, height, t_max):
     if history and SKIP_CHAIN[row['backend']] == 'skip-chain-scc' and 'scc_probe' not in row:
         raise ValueError(f'{error}: missing SCC probe report')
     if probe is not None:
-        if (not isinstance(probe, (list, tuple)) or len(probe) != 2 or
-                any(type(n) is not int for n in probe) or
-                not (1 <= probe[0] <= 7 and 1 <= probe[1] <= 6)):
-            raise ValueError(f'{error}: invalid SCC probe')
+        if not valid_scc_probe(probe, range(2, 8), height, t_max, k_cap, leaf_limit):
+            raise ValueError(f'{error}: invalid SCC probe for the host bounds')
         probe = tuple(probe)
         if (finished or len(history) > 1) and history[1:2] != [probe]:
             raise ValueError(f'{error}: expected SCC probe {probe} after the chain')
@@ -107,17 +137,16 @@ def check_table_history(row, height, t_max):
         if history not in ([], [(1, 0)]):
             raise ValueError(f'{error}: missing schedule bounds')
         return
-    k_max = min(height, t_max + 1)
+    k_max = min(height, k_cap, t_max + 1)
     schedule = table_schedule('skip-chain-tab', height, k_max, t_max)
     if probe is not None:
-        if not any(probe == (min(k_max, r), min(t_max, r - 1)) for r in range(2, 8)):
-            raise ValueError(f'{error}: SCC probe exceeds rank or host bounds')
         schedule = [schedule[0], probe, *(p for p in schedule[1:] if p != probe)]
-    if history != schedule[:len(history)]:
+    affordable = (pair for pair in schedule if host_fits(pair, height, leaf_limit))
+    if history != list(islice(affordable, len(history))):
         raise ValueError(error)
 
 
-def check_completion(row, vertices, compact_maximum=None):
+def check_completion(row, vertices, compact_maximum=None, command=()):
     name = row['backend']
     pm = name.startswith('pm-')
     searched = name in SKIP_CHAIN or name in LEXICOGRAPHIC
@@ -160,7 +189,7 @@ def check_completion(row, vertices, compact_maximum=None):
         if not isinstance(history, list) or not history:
             raise ValueError(f'Invalid round history for {row["game"]}, {name}')
         if SKIP_CHAIN.get(name) in ('skip-chain-tab', 'skip-chain-scc'):
-            check_table_history(row, max(even_height, odd_height) + int(pm), t_max)
+            check_table_history(row, max(even_height, odd_height) + int(pm), t_max, command)
             if tuple(history[-1]) != (k, t):
                 raise ValueError(f'Invalid round history endpoint for {row["game"]}, {name}')
             return
@@ -180,9 +209,9 @@ def check_completion(row, vertices, compact_maximum=None):
         raise ValueError(f'Unexpected round history for {row["game"]}, {name}')
 
 
-def check_measurement(row, vertices, maximum):
+def check_measurement(row, vertices, maximum, command=()):
     if row['outcome'] == 'complete':
-        check_completion(row, vertices, maximum)
+        check_completion(row, vertices, maximum, command)
     elif SKIP_CHAIN.get(row['backend']) == 'skip-chain-scc':
         height = (maximum + 1) // 2 + 1 if maximum is not None else None
         if height is None and row.get('parameters'):
@@ -197,10 +226,10 @@ def check_measurement(row, vertices, maximum):
                     (t_max is not None and t_max != bounds[1])):
                 raise ValueError(f'Invalid schedule bounds for {row["game"]}')
             height, t_max = bounds
-        check_table_history(row, height, t_max)
+        check_table_history(row, height, t_max, command)
 
 
-def apply_record(checkpoints, runs, row):
+def apply_record(checkpoints, runs, row, command=()):
     if 'backend' in row and 'type' in row:
         raise ValueError(f'Backend row carries checkpoint field type: {row["type"]}')
     if row.get('type') == 'archive_error':
@@ -257,7 +286,7 @@ def apply_record(checkpoints, runs, row):
             or (previous['preparation'] == 'ready' and previous.get('reference') is None)
             or (row['final_pair'] and (not row['pg_sha256'] or previous['preparation'] != 'ready'))):
         raise ValueError(f'Invalid measurement for {game}, {row["backend"]}')
-    check_measurement(row, previous.get('vertices'), previous.get('compact_maximum'))
+    check_measurement(row, previous.get('vertices'), previous.get('compact_maximum'), command)
     rows[game] = row | {key: value for key, value in previous.items() if key in CHECKPOINT_METADATA}
     if 'detail' in previous:
         rows[game]['preparation_detail'] = previous['detail']
@@ -311,17 +340,18 @@ def read_recording(path, dataset, *, strict=False, catalog=None, backends=()):
                     raise ValueError(f'Uncommitted trailing row in {path.name}')
                 break
             row = json.loads(line)
+            command = header.get('commands', {}).get(row.get('backend'), ())
             if catalog is not None and 'game' in row and row['game'] not in catalog:
                 raise ValueError(f'{path.name}: unknown {dataset} release member {row["game"]}')
             if header['schema'] == 2:
-                apply_record(checkpoints, runs, row)
+                apply_record(checkpoints, runs, row, command)
                 if 'backend' in row:
                     recorded.add(row['backend'])
             else:  # Historical DOT-timed samples.
                 rows = runs[row['backend']]
                 if row['game'] in rows or (row['outcome'] == 'complete') != (row['final_pair'] is not None):
                     raise ValueError(f'Invalid measurement for {row["game"]}, {row["backend"]}')
-                check_measurement(row, row.get('vertices'), row.get('compact_maximum'))
+                check_measurement(row, row.get('vertices'), row.get('compact_maximum'), command)
                 if dataset == 'keiren' and row['game'] in OINK:
                     row['reference'] = dict(source='Oink (KEIREN.md)', start_winner='even',
                                             won=OINK[row['game']], published=row['reference'])

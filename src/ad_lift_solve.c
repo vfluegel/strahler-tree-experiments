@@ -48,13 +48,18 @@ typedef struct {
 } EmptyPass;
 
 typedef struct {
+  ParameterQueue queue;
+  SCCProbe probe;
+} ADSearch;
+
+typedef struct {
   PGGame const *game;
   PGSet const *domain;
   EmptyPass const *known_empty; /* Two entries, or null. */
   ADLiftOptions const *options;
   ADLiftSolveStats *stats;
   ADLiftError *error;
-  ParameterQueue *queue;
+  ADSearch *search;
   PlayerOutcome outcome[2];
   /* solve_once owns one fixed domain. Shaving removes both attractors
    * before the next solve_once, so none of these wins survive that cut. */
@@ -383,7 +388,7 @@ check_strahler_budget(Solver *solver, PGPlayer const player, size_t const k,
   size_t const maximum = lexicographic_k_max(stats, solver->options->k);
   bool const ratio = solver->options->ratio;
   bool const table = solver->options->table;
-  ParameterQueue *queue = solver->queue;
+  ParameterQueue *queue = &solver->search->queue;
   size_t const height = stats->player[0].height > stats->player[1].height
                             ? stats->player[0].height
                             : stats->player[1].height;
@@ -410,6 +415,11 @@ check_strahler_budget(Solver *solver, PGPlayer const player, size_t const k,
     if (table) {
       k = queue->ordered.k;
       t = queue->ordered.t;
+      SCCProbe *probe = &solver->search->probe;
+      if (queue->ordered_prefix && probe->k == k && probe->t == t) {
+        parameter_table_advance(queue);
+        continue;
+      }
       bool skip = false;
       for (size_t player = 0; player < 2; player++) {
         HostStatus const status = check_strahler_budget(
@@ -421,8 +431,8 @@ check_strahler_budget(Solver *solver, PGPlayer const player, size_t const k,
         skip |= status == HOST_OVER_BUDGET;
       }
       if (skip) {
-        if (queue->probe.k == k && queue->probe.t == t) {
-          queue->probe.k = 0;
+        if (probe->k == k && probe->t == t) {
+          probe->k = 0;
         }
         queue->table_budget_skipped = true;
         parameter_table_advance(queue);
@@ -567,7 +577,7 @@ check_strahler_budget(Solver *solver, PGPlayer const player, size_t const k,
 [[nodiscard]] static bool
 solve_once(PGGame const *game, PGSet const *domain, PGSet const *host_domain,
            EmptyPass const *known_empty, ADLiftOptions const *options,
-           ParameterQueue *queue, ADResult *result, ADLiftSolveStats *stats,
+           ADSearch *search, ADResult *result, ADLiftSolveStats *stats,
            ADLiftError *error) {
   if (error != nullptr) {
     *error = (ADLiftError){0};
@@ -656,7 +666,7 @@ solve_once(PGGame const *game, PGSet const *domain, PGSet const *host_domain,
       .options = options,
       .stats = stats,
       .error = error,
-      .queue = queue,
+      .search = search,
   };
   bool succeeded = true;
   switch (options->mode) {
@@ -759,14 +769,14 @@ solve_once(PGGame const *game, PGSet const *domain, PGSet const *host_domain,
 }
 
 /* Insert a single attempt without consuming the next table or heap entry. */
-[[nodiscard]] static bool parameter_scc_probe(ParameterQueue *queue,
-                                              PGGame const *game,
-                                              PGSet const *domain) {
+[[nodiscard]] static bool
+parameter_scc_probe(ADSearch *search, PGGame const *game, PGSet const *domain) {
   int const rank = pg_scc_rank(game, domain);
   if (rank < 0) {
     return false;
   }
-  queue->probe.rank = (size_t)rank;
+  ParameterQueue *queue = &search->queue;
+  search->probe.rank = (size_t)rank;
   if (rank >= 2) {
     size_t const k = smaller((size_t)rank, queue->k_max);
     size_t const t = smaller((size_t)(rank - 1), queue->t_max);
@@ -775,8 +785,8 @@ solve_once(PGGame const *game, PGSet const *domain, PGSet const *host_domain,
       queue->seen[key] |= 2;
       queue->ordered = (ParameterPair){.k = k, .t = t};
       queue->ordered_prefix = false;
-      queue->probe.k = k;
-      queue->probe.t = t;
+      search->probe.k = k;
+      search->probe.t = t;
       return true;
     }
   }
@@ -784,16 +794,17 @@ solve_once(PGGame const *game, PGSet const *domain, PGSet const *host_domain,
   return true;
 }
 
-[[nodiscard]] static bool
-solve_with_options(PGGame const *game, PGSet const *domain,
-                   ADLiftOptions const *options, ParameterQueue *queue,
-                   ADResult *result, ADLiftSolveStats *stats,
-                   ADLiftError *error) {
+[[nodiscard]] static bool solve_with_options(PGGame const *game,
+                                             PGSet const *domain,
+                                             ADLiftOptions const *options,
+                                             ADSearch *search, ADResult *result,
+                                             ADLiftSolveStats *stats,
+                                             ADLiftError *error) {
   if (error != nullptr) {
     *error = (ADLiftError){0};
   }
   if (options == nullptr || !options->iter_shave) {
-    return solve_once(game, domain, domain, nullptr, options, queue, result,
+    return solve_once(game, domain, domain, nullptr, options, search, result,
                       stats, error);
   }
   ADLiftSolveStats local_stats = {0};
@@ -806,6 +817,7 @@ solve_with_options(PGGame const *game, PGSet const *domain,
     return false;
   }
   *result = (ADResult){0};
+  ParameterQueue *queue = &search->queue;
   if (options->skip_chain && (options->start_k != 0 || options->t != 0)) {
     solve_error(error, "skip-chain searches start at (1,0)");
     return false;
@@ -823,7 +835,7 @@ solve_with_options(PGGame const *game, PGSet const *domain,
   for (;;) {
     ADLiftSolveStats current = {0};
     if (!solve_once(game, &remaining, domain, known_empty, &round_options,
-                    queue, result, &current, error)) {
+                    search, result, &current, error)) {
       if (current.budget_exhausted && stats->iterations != 0 &&
           options->mode == AD_LIFT_HOST_ADAPTIVE) {
         stats->budget_exhausted = true;
@@ -883,6 +895,8 @@ solve_with_options(PGGame const *game, PGSet const *domain,
     }
     bool const progress =
         !pg_set_empty(&result->region[0]) || !pg_set_empty(&result->region[1]);
+    /* A solve may stop at the SCC probe, while an unsolved search still tries
+     * every skip-chain-tab pair within the host limits. */
     if (result->kind == AD_RESULT_COMPLETE ||
         (!progress && options->mode != AD_LIFT_HOST_ADAPTIVE)) {
       succeeded = true;
@@ -937,7 +951,7 @@ solve_with_options(PGGame const *game, PGSet const *domain,
         exhausted = queue->count == 0;
       } else if (options->table) {
         if (options->scc_probe && shave->k == 1 && shave->t == 0) {
-          if (!parameter_scc_probe(queue, game, &remaining)) {
+          if (!parameter_scc_probe(search, game, &remaining)) {
             goto cleanup;
           }
         } else {
@@ -995,13 +1009,13 @@ bool ad_lift_solve(PGGame const *game, PGSet const *domain,
   if (trace != nullptr) {
     trace->nesting++;
   }
-  ParameterQueue queue = {0};
+  ADSearch search = {0};
   bool success =
-      solve_with_options(game, domain, options, &queue, result, stats, error);
+      solve_with_options(game, domain, options, &search, result, stats, error);
   if (success && stats != nullptr) {
-    stats->probe = queue.probe;
+    stats->probe = search.probe;
   }
-  parameter_queue_destroy(&queue);
+  parameter_queue_destroy(&search.queue);
   if (trace != nullptr) {
     if (--trace->nesting == 0 && success) {
       AD_TRACE(trace, .kind = AD_TRACE_RESULT, .result = result);
