@@ -61,6 +61,11 @@ typedef struct {
   char message[256];
 } PMError;
 
+/* Optional immutable graph data shared by PM passes on the same game.
+ * The caller owns the returned array and may attach it to game->priority_order
+ * while the graph and its priorities stay fixed. Null leaves lifts uncached. */
+[[nodiscard]] size_t *pm_lift_order(PGGame const *game);
+
 [[nodiscard]] bool pm_lift(PGGame const *game, PGSet const *active,
                            PMAlgorithm algorithm, PMParameters parameters,
                            PGPlayer player, PMResult *result, PMError *error);

@@ -547,7 +547,40 @@ static void test_nonstrict_tail(void) {
   pg_game_destroy(&game);
 }
 
+static void test_priority_order(void) {
+  PGGame game = parse("0 0 0 0;1 511 0 0;2 256 0 0;3 511 0 0;"
+                      "4 0 0 0;5 4096 0 0;");
+  size_t const vertices[] = {0, 4, 2, 1, 3, 5};
+  size_t const predecessors[] = {5, 3, 1, 2, 4, 0};
+  PGSet active = {0};
+  assert(pg_set_init(&active, game.vertex_count));
+  pg_set_fill(&active);
+  PMError error = {0};
+  PMParameters const parameters = {.k = 1, .t = 1};
+  PMResult uncached = {0}, cached = {0};
+  assert(pm_lift(&game, &active, PM_STRAHLER, parameters, PG_EVEN, &uncached,
+                 &error));
+  assert(memcmp(uncached.order, vertices, sizeof(vertices)) == 0);
+  size_t *order = pm_lift_order(&game);
+  assert(order != nullptr);
+  assert(memcmp(order + game.vertex_count, predecessors,
+                sizeof(predecessors)) == 0);
+  game.priority_order = order;
+  assert(pm_lift(&game, &active, PM_STRAHLER, parameters, PG_EVEN, &cached,
+                 &error));
+  assert(memcmp(cached.order, vertices, sizeof(vertices)) == 0);
+  assert(cached.lifts == uncached.lifts);
+  assert(cached.attempts == uncached.attempts);
+  assert(pg_set_equal(&cached.region, &uncached.region));
+  pm_result_destroy(&cached);
+  pm_result_destroy(&uncached);
+  free(order);
+  pg_set_destroy(&active);
+  pg_game_destroy(&game);
+}
+
 int main(void) {
+  test_priority_order();
   test_nonstrict_tail();
   test_nonnested_hosts();
   test_repeat_fixed();

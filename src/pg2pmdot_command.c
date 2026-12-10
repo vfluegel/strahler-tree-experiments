@@ -436,11 +436,18 @@ int pg2pmdot_command(int argc, char *argv[], CLIIO *io) {
 
   int status = EXIT_SOLVER;
   PGPreprocessResult preprocessed = {0};
+  size_t *lift_order = nullptr;
   errno = 0;
   if (!pg_preprocess(&game, &preprocess_options, &preprocessed) ||
       (solve_options.verify && !pg_preprocess_verify(&game, &preprocessed))) {
     fputs("Failed to preprocess or verify shaved regions\n", io->err);
     goto cleanup;
+  }
+  if (!pg_set_empty(&preprocessed.active)) {
+    int const saved_errno = errno;
+    lift_order = pm_lift_order(&game);
+    game.priority_order = lift_order;
+    errno = saved_errno;
   }
   output.game = &game;
   output.preprocessed = &preprocessed;
@@ -492,6 +499,7 @@ cleanup:
   if (status != EXIT_SUCCESS && errno == ENOMEM) {
     fputs("Failed to allocate memory\n", io->err);
   }
+  free(lift_order);
   pg_preprocess_destroy(&preprocessed);
   if (io->game == nullptr) {
     pg_game_destroy(&game);
