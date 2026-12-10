@@ -300,6 +300,26 @@ def test_kt_heatmap_saved_skip_chain_tab_matches_journals():
     assert next(panels, None) is None
 
 
+def test_kt_heatmap_empty_pass_skip_journals():
+    from kt_maps import SETS, campaign_status, read_recording, release_games
+
+    doc = json.loads((EXAMPLES / '12-kt-heatmap.ipynb').read_bytes())
+    table, = saved_html(next(c for c in doc['cells'] if c['id'] == 'empty-pass-results'))
+    assert [[td.text for td in tr] for tr in table.findall('tbody/tr')] == [
+        ['Keiren', 'AD', '0', '3', '0', '864', '905.7', '806.5', '0.890', '0.999'],
+        ['Keiren', 'PM', '0', '0', '0', '981', '740.1', '714.9', '0.966', '1.000'],
+        ['SYNTCOMP 2026', 'AD', '0', '3', '0', '365', '601.1', '439.8', '0.732', '0.999'],
+        ['SYNTCOMP 2026', 'PM', '0', '8', '0', '444', '1,174.0', '862.8', '0.735', '0.999'],
+    ]
+    for dataset in SETS:
+        catalog = release_games(dataset)
+        path = EXAMPLES / 'data/kt-heatmap' / f'{dataset}-skip-chain-tab-p2.jsonl'
+        header, runs = read_recording(path, dataset, strict=True, catalog=catalog,
+                                      backends=('lifting-skip-chain-tab+iter', 'pm-strahler-skip-chain-tab+iter'))
+        assert campaign_status(dataset, catalog, header['attempted_games'], runs)[0]
+        assert all(r.get('winner_check') != 'contradiction' for rows in runs.values() for r in rows.values())
+
+
 def test_saved_compact_nester8_probes_match_recording():
     rows = []
     for name in ('fixed-ad-sym-compact-n8-3600s.json', 'fixed-ad-sym-compact-n8-5-4-6gib-3600s.json'):
@@ -320,6 +340,18 @@ def test_saved_compact_nester8_probes_match_recording():
             assert tr[4].text.startswith('not run')
         else:
             assert tr[4].text == row['outcome']
+
+
+def test_saved_compact_nester_pm_search_matches_recordings():
+    notebook = json.loads((EXAMPLES / '08-lexicographic-adaptive-nester.ipynb').read_bytes())
+    table, = saved_html(next(c for c in notebook['cells'] if c['id'] == 'compact-pm-search-results'))
+    for n, tr in zip((7, 8), table.findall('tbody/tr'), strict=True):
+        path = EXAMPLES / 'nester' / f'pm-iter-skip-chain-tab-compact-n{n}-3600s.json'
+        row, = json.loads(path.read_bytes())['rows']
+        assert [td.text for td in tr] == [
+            row['game'], row['backend'], row['order'], row['outcome'], f"{row['seconds']:.1f}",
+            str(tuple(row['final_pair'])) if 'final_pair' in row else '—',
+            str(row.get('rounds', '—')), str(row.get('peak_rss_mib', '—')), str(row['memory_gib'])]
 
 
 def test_nester_mu_followup_is_separate_from_map_minima():

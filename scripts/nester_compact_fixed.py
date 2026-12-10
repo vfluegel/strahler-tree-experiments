@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Fixed-pair runs on a generated compact Nester game through family_benchmarks' worker.
+"""Fixed-pair or search runs on a generated compact Nester game through family_benchmarks' worker.
 
 Compact games are not in nester/plain-manifest.json. This derives the same manifest
 entry from the fixture (sizes, normalized priority bound, bounds() caps), takes a
-Zielonka reference, then measures each fixed pair with the reference cross-check."""
+Zielonka reference, then measures each fixed pair (or each backend's --order search)
+with the reference cross-check."""
 import argparse
 import bz2
 from datetime import datetime, timezone
@@ -50,7 +51,9 @@ def main():
     parser.add_argument('--n', type=int, required=True)
     parser.add_argument('--build-dir', type=Path, required=True)
     parser.add_argument('--backends', nargs='+', choices=fb.FIXED_BACKENDS, default=['AD-sym', 'AD-sym+iter'])
-    parser.add_argument('--pairs', nargs='+', type=fb.parse_pair, required=True)
+    group = parser.add_mutually_exclusive_group(required=True)
+    group.add_argument('--pairs', nargs='+', type=fb.parse_pair)
+    group.add_argument('--order', choices=fb.SUPPORTED_ORDERS, help='search with this order instead of fixed pairs')
     parser.add_argument('--seconds', type=int, default=3600)
     parser.add_argument('--memory-gib', type=int, default=2)
     parser.add_argument('--output', type=Path, required=True)
@@ -92,6 +95,20 @@ def main():
         print(f"{game['id']} reference: {result['outcome']}, {result['seconds']:.2f} s", flush=True)
     reference = document['references'][0]
     fb.require(reference['outcome'] == 'solved', 'No verified Zielonka reference')
+    reference_file = str(NESTER / reference['bitset_file'])
+    if args.order:
+        done = {r['backend'] for r in document.setdefault('rows', []) if r['order'] == args.order}
+        for backend in args.backends:
+            if backend in done:
+                continue
+            summary = fb.measure(dict(common, backend=backend, order=args.order, pair=None,
+                                      reference=reference_file), args.seconds)
+            row = dict(game=game['id'], backend=backend, order=args.order, **summary)
+            fb.validate_result(row, game, ('solved', 'unsolved', *fb.RESOURCE_LIMITS))
+            document['rows'].append(row)
+            checkpoint()
+            print(f"{game['id']} {backend} {args.order}: {row['outcome']}, {row['seconds']:.2f} s", flush=True)
+        return
     done = {(r['backend'], r['k'], r['t']) for r in document['fixed_rows']}
     for backend in args.backends:
         for k, t in args.pairs:
@@ -102,7 +119,7 @@ def main():
                 summary = dict(timeout_seconds=args.seconds, memory_gib=args.memory_gib)
             else:
                 summary = fb.measure(dict(common, backend=backend, order=None, pair=(k, t),
-                                          reference=str(NESTER / reference['bitset_file'])), args.seconds)
+                                          reference=reference_file), args.seconds)
             row = dict(game=game['id'], backend=backend, order=None, **summary, k=k, t=t, **decision)
             fb.validate_fixed_row(row, game, rectangle=False)
             document['fixed_rows'].append(row)
