@@ -124,6 +124,34 @@ def test_skipped_pass_trace(tmp_path):
     assert 'lift' in odd_reference
 
 
+def test_skipped_even_pass_trace(tmp_path):
+    # Table search skips Even's second pass; replay must still put all 16
+    # remaining vertices at Even's root TOP, as the lifting passes around it do.
+    trace = tmp_path / 'shave.jsonl'
+    run = cli('pg2adot', ['--iter-shave', '--search=table', f'--trace={trace}'],
+              (ROOT / 'tests/games/shave_strahler_three.pg').read_text())
+    assert run.returncode == 0, run.stderr
+    replay = Replay()
+    passes = {0: [], 1: []}
+    rounds = []
+    for event in map(json.loads, trace.read_text().splitlines()):
+        replay.apply(event)
+        kind = event.get('phase', event['event'])
+        if event.get('player') in passes:
+            if kind == 'host_built':
+                passes[event['player']] = []
+            passes[event['player']].append(kind)
+        if kind == 'iteration_done':
+            rounds.append((['lift' in passes[p] for p in (0, 1)],
+                           [labels.copy() for labels in replay.labels]))
+    (lifted, first), (skipped, second), (_, third) = rounds[:3]
+    assert lifted == [True, True] and skipped == [False, True]
+    top = ((), 'S', 4)
+    assert set(first[0].values()) == {top}
+    assert second[0] == third[0] == dict.fromkeys(second[1], top)
+    assert len(second[0]) == 16
+
+
 @pytest.mark.parametrize('algorithm', ['zielonka', 'zielonka-sym', 'lifting', 'lifting-sym'])
 @pytest.mark.parametrize('compress', [False, True])
 def test_every_trace_state(algorithm, compress, tmp_path):
