@@ -1,4 +1,5 @@
 {
+ "note": "Run with --memory-gib 8, unlike the published Nester-6 fixed-pair recordings (2 GiB). A timeout rules nothing out; none of these cases solved within 3600 s.",
  "family": "nester",
  "timeout_seconds": 3600.0,
  "memory_gib": 8,
@@ -70,7 +71,7 @@
  ],
  "strpm_kernel": "unspecified",
  "recorded_utc": "2026-12-09T21:40:29+00:00",
- "complete": false,
+ "complete": true,
  "references": [
   {
    "game": "Nester-6",
@@ -228,6 +229,19 @@
    "k": 3,
    "t": 9,
    "estimated_host_bytes": 2662989072
+  },
+  {
+   "game": "Nester-6",
+   "backend": "AD-sym+iter",
+   "order": null,
+   "seconds": 3600.022,
+   "timeout_seconds": 3600.0,
+   "memory_gib": 8,
+   "outcome": "timeout",
+   "stage": "native solve and JSON output",
+   "k": 3,
+   "t": 10,
+   "estimated_host_bytes": 5940706576
   }
  ],
  "followup_rows": []
