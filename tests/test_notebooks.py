@@ -170,11 +170,12 @@ def test_kt_heatmap_empty_and_missing_journals(tmp_path, monkeypatch, capsys):
     data = tmp_path / 'data/kt-heatmap'
     data.mkdir(parents=True)
     (data / 'keiren.jsonl').touch()
+    (data / 'keiren-skip-chain-tab.jsonl').touch()
     monkeypatch.chdir(tmp_path)
     doc = json.loads((EXAMPLES / '12-kt-heatmap.ipynb').read_bytes())
     namespace = dict(vars(kt_maps), Path=Path, display=print, Markdown=str)
     for cell in doc['cells']:
-        if cell['id'] in ('coverage', 'maps', 'extra-coverage', 'extra-maps', 'shaving-results'):
+        if cell['cell_type'] == 'code' and cell['id'] != 'package-check':
             exec(''.join(cell['source']), namespace)
     output = capsys.readouterr().out.lower()
     assert 'keiren.jsonl: no data yet' in output
@@ -183,6 +184,9 @@ def test_kt_heatmap_empty_and_missing_journals(tmp_path, monkeypatch, capsys):
     assert 'keiren-extra.jsonl: no data yet' in output
     assert 'syntcomp-extra.jsonl: no data yet' in output
     assert namespace['extra_recordings'] == {}
+    assert 'keiren-skip-chain-tab.jsonl: no data yet' in output
+    assert 'syntcomp-skip-chain-tab.jsonl: no data yet' in output
+    assert namespace['tab_recordings'] == {}
 
 
 def saved_html(cell):
@@ -195,6 +199,23 @@ def nonzero_endpoints(grid):
     ts = [int(th.text) for th in grid.findall('thead/tr/th')[1:]]
     return {(int(tr[0].text), t): int(td.text) for tr in grid.findall('tbody/tr')
             for t, td in zip(ts, tr[1:], strict=True) if int(td.text)}
+
+
+def check_endpoint_map(backend, rows, grid):
+    from collections import Counter
+    from kt_maps import ITERATIVE, LABELS
+
+    qualifier = ' (derived k)' if backend in ('lifting-adaptive', ITERATIVE[0]) else ''
+    assert grid.findtext('caption') == f'{LABELS[backend]}{qualifier} · search endpoint'
+    counts = nonzero_endpoints(grid)
+    eligible = Counter(tuple(r['final_pair']) for r in rows.values()
+                       if r['outcome'] == 'complete' and r['winner_check'] != 'contradiction')
+    assert counts == eligible
+    margin = {tr[0].text: int(tr[1].text) for tr in grid.findall('tfoot/tr')}
+    assert margin['Timeout'] == sum(r['outcome'] == 'timeout' for r in rows.values())
+    assert margin['Other unsolved'] == sum(r['outcome'] not in ('complete', 'timeout') for r in rows.values())
+    assert sum(counts.values()) + sum(margin.values()) == len(rows)
+    return eligible
 
 
 def test_kt_heatmap_saved_counts_match_full_journals():
@@ -224,16 +245,7 @@ def test_kt_heatmap_saved_counts_match_full_journals():
             if r['outcome'] == 'complete' and r['winner_check'] != 'contradiction')
         runs.update(extra)
         for (backend, rows), grid in zip(runs.items(), tables + extra_tables, strict=True):
-            qualifier = ' (derived k)' if backend in ('lifting-adaptive', ITERATIVE[0]) else ''
-            assert grid.findtext('caption') == f'{LABELS[backend]}{qualifier} · search endpoint'
-            counts = nonzero_endpoints(grid)
-            eligible = Counter(tuple(r['final_pair']) for r in rows.values()
-                               if r['outcome'] == 'complete' and r['winner_check'] != 'contradiction')
-            assert counts == eligible
-            margin = {tr[0].text: int(tr[1].text) for tr in grid.findall('tfoot/tr')}
-            assert margin['Timeout'] == sum(r['outcome'] == 'timeout' for r in rows.values())
-            assert margin['Other unsolved'] == sum(r['outcome'] not in ('complete', 'timeout') for r in rows.values())
-            assert sum(counts.values()) + sum(margin.values()) == len(rows)
+            check_endpoint_map(backend, rows, grid)
         for plain, shaved in [('lifting-adaptive', ITERATIVE[0]),
                               ('lifting-sym-lexicographic', 'lifting-sym-lexicographic+iter')]:
             delta = Counter()
@@ -248,6 +260,44 @@ def test_kt_heatmap_saved_counts_match_full_journals():
             assert grid.findtext('caption') == f'{LABELS[shaved]} minus {LABELS[plain]} ({shared} shared solves) · search endpoint'
             assert nonzero_endpoints(grid) == {pair: n for pair, n in delta.items() if n}
     assert next(deltas, None) is None
+
+
+def test_kt_heatmap_saved_skip_chain_tab_matches_journals():
+    from kt_maps import ITERATIVE, LABELS, SETS, read_recording, release_games
+
+    doc = json.loads((EXAMPLES / '12-kt-heatmap.ipynb').read_bytes())
+    cell = next(c for c in doc['cells'] if c['id'] == 'skip-chain-tab-results')
+    panels = iter(saved_html(cell))
+    data = EXAMPLES / 'data/kt-heatmap'
+    backends = ('lifting-skip-chain-tab+iter', 'pm-strahler-skip-chain-tab+iter')
+    for dataset in SETS:
+        catalog = release_games(dataset)
+        _, main = read_recording(data / f'{dataset}.jsonl', dataset, strict=True, catalog=catalog, backends=ITERATIVE)
+        _, tab = read_recording(data / f'{dataset}-skip-chain-tab.jsonl', dataset, strict=True,
+                                catalog=catalog, backends=backends)
+        counts = {}
+        for backend, grid in zip(backends, next(panels).findall('table'), strict=True):
+            rows = tab[backend]
+            assert rows.keys() == catalog
+            assert all(row.get('winner_check') != 'contradiction' for row in rows.values())
+            counts[backend] = check_endpoint_map(backend, rows, grid)
+
+        ad, pm = backends
+        signed = next(panels)
+        assert signed.findtext('caption') == (
+            f'{LABELS[ad]} minus {LABELS[pm]} ({len(catalog)} shared games) · search endpoint')
+        delta = counts[ad].copy()
+        delta.subtract(counts[pm])
+        assert nonzero_endpoints(signed) == {pair: n for pair, n in delta.items() if n}
+
+        comparison = next(panels)
+        assert [th.text for th in comparison.findall('thead/tr/th')] == [
+            'Solver', 'Adaptive + iter solved (main)', 'Skip-chain-tab + iter solved']
+        assert [(tr[0].text, int(tr[1].text), int(tr[2].text)) for tr in comparison.findall('tbody/tr')] == [
+            (solver, sum(r['outcome'] == 'complete' and r['winner_check'] != 'contradiction'
+                         for r in main[a].values()), counts[b].total())
+            for solver, a, b in zip(('AD', 'PM'), ITERATIVE, backends, strict=True)]
+    assert next(panels, None) is None
 
 
 def test_saved_compact_nester8_probes_match_recording():
