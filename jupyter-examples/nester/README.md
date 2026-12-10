@@ -6,7 +6,7 @@ archive of Jeroen Keiren (2018), *Parity games*, figshare,
 The dataset is dedicated to the public domain under **CC0**.
 See [Benchmarks for Parity Games, FSEN 2015](https://arxiv.org/abs/1407.3121)
 and the [generator](https://github.com/jkeiren/paritygame-generator).
-The archive has n=1…7; requested n=8 is absent.
+The compact n=7 and n=8 fixtures were generated separately from the same formula.
 
 **Provenance check.** Keiren passed the expanded `NesterSpec.form(n)` to
 `mlsolver -ve --validity lmmc -pg`, adding `--option comp` for compact games.
@@ -75,14 +75,19 @@ frontiers. All six methods are rerun from n=1 after the portable lifting changes
 with the same 600-second / 2-GiB limits and two workers. Earlier completed cases
 retain their host choices, trees, winners and other non-timing metrics.
 
-Notebook 08 also compares AD at fixed (4,3) on plain Nester-6 and compact
-Nester-7. MLSolver 1.2 generated the compact fixture from Keiren’s formula
-with `--option comp`. The generation record includes checksums for Nester-7
-and the one-hour generation timeout on Nester-8. The compact winner bitset
-is under `references/`. [Compact Nester-7](Nestern=7_compact.gm.bz2) ·
-[Generation record](compact-generation-provenance.json) ·
+Notebook 08 compares AD at fixed (4,3) on plain Nester-6 and compact Nester-7.
+MLSolver 1.2 generated both compact fixtures from Keiren’s formula with `--option comp`.
+The original generation record covers Nester-7 and the one-hour Nester-8
+timeout under 2 GiB. [Compact Nester-7](Nestern=7_compact.gm.bz2) ·
+[Original generation record](compact-generation-provenance.json) ·
 [Nester-6 symmetric runs](fixed-ad-4-3-n6-3600s.json) ·
 [AD comparison and lexicographic follow-ups](fixed-compact-and-n6-ad.json)
+
+Compact Nester-8 finished under a 12 GiB generation cap. The fixed-pair recording includes the local Zielonka reference, both AD-sym timeouts at (4,3), and the memory estimates that prevented (5,4) from starting under 2 GiB. A separate 6 GiB recording, [fixed-ad-sym-compact-n8-5-4-6gib-3600s.json](fixed-ad-sym-compact-n8-5-4-6gib-3600s.json), has both AD-sym methods solving at (5,4) in about 774 s, with the reference winners.
+[Compact Nester-8](Nestern=8_compact.gm.bz2) · [Generation record](compact-8-generation-provenance.json) · [Fixed pairs and reference](fixed-ad-sym-compact-n8-3600s.json) · [Reference winners](references/76103416371ba21491295419b3296339f811bdc266dcd968724d91841322c0f0.winners.gz)
+
+On plain Nester-6 the one-hour symmetric runs at k=3 used 2 GiB for t=4…6 and 8 GiB for t=7…10.
+[Original probes](fixed-ad-sym-k3-n6-3600s.json) · [Larger t](fixed-ad-sym-k3-n6-large-t.json)
 
 The plain Nester-6 AD timeout in that comparison came from the local pilot record
 `6-AD-fixed.json`. The reused row identifies the original record by its SHA-256

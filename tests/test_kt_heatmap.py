@@ -199,6 +199,117 @@ def test_skip_chain_stats_round_trip(tmp_path, name):
         maps.check_completion(dict(row, backend=name, game=GAME, pairs_used=expected[1:]), 17)
 
 
+# Endpoints, recorded histories and visited maxima on shave_strahler_three.pg (17 vertices, t_max=4).
+EXTRA_EXPECTED = {
+    'lifting-adaptive': ([3, 2], None, (3, 2)),
+    'pm-strahler-lexicographic': ([3, 3], maps.lexicographic_order(3, 3, 4), (3, 4)),
+    'lifting-sym-lexicographic': ([3, 2], None, (3, 4)),
+    'lifting-sym-lexicographic+iter': ([3, 2], maps.lexicographic_order(3, 2, 4), (3, 4)),
+}
+
+
+@native
+@pytest.mark.parametrize('name', maps.EXTRA)
+def test_extra_backend_stats_round_trip(tmp_path, name):
+    assert name not in kt.commands()
+    commands = kt.commands(kt.SUPPORTED_BACKENDS)
+    binary, *flags = commands[name]
+    source = ROOT / 'tests/games/shave_strahler_three.pg'
+    stats = tmp_path / 'stats'
+    with stats.open('w') as stream:
+        subprocess.run([BUILD / binary, *flags, source], stderr=stream, timeout=5, check=True)
+    row = kt.stats_summary(name, stats, 'complete', 17)
+    endpoint, history, maxima = EXTRA_EXPECTED[name]
+    assert row['final_pair'] == endpoint and row['won'] == [16, 1]
+    assert row['pairs_used'] == history
+
+    journal = tmp_path / 'journal'
+    common = dict(game=GAME, attempt=1, pg_sha256=sha256(source.read_bytes()).hexdigest())
+    header = HEADER | dict(commands=commands)
+    with journal.open('a+b') as stream:
+        state, runs = kt.resume(stream, header)
+        kt.record(stream, state, runs, dict(common, type='game', preparation='ready', vertices=17,
+                                            reference=dict(start_winner='even')))
+        kt.record(stream, state, runs, dict(common, backend=name, outcome='complete', **row))
+    _, runs = maps.read_recording(journal, 'keiren')
+    assert tuple(runs) == (*kt.BACKENDS, name)
+    assert runs[name][GAME]['winner_check'] == 'reference'
+    assert maps.visited_maxima(runs[name]) == maxima
+
+
+def stats_file(tmp_path, *lines):
+    path = tmp_path / 'stats'
+    path.write_text(''.join(line + '\n' for line in (*lines, 'start: vertex=0 winner=even')))
+    return path
+
+
+def test_lexicographic_shaving_rounds_recover_k(tmp_path):
+    # t_max=2 on four vertices. (t, shaved) per pass.
+    rounds = [(0, 1), (0, 0), (1, 0), (2, 0), (0, 0), (1, 0), (2, 0), (0, 2), (0, 0), (1, 1)]
+    lines = [f'iter-shave: round={i} t={t} shaved={n} even={n} odd=0' for i, (t, n) in enumerate(rounds, 1)]
+    sides = [f'lifting-sym {p}: H=3 K=3 t=1' for p in kt.PLAYERS]
+    search = 'Lexicographic search: complete at (K,t)=(3,1)'
+    row = kt.stats_summary('lifting-sym-lexicographic+iter', stats_file(tmp_path, search, *lines, *sides),
+                           'complete', 4)
+    assert row['pairs_used'] == maps.lexicographic_order(3, 1, 2)
+    assert row['final_pair'] == [3, 1] and row['won'] == [4, 0]
+    maps.check_completion(dict(row, backend='lifting-sym-lexicographic+iter', game=GAME), 4)
+    with pytest.raises(ValueError, match='lexicographic order'):
+        # A productive pass must repeat its pair.
+        kt.stats_summary('lifting-sym-lexicographic+iter',
+                         stats_file(tmp_path, search, lines[0], lines[-1].replace('shaved=1 even=1', 'shaved=3 even=3'),
+                                    *sides), 'complete', 4)
+    with pytest.raises(ValueError, match='Search line'):
+        kt.stats_summary('lifting-sym-lexicographic+iter',
+                         stats_file(tmp_path, search.replace('(3,1)', '(2,1)'), *lines, *sides), 'complete', 4)
+
+
+def test_ad_sym_endpoint_comes_from_search_line(tmp_path):
+    sides = [f'lifting-sym {p}: H=4 K=2 t=1 region={4 * (p == "even")}' for p in kt.PLAYERS]
+    search = 'Lexicographic search: complete at (K,t)=(2,1)'
+    row = kt.stats_summary('lifting-sym-lexicographic', stats_file(tmp_path, search, *sides), 'complete', 4)
+    assert row['final_pair'] == [2, 1] and row['pairs_used'] is None
+    with pytest.raises(ValueError, match='Search line'):
+        kt.stats_summary('lifting-sym-lexicographic', stats_file(tmp_path, *sides), 'complete', 4)
+    # Lexicographic AD-sym does not tie K to t, but K is still each player's capped k.
+    maps.check_completion(dict(row, backend='lifting-sym-lexicographic', game=GAME), 4)
+    bad = dict(row, parameters={p: dict(H=4, K=k, t=1) for p, k in zip(kt.PLAYERS, (2, 1))})
+    with pytest.raises(ValueError, match='Invalid final pair'):
+        maps.check_completion(dict(bad, backend='lifting-sym-lexicographic', game=GAME), 4)
+    with pytest.raises(ValueError, match='Invalid final pair'):  # k beyond t_max + 1
+        maps.check_completion(dict(row, backend='lifting-sym-lexicographic', game=GAME,
+                                   final_pair=[4, 1], parameters={p: dict(H=4, K=4, t=1) for p in kt.PLAYERS}), 4)
+
+
+def test_pm_lexicographic_round_counter(tmp_path):
+    sides = [f'{p}: k=2 t=1 depth=2 non_top={4 * (p == "even")} attracted=0' for p in kt.PLAYERS]
+    # t_max=2 on four vertices: (1,0) (1,1) (1,2) (2,0) (2,1).
+    stats = stats_file(tmp_path, 'strahler: round=5 result=complete unresolved=0', *sides)
+    row = kt.stats_summary('pm-strahler-lexicographic', stats, 'complete', 4)
+    assert row['pairs_used'] == [(1, 0), (1, 1), (1, 2), (2, 0), (2, 1)] and row['final_pair'] == [2, 1]
+    maps.check_completion(dict(row, backend='pm-strahler-lexicographic', game=GAME), 4)
+    with pytest.raises(ValueError, match='Round counter'):
+        kt.stats_summary('pm-strahler-lexicographic',
+                         stats_file(tmp_path, 'strahler: round=4 result=complete unresolved=0', *sides),
+                         'complete', 4)
+    with pytest.raises(ValueError, match='Invalid round history'):
+        maps.check_completion(dict(row, backend='pm-strahler-lexicographic', game=GAME,
+                                   pairs_used=row['pairs_used'][1:]), 4)
+
+
+def test_adaptive_ad_without_shaving_ties_k_to_t(tmp_path):
+    sides = [f'lifting {p}: H=3 K=2 t=1 region={4 * (p == "even")}' for p in kt.PLAYERS]
+    row = kt.stats_summary('lifting-adaptive', stats_file(tmp_path, *sides), 'complete', 4)
+    assert row['final_pair'] == [2, 1] and row['pairs_used'] is None
+    maps.check_completion(dict(row, backend='lifting-adaptive', game=GAME), 4)
+    assert maps.visited_maxima({GAME: dict(row, backend='lifting-adaptive', winner_check='reference')}) == (2, 1)
+    bad = dict(row, final_pair=[3, 1], parameters={p: dict(H=3, K=3, t=1) for p in kt.PLAYERS})
+    with pytest.raises(ValueError, match='Invalid player parameters'):
+        maps.check_completion(dict(bad, backend='lifting-adaptive', game=GAME), 4)
+    with pytest.raises(ValueError, match='Unexpected round history'):
+        maps.check_completion(dict(row, backend='lifting-adaptive', game=GAME, pairs_used=[[1, 0], [2, 1]]), 4)
+
+
 @pytest.mark.parametrize('vertices', ['0 0 0 0;\n', '0 0 0 0;\n0 0 0 0;\n',
                                       '0 0 0 0;\n2 0 0 0;\n', '0 0 0 2;\n1 0 0 0;\n'])
 def test_invalid_zero_exit_conversion(tmp_path, vertices):

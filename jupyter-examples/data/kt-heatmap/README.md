@@ -1,6 +1,6 @@
 # Universal AD caps and search endpoints on Keiren and SYNTCOMP
 
-Notebook 12 reads `keiren.jsonl` and `syntcomp.jsonl` offline. The campaign allowed 60 s per game and backend, with two jobs at a time and 2 GiB per solver. If a campaign file is missing, the notebook labels the five-second smoke sample separately.
+Notebook 12 reads two journals per dataset offline. All four journals allowed 60 s per game and backend, with two concurrent jobs and 2 GiB per solver. If a main journal is missing, the notebook labels the five-second smoke sample separately. [Keiren main](keiren.jsonl) · [SYNTCOMP main](syntcomp.jsonl)
 
 Plain AD (`lifting`) runs once on the universal host without searching. For a game with N vertices it sets
 `t = floor(log2 N)` and chooses `K = min(H, t+1)` for each player's priority-derived
@@ -10,7 +10,7 @@ t above 8, 258 have k of 1 or 2. The largest caps occur on different games.
 The sole t=23 occurs at k=1, and all four k=6 completions use t=8. Notebook 12 shows
 these caps separately. [AD host selection](../../../src/ad_lift_solve.c#L558-L595)
 
-The adaptive searches without shaving (AD `--adaptive-t`, PM `--search=lexicographic`) haven't been run yet. Notebook 12 lists them as a missing comparison.
+The extra journals cover AD adaptive, PM lexicographic and AD-sym lexicographic with and without iterative shaving. The AD-sym pair ran on the same machine. The AD adaptive comparison uses the unshaved run from the extra journal and the shaved run from the main journal. Those machines differ, so timings and near-deadline solved counts are comparable only within a journal. [Keiren extra](keiren-extra.jsonl) · [SYNTCOMP extra](syntcomp-extra.jsonl)
 
 The search endpoint is the pair (k,t) that completed the run. Each heat-map cell counts games with that search endpoint.
 
@@ -53,13 +53,17 @@ These commands check the committed rows and print the outcome counts from the re
 ```sh
 python3 scripts/kt_heatmap.py --set keiren --validate
 python3 scripts/kt_heatmap.py --set syntcomp --validate
+for set in keiren syntcomp; do
+  python3 scripts/kt_heatmap.py --set "$set" --validate --output "jupyter-examples/data/kt-heatmap/$set-extra.jsonl" \
+    --backends lifting-adaptive pm-strahler-lexicographic lifting-sym-lexicographic lifting-sym-lexicographic+iter
+done
 ```
 
 Full coverage requires one outcome per release member on each of the four backends. The validator takes Keiren IDs from the release results CSV and SYNTCOMP IDs from the [.ehoa member list](syntcomp-v2026-members.txt) extracted from the digest-verified v2026 ZIP. A game stopped during preparation still has an outcome. The validator exits unsuccessfully for missing outcomes, a torn row or a winner contradiction.
 
 ## Launch from the repository root
 
-The heat-map binaries use the source revision and host-diagnostics patch of the CABP native-new build. To reproduce them, choose a **fresh** output directory. The builder stamps the binaries with the source commit, combined patch digest and executable digest. The following command builds the two targets with one compiler job.
+The main journals use the source revision and host-diagnostics patch of the CABP native-new build. The extra journals use unpatched solvers from `b02d900`. To reproduce the main binaries, choose a **fresh** output directory. The builder stamps the binaries with the source commit, combined patch digest and executable digest. The following command builds the two targets with one compiler job.
 
 ```sh
 nice -n 19 systemd-run --user --scope -q -p MemoryMax=2G timeout -k 2 110 \
@@ -68,7 +72,7 @@ nice -n 19 systemd-run --user --scope -q -p MemoryMax=2G timeout -k 2 110 \
   --heatmap-stats --destination .cache/cabp/native-new-kt-stats
 ```
 
-The published journals used collector revision `e942d14`. From a checkout at that
+The main journals used collector revision `e942d14`. From a checkout at that
 revision with the staged build, the campaign ran Keiren then SYNTCOMP under
 these settings (use a fresh output when reproducing it).
 
