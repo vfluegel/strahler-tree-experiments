@@ -38,10 +38,20 @@ typedef enum {
 
 typedef struct {
   ADLiftHostMode mode;
+  ADLiftSchedule schedule;
   /* STRAHLER: K, at least one. ADAPTIVE: a cap on K, or zero for none. */
   size_t k;
   /* ADAPTIVE: the first t. STRAHLER with fixed_t: the host's t. */
   size_t t;
+  /* Lexicographic start; zero starts at 1. t is the first t. */
+  size_t start_k;
+  /* KARY: the arity, at least one. */
+  size_t arity;
+  /* TREE: the base tree, which must fit below both players' root levels. */
+  OrderedTreeNode const *tree;
+  /* Strahler and k-ary hosts with more leaves are not built. */
+  size_t max_host_leaves;
+  ADTrace *trace;
   /* STRAHLER: use U^K_{t,H}, with t clamped to t_full, instead of t_full. */
   bool fixed_t;
   /* ADAPTIVE: visit (K,t) lexicographically, with K as the outer loop. */
@@ -55,19 +65,10 @@ typedef struct {
   bool table;
   /* TABLE: read a precomputed nested prefix before ordinary ratio fallback. */
   bool monotone_table;
-  /* Lexicographic start; zero starts at 1. t is the first t. */
-  size_t start_k;
-  /* KARY: the arity, at least one. */
-  size_t arity;
-  /* TREE: the base tree, which must fit below both players' root levels. */
-  OrderedTreeNode const *tree;
-  /* Strahler and k-ary hosts with more leaves are not built. */
-  size_t max_host_leaves;
-  ADLiftSchedule schedule;
   /* Check every labelling directly and every materialized tree with both
    * decomposition verifiers. */
   bool verify;
-  /* ADAPTIVE: seed TOP with the previously certified opponent dominion. */
+  /* Explicit --adaptive-t=incremental spelling. */
   bool incremental;
   /* Attract and remove certified dominions between stabilized runs; reuse
    * the host while removal makes progress, then advance adaptive search. */
@@ -76,7 +77,8 @@ typedef struct {
   bool symmetric;
   /* Repeat known-empty passes for differential testing. */
   bool lift_known_empty;
-  ADTrace *trace;
+  /* Start every lifting pass cold for differential tests. */
+  bool cold_passes;
 } ADLiftOptions;
 
 typedef struct {

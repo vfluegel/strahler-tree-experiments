@@ -59,6 +59,13 @@ def main():
                 ['--k=2', '--t=8']]
     comparisons = 0
     recursive = False
+    # Even certifies the whole arena. Odd's all-TOP pass reports the same backend.
+    game = Path(__file__).parent / 'games/strahler_two.pg'
+    for backend in ('scalar', 'simd'):
+        _, diagnostics = run(build, 'pg2pmdot', ['--k=2', '--t=1'], game, backend, report=True)
+        reports = [line for line in diagnostics.splitlines() if line.startswith(b'PM ')]
+        assert len(reports) == 2 and reports[0] == reports[1], diagnostics
+        assert reports[0] in (b'PM strahler backend scalar', b'PM strahler backend simd')
     with tempfile.TemporaryDirectory() as directory:
         path = Path(directory) / 'arena.gm'
         for sample in range(args.cases):

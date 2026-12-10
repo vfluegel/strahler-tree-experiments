@@ -428,11 +428,12 @@ standard input. The default algorithm is attractor-decomposition lifting.
   each player's whole winning region was found. `--start-t=T` starts the
   search at `T`, and `--tree-k=K` caps `K`; a capped search can end partial.
   Both adaptive modes require `--algorithm=lifting`.
-- `--adaptive-t=incremental` uses certified opponent wins as TOP seeds. It
-  produces exactly the same least labellings and trees at every tried host as
-  `--adaptive-t`, usually with fewer lifts. Bare `--adaptive-t` starts each
-  host from bottom. Adaptive `--stats` includes `total_lifts` across all
-  tried hosts.
+- Each non-symmetric lifting pass starts at TOP on the opponent's previously
+  certified dominions and their attractors in the current game. Other vertices
+  start at their least compatible positions. With `--iter-shave`, Odd can use
+  Even's certificate from the same round before both attractors are removed.
+  `--adaptive-t=incremental` retains the same seeding as bare `--adaptive-t`.
+  Adaptive `--stats` includes `total_lifts` across all tried hosts.
   See [the incremental analysis](incremental-t.md) for proofs and results.
 - `--search=lexicographic` tries `(K,t)=(1,0),(1,1),...,(1,t_max),(2,0),...`.
   It exhausts `t` at one `K` before increasing `K`, with
@@ -620,10 +621,18 @@ documented for `pg2adot`. Verification checks the actual truncated progress cond
 on every edge (one successor for the winner, all for its opponent) and checks
 dominion closure using the shared attractor code.
 
+On a fixed domain, each PM pass starts at TOP on the opponent's accumulated
+certified dominions and their attractor. The solver computes the attractor
+when the opponent next lifts, so Odd can use Even's wins from the current
+pair. Seeding usually saves lifts and leaves every settled measure unchanged.
+The lift count can rise when seeding changes the order of PM jumps.
+
 `--iter-shave` (formerly `--incremental`, with no alias) follows Oink's
 removal order: run odd counters first, remove Even's non-top dominion and its
-attractor, then run even counters on the remaining game. It prints a separate
-DOT graph for every round. Roots
+attractor, then run even counters on the remaining game. Each pass thus
+removes its certified wins before the opponent can use them as seeds.
+PM therefore starts each lift cold under `--iter-shave`.
+It prints a separate DOT graph for every round. Roots
 show that round's parameters; an `attracted` node lists removed vertices that
 have no finite measure. Succinct repeats a bit budget if it made progress;
 Strahler keeps Oink's original outer bound

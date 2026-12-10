@@ -110,6 +110,15 @@ def run(binary, checker, game, options, directory, counting=None):
     return counts, cold.stderr.decode(), trees
 
 
+def test_seeded_search_replay(tmp_path):
+    build = Path(os.environ.get('STRAHLER_BUILD_DIR', ROOT / 'build'))
+    for options in (['--search=ratio'], ['--search=lexicographic'],
+                    ['--search=table'], ['--search=skip-chain-tab', '--iter-shave'],
+                    ['--adaptive-t', '--iter-shave']):
+        assert run(build / 'pg2adot', build / 'trace_check',
+                   ROOT / 'tests/games/strahler_two.pg', options, tmp_path) is not None
+
+
 def figure_state(binary, directory):
     game = ROOT / 'tests/games/otj22-fig1.gm'
     rows = re.findall(r'^(\d+) \d+ ([01]) ([\d,]+)', game.read_text(), re.MULTILINE)

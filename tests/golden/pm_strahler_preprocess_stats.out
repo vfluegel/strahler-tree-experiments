@@ -1,7 +1,7 @@
 preprocess: residual=6 shaved_even=1 shaved_odd=0 single=0 loops=1 wcwc=0
 strahler: round=2 result=complete unresolved=0
 even: k=2 t=1 depth=1 vertices=6 lifts=3 attempts=9 non_top=6 top=0 attracted=0
-odd: k=2 t=1 depth=1 vertices=6 lifts=10 attempts=19 non_top=0 top=6 attracted=0
+odd: k=2 t=1 depth=1 vertices=6 lifts=0 attempts=0 non_top=0 top=6 attracted=0
 start: vertex=0 winner=even
 even: 00|0|
 odd: 

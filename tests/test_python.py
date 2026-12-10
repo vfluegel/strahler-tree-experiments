@@ -121,7 +121,9 @@ def test_skipped_pass_trace(tmp_path):
     assert len(skipped) == 2 and skipped == lifted
     assert skipped[1][1] == {1: ((), 'S', 3), 2: ((), 'S', 3)}
     assert odd_pass == ['host_built', 'labels_reset', 'labels', 'labels', 'dominion_certified']
-    assert 'lift' in odd_reference
+    # Even certifies the entire residual before the fixed Odd pass, so its
+    # two initial TOP labels also give the final state without a lift event.
+    assert odd_reference == odd_pass
 
 
 def test_skipped_even_pass_trace(tmp_path):

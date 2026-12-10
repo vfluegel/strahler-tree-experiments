@@ -131,3 +131,15 @@ bool pg_attractor_through(PGGame const *game, PGSet const *active,
   pg_set_move(result, &attracted);
   return true;
 }
+
+bool pg_accumulate_wins(PGGame const *game, PGSet const *active,
+                        PGSet const *dominion, PGPlayer player, PGSet *known) {
+  if (pg_set_empty(dominion) || pg_set_subset(dominion, known)) {
+    return true;
+  }
+  if (known->bit_count != 0) {
+    pg_set_union_into(known, dominion);
+    dominion = known;
+  }
+  return pg_attractor_through(game, active, active, dominion, player, known);
+}

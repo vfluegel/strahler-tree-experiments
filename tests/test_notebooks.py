@@ -521,18 +521,24 @@ def test_metrics_table_counts_all_wins(monkeypatch, capsys):
 
 
 def test_notebook07_helpers():
-    import strahler
     import runpy
     helper = runpy.run_path(str(EXAMPLES / 'otj22.py'))
     hk, count_events = helper['hk'], helper['count_events']
-    from symmetric_lifting import nester_formula, historical_maxima, history, _strahler, KARY_MEASUREMENTS
+    from symmetric_lifting import (KARY_COLD_LIFTING, KARY_MEASUREMENTS, nester_formula,
+                                   historical_maxima, history, _strahler)
     assert nester_formula(2) == 'nu X_1. mu X_2. (q_1 | <a>(X_1 & (q_2 | <a>X_2)))'
     assert nester_formula(3).startswith('nu X_1. mu X_2. nu X_3.')
     with pytest.raises(ValueError):
         nester_formula(0)
-    counts, complete = count_events(hk(4), 'lifting-sym', kary=2)
-    row = next(r for r in KARY_MEASUREMENTS['rows'] if r['k'] == 4 and r['algorithm'] == 'lifting-sym' and r['kary'] == 2)
-    assert complete and counts == {key: row[key] for key in counts}
+    for algorithm in ('lifting', 'lifting-sym'):
+        rows = {(r['k'], r['kary']): r for r in KARY_MEASUREMENTS['rows'] if r['algorithm'] == algorithm}
+        assert set(rows) == {(k, arity) for k in range(2, 17) for arity in (2, 3)}
+        counts, complete = count_events(hk(4), algorithm, kary=2)
+        assert complete and counts == {key: rows[4, 2][key] for key in counts}
+    cold = {(r['k'], r['kary']): r for r in KARY_COLD_LIFTING['rows']}
+    assert set(cold) == {(k, arity) for k in range(2, 17, 2) for arity in (2, 3)}
+    assert KARY_COLD_LIFTING['version'] == '0.4.2.dev2+g6d4d24c'
+    assert (cold[4, 2]['labels'], cold[4, 2]['attractor']) == (302, 149)
     assert historical_maxima() and {r['solver_build'] for r in history()}
     assert _strahler({'children': [{'node': {}}, {'node': {}}]}) == 2
 
