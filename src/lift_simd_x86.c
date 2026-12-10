@@ -55,26 +55,32 @@ unsigned lift_batch_edge_x86(uint16_t const ranks[8], uint16_t const limits[8],
 __attribute__((target("avx2"))) unsigned
 lift_block_avx2(int *keys, int const *edges, size_t const degree,
                 int const *owned, int const *limits) {
-  /* edges contain indices relative to keys, which points at this block. */
-  __m256i indices = _mm256_loadu_si256((__m256i const *)edges);
-  __m256i lo = _mm256_i32gather_epi32(keys, indices, 4);
-  __m256i hi = lo;
-  for (size_t edge = 1; edge < degree; edge++) {
-    indices = _mm256_loadu_si256((__m256i const *)(edges + 8 * edge));
-    __m256i const value = _mm256_i32gather_epi32(keys, indices, 4);
-    lo = _mm256_min_epi32(lo, value);
-    hi = _mm256_max_epi32(hi, value);
+  /* Even keys have already reached this snapshot. */
+  __m256i const old = _mm256_loadu_si256((__m256i_u const *)keys);
+  __m256i const pending = _mm256_slli_epi32(old, 31);
+  if (_mm256_movemask_ps(_mm256_castsi256_ps(pending)) == 0) {
+    return 0;
   }
-  __m256i const owner = _mm256_loadu_si256((__m256i const *)owned);
-  __m256i const best = _mm256_blendv_epi8(hi, lo, owner);
-  __m256i const limit = _mm256_loadu_si256((__m256i const *)limits);
-  __m256i const old = _mm256_loadu_si256((__m256i const *)keys);
+  /* Edge indices are relative to the start of this block. */
+  __m256i indices = _mm256_loadu_si256((__m256i_u const *)edges);
+  __m256i best = _mm256_i32gather_epi32(keys, indices, 4);
+  if (degree > 1) {
+    /* Complement the owner's lanes to turn their signed min into max. */
+    __m256i const owner = _mm256_loadu_si256((__m256i_u const *)owned);
+    best = _mm256_xor_si256(best, owner);
+    for (size_t edge = 1; edge < degree; edge++) {
+      indices = _mm256_loadu_si256((__m256i_u const *)(edges + 8 * edge));
+      __m256i const value = _mm256_i32gather_epi32(keys, indices, 4);
+      best = _mm256_max_epi32(best, _mm256_xor_si256(value, owner));
+    }
+    best = _mm256_xor_si256(best, owner);
+  }
+  __m256i const limit = _mm256_loadu_si256((__m256i_u const *)limits);
   __m256i const clear =
-      _mm256_andnot_si256(_mm256_cmpgt_epi32(best, limit),
-                          _mm256_and_si256(old, _mm256_set1_epi32(1)));
-  _mm256_storeu_si256((__m256i *)keys, _mm256_xor_si256(old, clear));
-  return (unsigned)_mm256_movemask_ps(
-      _mm256_castsi256_ps(_mm256_cmpeq_epi32(clear, _mm256_set1_epi32(1))));
+      _mm256_andnot_si256(_mm256_cmpgt_epi32(best, limit), pending);
+  _mm256_storeu_si256((__m256i_u *)keys,
+                     _mm256_xor_si256(old, _mm256_srli_epi32(clear, 31)));
+  return (unsigned)_mm256_movemask_ps(_mm256_castsi256_ps(clear));
 }
 
 #endif
