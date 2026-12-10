@@ -67,7 +67,7 @@ typedef struct {
   /* Check every labelling directly and every materialized tree with both
    * decomposition verifiers. */
   bool verify;
-  /* ADAPTIVE: seed TOP with the previously certified opponent dominion. */
+  /* Explicit --adaptive-t=incremental spelling. */
   bool incremental;
   /* Attract and remove certified dominions between stabilized runs; reuse
    * the host while removal makes progress, then advance adaptive search. */
@@ -77,6 +77,8 @@ typedef struct {
   /* Repeat known-empty passes for differential testing. */
   bool lift_known_empty;
   ADTrace *trace;
+  /* Start every lifting pass cold for differential tests. */
+  bool cold_passes;
 } ADLiftOptions;
 
 typedef struct {

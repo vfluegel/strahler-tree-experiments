@@ -84,6 +84,9 @@ bool pm_solve(PGGame const *game, PGSet const *active, PMOptions const *options,
   PGSet remaining = {0};
   PGSet unresolved = {0};
   PGSet attracted = {0};
+  PGSet known_won[2] = {0};
+  PGSet previous_odd_region = {0};
+  bool const seed_passes = !options->incremental && !options->cold_passes;
   bool succeeded = false;
   bool initialized = true;
   /* empty_at[p] holds the pair of p's last lifted pass if that pass found
@@ -154,11 +157,29 @@ bool pm_solve(PGGame const *game, PGSet const *active, PMOptions const *options,
                                empty_at[player].k == parameters.k &&
                                empty_at[player].t == parameters.t &&
                                empty_at[player].bits == parameters.bits;
-      if (!(known_empty ? pm_lift_known_empty
-                        : pm_lift)(game, domain, options->algorithm, parameters,
-                                   (PGPlayer)player, &result[player], error) ||
-          (options->verify &&
-           !pm_verify(game, domain, &result[player], error))) {
+      bool lifted;
+      if (known_empty) {
+        lifted =
+            pm_lift_known_empty(game, domain, options->algorithm, parameters,
+                                (PGPlayer)player, &result[player], error);
+      } else if (seed_passes) {
+        PGPlayer const opponent = (PGPlayer)(1 - player);
+        PGSet const *dominion =
+            player == PG_EVEN ? &previous_odd_region : &result[PG_EVEN].region;
+        PGSet *wins = &known_won[opponent];
+        if (!pg_accumulate_wins(game, domain, dominion, opponent, wins)) {
+          pm_error(error, "failed to attract the opponent's dominion");
+          goto cleanup;
+        }
+        PGSet const *seed = wins->bit_count == 0 ? nullptr : wins;
+        lifted = pm_lift_seeded(game, domain, options->algorithm, parameters,
+                                (PGPlayer)player, seed, &result[player], error);
+      } else {
+        lifted = pm_lift(game, domain, options->algorithm, parameters,
+                         (PGPlayer)player, &result[player], error);
+      }
+      if (!lifted || (options->verify &&
+                      !pm_verify(game, domain, &result[player], error))) {
         goto cleanup;
       }
       bool const found = !pg_set_empty(&result[player].region);
@@ -175,6 +196,7 @@ bool pm_solve(PGGame const *game, PGSet const *active, PMOptions const *options,
           goto cleanup;
         }
         pg_set_subtract_into(&result[player].attracted, &result[player].region);
+        /* This removes every newly certified win before the opponent lifts. */
         pg_set_subtract_into(&remaining, &attracted);
       }
     }
@@ -186,19 +208,23 @@ bool pm_solve(PGGame const *game, PGSet const *active, PMOptions const *options,
     pg_set_subtract_into(&unresolved, &result[0].region);
     pg_set_subtract_into(&unresolved, &result[1].region);
     bool const complete = pg_set_empty(&unresolved);
-    if ((options->incremental || options->fixed || complete) &&
+    if ((options->incremental || options->fixed || complete ||
+         options->visit_all) &&
         !visit(result, &unresolved, round, context)) {
       pm_error(error, "failed to write progress-measure output");
       goto cleanup;
     }
-    pm_result_destroy(&result[0]);
-    pm_result_destroy(&result[1]);
-    pg_set_destroy(&unresolved);
     if (complete || (options->fixed && (!options->repeat_fixed ||
                                         before == pg_set_count(&remaining)))) {
       succeeded = true;
       break;
     }
+    if (seed_passes) {
+      pg_set_move(&previous_odd_region, &result[PG_ODD].region);
+    }
+    pm_result_destroy(&result[0]);
+    pm_result_destroy(&result[1]);
+    pg_set_destroy(&unresolved);
     if (options->fixed) {
       continue;
     }
@@ -246,6 +272,9 @@ cleanup:
   pg_set_destroy(&remaining);
   pg_set_destroy(&unresolved);
   pg_set_destroy(&attracted);
+  pg_set_destroy(&previous_odd_region);
+  pg_set_destroy(&known_won[PG_EVEN]);
+  pg_set_destroy(&known_won[PG_ODD]);
   free(queue.heap);
   free(queue.seen);
   return succeeded;

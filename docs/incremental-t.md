@@ -1,11 +1,9 @@
 # Incremental lifting in t
 
-`--adaptive-t=incremental` is sound and preserves the exact least labelling
-and final decomposition at every host used by ordinary `--adaptive-t`.
-It seeds a player's already certified opponent dominion at TOP and initializes
-everything else at the least priority-compatible position. It does not reuse
-that player's old finite labels. The default remains cold adaptive lifting.
-The runs keep the existing Even-then-Odd order, including budget exits.
+Both `--adaptive-t` and `--adaptive-t=incremental` initialize certified
+opponent wins at TOP and every other vertex at its least priority-compatible
+position. All non-symmetric AD search orders use this rule. Each host yields
+the same least labelling and decomposition as a cold pass.
 
 Embeddings give an upper bound on least labellings, but the adaptive hosts
 need not embed when K changes. Their certified dominions can shrink too.
@@ -149,16 +147,19 @@ sigma(v) = TOP                         if v belongs to C,
 ```
 
 Then `sigma <= mu_P` coordinatewise, proving exactness by the warm-start
-criterion. No embedding or host monotonicity is needed. The implementation
-keeps the full game and all outgoing edges, so escapes into known opponent
-wins still invalidate regular and lazy labels correctly. It uses the
-opponent's most recently certified region. Correctness requires neither
-additional historical certificates nor extra attractors.
+criterion. No embedding or host monotonicity is needed. Lifting keeps all
+edges of the current subgame, so escapes into known opponent
+wins still invalidate regular and lazy labels correctly. The solver
+accumulates the opponent's dominions across hosts and takes their attractor
+in the active game. Both passes of a shaving round share that game, so Odd
+can also use Even's new certificate. Shaving then removes both attractors.
 
-Short lifts visit each intervening compatible position exactly once per
-vertex. Thus seeding these known TOP coordinates can only reduce lift
-counts, regardless of how the rounds change. Extra adaptive rounds can still
-make the total exceed a single cold run at an oracle-provided final t.
+Seeding usually saves lifts and always gives the same settled labels and
+decomposition. AD uses short lifts through successive compatible positions.
+PM can jump over positions, and seeding can change the order of those jumps.
+On `pm_jump_order.pg`, Even's lexicographic (2,1) pass takes 69 lifts cold
+and 74 with seeding. An adaptive search can also take more lifts across
+its hosts than a single cold run at the final t.
 
 ## Removing certified dominions: scheme (i)
 
@@ -195,16 +196,16 @@ python3 scripts/incremental_t.py --samples=50 --output=/tmp/incremental-t.json
 meson test -C build --print-errorlogs
 ```
 
-Every experimental input checks the independent Python operator against C's
-cold final tree and exact lift count; C's cold-adaptive, cold-final and
-incremental final witnesses must be identical. Winning regions are compared
-with the independently verified composition from searches on the remaining
-game. The tests also compare the complete seeded and cold label arrays, exercise partial results, K caps,
+The Python operator supplies the cold counts for the adaptive search and the
+final host. At the final host it also runs with Even's attractor as Odd's TOP
+seed and checks both trees and the exact lift count against C. It compares
+winning regions with the independently verified composition from searches
+on the remaining game. The tests also compare the complete seeded and cold label arrays, exercise partial results, K caps,
 start t, leaf budgets, and require actual lift savings. Counts and selected
 results are recorded in [research/incremental-t.json](research/incremental-t.json).
 
-The final sample contains 628 games: 600 random games, 12 ladder/nested-cycle
-cases, the 70-vertex obstruction, the small repository example, and all 14
+The 628-game sample predates default seeding. It includes 600 random games,
+12 ladder/nested-cycle cases, the 70-vertex obstruction, the small repository example, and all 14
 valid test games including the five disagreement fixtures. All winning regions
 and all cold/incremental final trees agree. The aggregate lift counts are:
 

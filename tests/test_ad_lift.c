@@ -395,7 +395,7 @@ static void test_seeded_labels(void) {
                                 winning + 1 - player, &warm, &error));
       assert(memcmp(cold.labels, warm.labels,
                     game.vertex_count * sizeof(cold.labels[0])) == 0);
-      assert(warm.stats.lifts <= cold.stats.lifts);
+      assert(pg_set_equal(&warm.dominion, &cold.dominion));
       ADVerifyError verify_error = {0};
       assert(ad_lift_verify(&game, &domain, &host, &warm, &verify_error));
       assert(ad_lift_continue(&game, &domain, &host, &warm, &error));
@@ -646,7 +646,6 @@ static void expect_same_tree(ADNode const *left, ADNode const *right) {
 }
 
 static void test_incremental(void) {
-  size_t saved_lifts = 0;
   for (size_t iteration = 0; iteration < 60; iteration++) {
     PGGame game = random_game(2 + next_random() % 18, 7);
     PGSet domain = full_domain(&game);
@@ -659,7 +658,9 @@ static void test_incremental(void) {
       options.t = 0;
     }
     ADLiftSolveStats cold_stats = {0};
+    options.cold_passes = true;
     ADResult cold = solve(&game, &domain, &options, &cold_stats);
+    options.cold_passes = false;
     options.incremental = true;
     ADLiftSolveStats warm_stats = {0};
     ADResult warm = solve(&game, &domain, &options, &warm_stats);
@@ -672,17 +673,12 @@ static void test_incremental(void) {
       expect_same_tree(cold.decomposition[player], warm.decomposition[player]);
       assert(cold_stats.player[player].first_full_t ==
              warm_stats.player[player].first_full_t);
-      assert(warm_stats.player[player].total_lifts <=
-             cold_stats.player[player].total_lifts);
-      saved_lifts += cold_stats.player[player].total_lifts -
-                     warm_stats.player[player].total_lifts;
     }
     ad_result_destroy(&cold);
     ad_result_destroy(&warm);
     pg_set_destroy(&domain);
     pg_game_destroy(&game);
   }
-  assert(saved_lifts > 0);
 }
 
 static PGSet shaved_winners(ADResult const *result, PGPlayer player) {
@@ -887,6 +883,9 @@ static void check_empty_pass(char const *path, ADLiftOptions options) {
   assert(fclose(input) == 0);
   PGSet domain = full_domain(&game);
   options.mode = AD_LIFT_HOST_ADAPTIVE;
+  /* Isolate the saving from skipping a pass even when seeding could also
+   * eliminate all its lifts. */
+  options.cold_passes = true;
   options.iter_shave = true;
   options.verify = true;
   /* The one-leaf budget stops AD-sym on the round that still needs

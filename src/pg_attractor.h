@@ -12,6 +12,12 @@ bool pg_subgame_is_total(PGGame const *game, PGSet const *active);
 bool pg_attractor(PGGame const *game, PGSet const *active, PGSet const *target,
                   PGPlayer player, PGSet *result);
 
+/* Extend known with the player's attractor to its old and new wins. Both
+ * certificates must belong to this total subgame. Start with known = {0}. */
+[[nodiscard]]
+bool pg_accumulate_wins(PGGame const *game, PGSet const *active,
+                        PGSet const *dominion, PGPlayer player, PGSet *known);
+
 /* Largest subset of safe from which player can force a visit to target
  * without leaving safe first, in the game induced by active. Target vertices
  * count as reached immediately, whatever their successors. Unlike

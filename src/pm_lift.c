@@ -193,8 +193,8 @@ static bool lift_vertex(LiftWork *work, size_t const vertex,
 
 static bool lift(PGGame const *game, PGSet const *active,
                  PMAlgorithm const algorithm, PMParameters parameters,
-                 PGPlayer const player, bool const known_empty,
-                 PMResult *result, PMError *error) {
+                 PGPlayer const player, PGSet const *known_losing,
+                 bool const known_empty, PMResult *result, PMError *error) {
   if (game == nullptr || active == nullptr || result == nullptr ||
       (algorithm != PM_STRAHLER && algorithm != PM_SUCCINCT) ||
       (player != PG_EVEN && player != PG_ODD) ||
@@ -301,15 +301,16 @@ static bool lift(PGGame const *game, PGSet const *active,
       .tmp = {.bits = bits + count * stride, .levels = levels + count * stride},
       .best = {.bits = bits + (count + 1) * stride,
                .levels = levels + (count + 1) * stride}};
-  if (known_empty) {
-    /* The caller has shown that every measure reaches top, so skip lifting
-     * but keep the same result layout for verification and output. */
-    for (size_t vertex = pg_set_next(active, 0); vertex != SIZE_MAX;
-         vertex = pg_set_next(active, vertex + 1)) {
-      result->measure[vertex].top = true;
+  if (known_empty || known_losing != nullptr) {
+    PGSet const *top = known_empty ? active : known_losing;
+    for (size_t v = pg_set_next(top, 0); v != SIZE_MAX;
+         v = pg_set_next(top, v + 1)) {
+      result->measure[v].top = true;
     }
-    succeeded = true;
-    goto cleanup;
+    if (known_empty) {
+      succeeded = true;
+      goto cleanup;
+    }
   }
   char const *backend = getenv("STRAHLER_PM_BACKEND");
   if (algorithm == PM_STRAHLER &&
@@ -330,8 +331,13 @@ static bool lift(PGGame const *game, PGSet const *active,
             algorithm == PM_STRAHLER ? "strahler" : "succinct",
             work.packed == nullptr ? "scalar" : "simd");
   }
+  if (known_losing != nullptr && pg_set_equal(known_losing, active)) {
+    succeeded = true;
+    goto cleanup;
+  }
   size_t queued = 0;
-  /* Oink's uintqueue is a stack. */
+  /* The first full sweep sees all TOP seeds, including at predecessors
+   * visited before their seeded successor. Oink's uintqueue is a stack. */
   for (size_t step = 0; step < count || queued != 0;) {
     size_t vertex = 0;
     if (step < count) {
@@ -381,15 +387,28 @@ cleanup:
 bool pm_lift(PGGame const *game, PGSet const *active,
              PMAlgorithm const algorithm, PMParameters const parameters,
              PGPlayer const player, PMResult *result, PMError *error) {
-  return lift(game, active, algorithm, parameters, player, false, result,
-              error);
+  return lift(game, active, algorithm, parameters, player, nullptr, false,
+              result, error);
+}
+
+bool pm_lift_seeded(PGGame const *game, PGSet const *active,
+                    PMAlgorithm const algorithm, PMParameters const parameters,
+                    PGPlayer const player, PGSet const *known_losing,
+                    PMResult *result, PMError *error) {
+  if (known_losing != nullptr && !pg_set_subset(known_losing, active)) {
+    pm_error(error, "invalid lifting parameters or non-total subgame");
+    return false;
+  }
+  return lift(game, active, algorithm, parameters, player, known_losing, false,
+              result, error);
 }
 
 bool pm_lift_known_empty(PGGame const *game, PGSet const *active,
                          PMAlgorithm const algorithm,
                          PMParameters const parameters, PGPlayer const player,
                          PMResult *result, PMError *error) {
-  return lift(game, active, algorithm, parameters, player, true, result, error);
+  return lift(game, active, algorithm, parameters, player, nullptr, true,
+              result, error);
 }
 
 bool pm_verify(PGGame const *game, PGSet const *active, PMResult const *result,

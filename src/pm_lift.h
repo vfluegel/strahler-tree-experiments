@@ -52,6 +52,9 @@ typedef struct {
   size_t start_k;
   size_t start_t;
   bool verify;
+  /* Internal differential tests can start cold and observe unselected pairs. */
+  bool cold_passes;
+  bool visit_all;
 } PMOptions;
 
 typedef struct {
@@ -61,6 +64,13 @@ typedef struct {
 [[nodiscard]] bool pm_lift(PGGame const *game, PGSet const *active,
                            PMAlgorithm algorithm, PMParameters parameters,
                            PGPlayer player, PMResult *result, PMError *error);
+/* The caller certifies that known_losing is a subset of active won by the
+ * opponent. A null set starts every active measure at its least value. */
+[[nodiscard]] bool pm_lift_seeded(PGGame const *game, PGSet const *active,
+                                  PMAlgorithm algorithm,
+                                  PMParameters parameters, PGPlayer player,
+                                  PGSet const *known_losing, PMResult *result,
+                                  PMError *error);
 /* Same result as pm_lift when the caller knows no measure stays below top;
  * no lifting is done, so lifts and attempts are zero. */
 [[nodiscard]] bool pm_lift_known_empty(PGGame const *game, PGSet const *active,
@@ -77,8 +87,8 @@ void pm_result_destroy(PMResult *result);
 
 /* In incremental mode, each result is on its own active subgame. The visitor
  * is called before that round's results are destroyed. In full-game mode it
- * is called only for the selected parameters. unresolved includes neither
- * earlier rounds nor shared preprocessing's shaved vertices. */
+ * is called only for the selected parameters unless visit_all is set.
+ * unresolved excludes earlier rounds and preprocessing's shaved vertices. */
 typedef bool (*PMVisit)(PMResult const result[static 2],
                         PGSet const *unresolved, size_t round, void *context);
 [[nodiscard]] bool pm_solve(PGGame const *game, PGSet const *active,

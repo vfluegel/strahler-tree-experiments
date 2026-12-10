@@ -313,30 +313,40 @@ def adaptive_nonnested_example():
     return game, counts
 
 
-def experiment(game, runner):
-    game = compact(game)
-    cold_adaptive, adaptive_stats = runner.run(game, extra=('--adaptive-t',))
-    final_t = int(re.search(r'first_complete_t=(\d+)', adaptive_stats)[1])
-    cold, cold_stats = runner.run(game, extra=('--adaptive-t', f'--start-t={final_t}'))
-    warm, warm_stats = runner.run(game, extra=('--adaptive-t=incremental',))
-    assert cold_adaptive == cold == warm, 'certified-TOP changed a witness'
-    model_trees, model_lifts = [], 0
+def model_pair(game, t, seeded=False):
+    active = set(range(len(game)))
+    trees, lifts, seed = [], 0, set()
     maximum = max(p for p, _, _ in game)
     for player in range(2):
         bound = maximum + (maximum % 2 != player)
         h = (bound - player) // 2 + 1
-        host = Host(utree(min(h, final_t + 1), final_t, h), player, bound)
-        labels, count = lift(game, set(range(len(game))), host)
-        model_trees.append(materialize(host, labels))
-        model_lifts += count
-    assert tuple(model_trees) == cold
-    assert model_lifts == stats_lifts(cold_stats)
+        host = Host(utree(min(h, t + 1), t, h), player, bound)
+        labels, count = lift(game, active, host, seed)
+        trees.append(materialize(host, labels))
+        lifts += count
+        if seeded and player == 0:
+            even = {v for v in active if labels[v] < host.top}
+            seed = attractor(game, active, active, even, player)
+    return tuple(trees), lifts
+
+
+def experiment(game, runner):
+    game = compact(game)
+    adaptive, adaptive_stats = runner.run(game, extra=('--adaptive-t',))
+    final_t = int(re.search(r'first_complete_t=(\d+)', adaptive_stats)[1])
+    final, final_stats = runner.run(game, extra=('--adaptive-t', f'--start-t={final_t}'))
+    warm, warm_stats = runner.run(game, extra=('--adaptive-t=incremental',))
+    cold, model_lifts = model_pair(game, final_t)
+    assert adaptive == final == warm == cold, 'certified-TOP changed a witness'
+    assert model_pair(game, final_t, seeded=True) == (final, stats_lifts(final_stats))
+    assert stats_lifts(adaptive_stats, True) == stats_lifts(warm_stats, True)
+    cold_adaptive_lifts = model_lifts + sum(model_pair(game, t)[1] for t in range(final_t))
     residual, residual_lifts, residual_t = residual_scheme(game)
     assert tuple(n.region if n else () for n in residual) == tuple(n.region if n else () for n in cold)
     # Compare residual composition with cold after giving cold the same empty root.
     padded = tuple(Node(n.bound + 2, n.region, (), ((n.region, n),)) if n else None for n in cold)
     return dict(cold_final_t=final_t, residual_final_t=residual_t,
-                cold_lifts=model_lifts, adaptive_lifts=stats_lifts(adaptive_stats, True),
+                cold_lifts=model_lifts, adaptive_lifts=cold_adaptive_lifts,
                 incremental_lifts=stats_lifts(warm_stats, True), residual_lifts=residual_lifts,
                 residual_same_shape=all(a is None or a.shape() == b.shape() for a, b in zip(padded, residual)),
                 residual_same_tree=padded == residual)

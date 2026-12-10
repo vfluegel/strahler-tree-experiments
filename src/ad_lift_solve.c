@@ -56,6 +56,9 @@ typedef struct {
   ADLiftError *error;
   ParameterQueue *queue;
   PlayerOutcome outcome[2];
+  /* solve_once owns one fixed domain. Shaving removes both attractors
+   * before the next solve_once, so none of these wins survive that cut. */
+  PGSet known_won[2];
   ADLiftTree hosts[2];
 } Solver;
 
@@ -78,10 +81,16 @@ typedef struct {
   ADLiftError lift_error = {0};
   ADVerifyError verify_error = {0};
   ADNode *root = nullptr;
-  PGSet const *known_losing = &solver->outcome[1 - player].dominion;
-  if (!solver->options->incremental || known_losing->bit_count == 0) {
-    known_losing = nullptr;
+  PGPlayer const opponent = (PGPlayer)(1 - player);
+  PGSet *wins = &solver->known_won[opponent];
+  if (!solver->options->cold_passes &&
+      !pg_accumulate_wins(solver->game, solver->domain,
+                          &solver->outcome[opponent].dominion, opponent,
+                          wins)) {
+    solve_error(solver->error, "failed to attract the opponent's dominion");
+    return false;
   }
+  PGSet const *known_losing = wins->bit_count == 0 ? nullptr : wins;
   if (!ad_lift_run_trace(solver->game, solver->domain, host,
                          solver->options->schedule, known_losing, &labelling,
                          &lift_error, solver->options->trace)) {
@@ -727,6 +736,8 @@ solve_once(PGGame const *game, PGSet const *domain, PGSet const *host_domain,
   ad_lift_tree_destroy(solver.hosts + PG_ODD);
   outcome_destroy(solver.outcome + PG_EVEN);
   outcome_destroy(solver.outcome + PG_ODD);
+  pg_set_destroy(&solver.known_won[PG_EVEN]);
+  pg_set_destroy(&solver.known_won[PG_ODD]);
   if (!succeeded) {
     ad_result_destroy(result);
   }

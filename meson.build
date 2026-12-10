@@ -1662,11 +1662,11 @@ if python_option.enabled()
   foreach slow : [false, true]
     test(slow ? 'test_python_slow' : 'test_python', python_module,
       args : ['-m', 'pytest', files('tests/test_python.py'), files('tests/test_lexicographic.py'), files('tests/test_family_benchmarks.py'),
-        files('tests/test_kt_heatmap.py'), '-q', '-rs',
+        files('tests/test_kt_heatmap.py'), files('tests/test_trace.py'), '-q', '-rs',
         '-m', slow ? 'slow' : 'not slow', '--durations=12'],
       env : python_test_env, suite : slow ? ['python', 'slow'] : ['python'],
       timeout : slow ? 7200 : 600,
-      depends : [libstrahler, pg2adot, pg2pmdot, genstree, pms2dot])
+      depends : [libstrahler, pg2adot, pg2pmdot, genstree, pms2dot, trace_check])
   endforeach
 endif
 
@@ -1679,7 +1679,10 @@ test('test_strpm_simd', test_strpm_simd_exe)
 test_parameter_order_exe = executable('test_parameter_order', 'tests/test_parameter_order.c', dependencies : stree_dep, c_args : ['-UNDEBUG'])
 test('test_parameter_order', test_parameter_order_exe)
 test('host_order_generated', python, args : [files('scripts/gen_host_order.py'), genstree, '--check'], workdir : meson.project_source_root(), depends : genstree)
+test_seeded_passes = executable('test_seeded_passes', 'tests/test_seeded_passes.c',
+  dependencies : [ad_lift_dep, pm_tree_dot_dep], c_args : ['-UNDEBUG', '-D_POSIX_C_SOURCE=200809L'])
 foreach backend : ['scalar', 'simd']
+  test('test_seeded_passes_' + backend, test_seeded_passes, env : ['STRAHLER_PM_BACKEND=' + backend], workdir : meson.project_source_root())
   test('test_pm_lift_' + backend, test_pm_lift_exe, env : ['STRAHLER_PM_BACKEND=' + backend], workdir : meson.project_source_root(), timeout : 120)
 endforeach
 
