@@ -350,8 +350,8 @@ bool strpm_simd_lift(PGGame const *game, PGSet const *active, PMResult *result,
                      STRPMVector *measures, size_t const vertex,
                      size_t const target) {
   result->attempts++;
-  Label const current = load(measures + vertex);
-  if (top(current)) {
+  STRPMVector *const current = measures + vertex;
+  if (current->count != 0 && current->levels[0] == UINT16_MAX) {
     return false;
   }
   uint64_t const priority = game->vertices[vertex].priority;
@@ -387,13 +387,13 @@ bool strpm_simd_lift(PGGame const *game, PGSet const *active, PMResult *result,
     }
     assert(have_best);
   }
-  if (compare(best, current, cutoff) <= 0) {
+  if (compare(best, load(current), cutoff) <= 0) {
     return false;
   }
   if (!strict) {
     truncate(&best, cutoff, k, t);
   }
-  save(measures + vertex, best);
+  save(current, best);
   result->lifts++;
   return true;
 }
