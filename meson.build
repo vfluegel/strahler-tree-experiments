@@ -98,7 +98,7 @@ pg_game_dep = declare_dependency(
 
 pg_attractor_lib = static_library(
   'pg_attractor',
-  'src/pg_attractor.c',
+  ['src/pg_attractor.c', 'src/scc_rank.c'],
   dependencies : [pg_game_dep, pg_set_dep],
 )
 pg_attractor_dep = declare_dependency(
@@ -310,6 +310,10 @@ test_pg_attractor_exe = executable(
   dependencies : [pg_attractor_dep, json_utils_dep],
 )
 test('test_pg_attractor', test_pg_attractor_exe)
+
+test_scc_rank_exe = executable('test_scc_rank', 'tests/test_scc_rank.c',
+  dependencies : pg_attractor_dep)
+test('test_scc_rank', test_scc_rank_exe)
 
 test_pg_preprocess_exe = executable(
   'test_pg_preprocess',
@@ -1535,7 +1539,7 @@ test_ad_trace = executable('test_ad_trace', 'tests/test_ad_trace.c',
 test('test_ad_trace', test_ad_trace)
 test_ad_trace_alloc = executable('test_ad_trace_alloc',
   ['tests/test_ad_trace_alloc.c', 'src/ad_trace.c', 'src/ad_tree_json.c', 'src/json_utils.c', 'src/ad_tree.c',
-   'src/pg_set.c', 'src/pg_attractor.c', 'src/zielonka.c', 'src/ad_lift.c',
+   'src/pg_set.c', 'src/pg_attractor.c', 'src/scc_rank.c', 'src/zielonka.c', 'src/ad_lift.c',
    'src/ad_sym.c', 'src/ad_lift_solve.c', 'src/ad_reach.c', lift_simd_sources],
   dependencies : [ad_lift_tree_dep, stree_dep, pg_game_dep],
   c_args : ['-UNDEBUG', '-D_POSIX_C_SOURCE=200809L', '-include', meson.project_source_root() / 'tests/trace_allocator.h'])
@@ -1632,7 +1636,7 @@ test('test_strahler', api_test)
 # Inject into every implementation reached by the ABI, as in trace/json tests.
 api_alloc_sources = files('src/cli_version.c', 'src/cli_commands.c',
   'src/stree.c', 'src/ordered_tree.c', 'src/dot_utils.c', 'src/json_utils.c',
-  'src/pg_game.c', 'src/pg_set.c', 'src/pg_attractor.c', 'src/pg_preprocess.c',
+  'src/pg_game.c', 'src/pg_set.c', 'src/pg_attractor.c', 'src/scc_rank.c', 'src/pg_preprocess.c',
   'src/ad_tree.c', 'src/ad_tree_json.c', 'src/ad_trace.c', 'src/zielonka.c',
   'src/ad_lift_tree.c', 'src/ad_lift.c', 'src/ad_lift_solve.c', 'src/ad_sym.c', 'src/ad_reach.c',
   'src/ad_tree_dot.c', 'src/pg_dot.c', 'src/pm_lift.c', 'src/pm_solve.c',

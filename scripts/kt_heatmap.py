@@ -200,14 +200,17 @@ def lexicographic_rounds(rounds):
     return pairs
 
 
-def stats_summary(name, path, outcome, vertices):
-    """Use every completed round in stderr; both AD host heights use the original domain."""
+def stats_summary(name, path, outcome, vertices, command=()):
+    """Read completed rounds from stderr, using the backend command for any host cap overrides."""
     finished = outcome in ('complete', 'partial')
     pm = name.startswith('pm-')
     iterative = name.endswith('+iter')
     k_field = 'k' if pm else 'K'
     fields = ('k', 't', 'depth') if pm else ('H', 'K', 't')
     parameters, won, rounds = {}, [0, 0], []
+    scc = SKIP_CHAIN.get(name) == 'skip-chain-scc'
+    probe_fields = {'scc_probe': None} if scc else {}
+    rank = bounds = None
     accounted = 0
     start = endpoint = passes = None
     with path.open(errors='replace') as stream:
@@ -215,6 +218,18 @@ def stats_summary(name, path, outcome, vertices):
             if not line.endswith('\n'):
                 continue
             label, _, body = line.partition(': ')
+            if label == 'scc-rank':
+                match = re.fullmatch(r'r=(\d+) probe=(?:none|\((\d+),(\d+)\))\n', body)
+                if not scc or rank is not None or not match or not 1 <= int(match[1]) <= 7:
+                    raise ValueError('Invalid SCC rank report')
+                rank = int(match[1])
+                if match[2] is not None:
+                    probe_fields['scc_probe'] = [int(match[2]), int(match[3])]
+                continue
+            if scc and label == 'lifting' and 'height=' in body:
+                values = dict(re.findall(r'(\w+)=(\w+)', body))
+                bounds = [int(values['height']), int(values['t_full'])]
+                continue
             if label == 'Lexicographic search':
                 if match := re.fullmatch(r'complete at \(K,t\)=\((\d+),(\d+)\)\n', body):
                     endpoint = [int(match[1]), int(match[2])]
@@ -257,16 +272,41 @@ def stats_summary(name, path, outcome, vertices):
         rounds = [([min(height, t + 1), t], n) for t, n in rounds]
     elif name == 'lifting-sym-lexicographic+iter':
         rounds = lexicographic_rounds(rounds)
+    if scc:
+        k_cap, leaf_limit = kt_maps.ad_host_caps(command)
+        probe = probe_fields['scc_probe']
+        # We check consistency without recomputing rank, so probe=none fits the same history
+        # when the probe is the first table pair after the chain (such as (2,1) with --tree-k=2).
+        if probe is not None:
+            t_max = vertices.bit_length() - 1 if vertices is not None else None
+            height, reported_t = bounds or (None, t_max)
+            if bounds and t_max is not None and bounds[1] != t_max:
+                raise ValueError('SCC schedule bounds differ from vertex count')
+            if not kt_maps.valid_scc_probe(probe, (rank,), height, reported_t, k_cap, leaf_limit):
+                raise ValueError('SCC probe differs from the capped rank')
+        seen = set()
+        for (pair, shaved), (following, _) in zip(rounds, rounds[1:]):
+            seen.add(tuple(pair))
+            if (pair == following) != bool(shaved) or (not shaved and tuple(following) in seen):
+                raise ValueError('SCC shaving rounds repeat or advance out of order')
+        if rank is None and any(pair != [1, 0] for pair, _ in rounds):
+            raise ValueError('Missing SCC rank report after chain stall')
+        if bounds and outcome != 'complete':
+            probe_fields['schedule_bounds'] = bounds
     if not finished:
         # A killed PM can have printed earlier rounds. AD prints its history at the end.
-        if rounds and (pm or len(parameters) == 2):
-            return dict(pairs_used=list(dict.fromkeys(tuple(pair) for pair, _ in rounds)))
-        return {}
+        if rounds and (pm or scc or len(parameters) == 2):
+            return dict(pairs_used=list(dict.fromkeys(tuple(pair) for pair, _ in rounds)),
+                        **probe_fields)
+        return probe_fields
     terminal = joint_pair(parameters, k_field)
     if name.startswith('lifting-sym-lexicographic') and outcome == 'complete' and endpoint != terminal:
         raise ValueError('Search line and terminal parameters disagree')
     if iterative:
-        if not rounds or rounds[-1][0] != terminal:
+        last_pair = rounds[-1][0] if rounds else None
+        if scc and leaf_limit == 0 and outcome == 'partial' and not rounds:
+            last_pair = [0, 0]  # The solver reports zero parameters when even the chain is too large.
+        if last_pair != terminal:
             raise ValueError('Round history and terminal parameters disagree')
         productive = [pair for pair, n in rounds if n]
         final = productive[-1] if productive else None
@@ -281,7 +321,7 @@ def stats_summary(name, path, outcome, vertices):
     if outcome == 'complete' and final is None:
         raise ValueError('Complete run has no productive pair')
     return dict(final_pair=final if outcome == 'complete' else None, parameters=parameters,
-                pairs_used=used, start_winner=start, won=won)
+                pairs_used=used, start_winner=start, won=won, **probe_fields)
 
 
 def knor_info(pg):
@@ -329,9 +369,9 @@ def solve(name, command, game, directory, seconds, vertices, check, file_limit, 
         row = run_native(command, game, stdout, err, seconds, check, file_limit)
         if row['outcome'] in ('complete', 'partial') or (name.endswith('+iter') and err.exists()):
             try:
-                row.update(stats_summary(name, err, row['outcome'], vertices))
+                row.update(stats_summary(name, err, row['outcome'], vertices, command))
             except (KeyError, ValueError) as error:
-                if row['outcome'] in ('complete', 'partial'):
+                if row['outcome'] in ('complete', 'partial') or SKIP_CHAIN.get(name) == 'skip-chain-scc':
                     row.update(outcome='stats error', detail=str(error))
         return row
     except InterruptedError:
@@ -348,8 +388,8 @@ def append(stream, record):
     os.fsync(stream.fileno())
 
 
-def record(stream, checkpoints, runs, row):
-    apply_record(checkpoints, runs, row)
+def record(stream, checkpoints, runs, row, command=()):
+    apply_record(checkpoints, runs, row, command)
     append(stream, row)
 
 
@@ -366,7 +406,7 @@ def resume(stream, config):
             break
         row = json.loads(line)
         if header_seen:
-            apply_record(checkpoints, runs, row)
+            apply_record(checkpoints, runs, row, config.get('commands', {}).get(row.get('backend'), ()))
         elif row != config:
             raise ValueError('Recording provenance or limits differ. Choose a separate --output.')
         header_seen = True
@@ -560,7 +600,7 @@ def measure_game(args, archive, member, game, part, work, knor, index, commands_
                    final_pair=None, parameters=None, pairs_used=None, start_winner=None, won=None) | result
         if game in runs[name]:
             row['retry'] = True
-        record(stream, checkpoints, runs, row)
+        record(stream, checkpoints, runs, row, commands_by_name.get(name, ()))
 
     active = []
     for name in pending:

@@ -139,6 +139,7 @@ def decompose(game, algorithm=None, *, args=None, **options):
     search='lexicographic' accepts start_k/start_t; search='ratio' skips t=0.
     search='skip-chain' with iter_shave=True advances from (1,0) to (2,1).
     'skip-chain-tab' with iter_shave=True continues in monotone-tab order after (1,0) stalls.
+    'skip-chain-scc' probes the residual's SCC rank at that stall (non-symmetric lifting only).
     'table' orders small hosts by size; 'monotone-tab' keeps provable embeddings.
     Algorithms: zielonka, zielonka-sym, lifting, lifting-sym. Host options and
     preprocessing use the CLI's spelling, e.g. adaptive_t='incremental',

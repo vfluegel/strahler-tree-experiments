@@ -94,6 +94,49 @@ def test_host_modes(args, algorithm, iteration):
         assert observed.state(-1).trees == observed.result.trees == result.trees
 
 
+def test_scc_rank_uses_only_the_stalled_residual():
+    # The chain removes the seven-vertex rank-three fork. The other
+    # component still needs a probe, but its rank is only two.
+    game = (ROOT / 'tests/games/disagree_lifting_strahler.pg').read_text().split(';', 1)[1]
+    game += ('10 4 0 10,11,14;11 2 0 10,12,13;12 0 0 11,12;13 0 0 11,13;'
+             '14 2 0 10,15,16;15 0 0 14,15;16 0 0 14,16;')
+    run = cli('pg2adot', ['--format=stats', '--iter-shave', '--search=skip-chain-scc'], game)
+    assert run.returncode == 0
+    assert 'round=1 k=1 t=0 shaved=7' in run.stderr
+    assert run.stderr.count('scc-rank: r=2 probe=(2,1)') == 1
+
+
+@pytest.mark.parametrize('drop_round_pair', [False, True])
+def test_replay_rejects_tampered_scc_probe_parameter(drop_round_pair):
+    with strahler.Game.from_file(ROOT / 'tests/games/shave_strahler_three.pg') as game:
+        trace = strahler.trace(game, 'lifting', search='skip-chain-scc', iter_shave=True)
+        assert trace.state(-1).trees == trace.result.trees
+        probe = next(e for e in trace.events if e.get('phase') == 't_raised' and e['value'] == 2)
+        done = next(e for e in trace.events if e.get('round_pair') == [3, 2])
+        replay = Replay()
+        with pytest.raises(AssertionError, match='iteration_done'):
+            for event in trace.events:
+                if event is probe:
+                    event = dict(event, value=1)
+                elif event is done and drop_round_pair:
+                    event = event.copy()
+                    del event['round_pair']
+                replay.apply(event)
+
+
+def test_replay_rejects_missing_final_scc_iteration():
+    with strahler.Game.from_file(ROOT / 'tests/games/shave_strahler_three.pg') as game:
+        trace = strahler.trace(game, 'lifting', search='skip-chain-scc', iter_shave=True)
+        *prefix, done, result = trace.events
+        assert done['phase'] == 'iteration_done' and done['round_pair'] == [3, 2]
+        assert result['event'] == 'result'
+        replay = Replay()
+        for event in prefix:
+            replay.apply(event)
+        with pytest.raises(AssertionError, match='iteration_done'):
+            replay.apply(dict(result, step=done['step']))
+
+
 def test_skipped_pass_trace(tmp_path):
     game = (ROOT / 'tests/games/strahler_two.pg').read_text()
     trace = tmp_path / 'shave.jsonl'

@@ -119,6 +119,14 @@ def test_seeded_search_replay(tmp_path):
                    ROOT / 'tests/games/strahler_two.pg', options, tmp_path) is not None
 
 
+def test_scc_probe_replay(tmp_path):
+    build = Path(os.environ.get('STRAHLER_BUILD_DIR', ROOT / 'build'))
+    for fixture, caps in [('disagree_lifting_strahler.pg', []),
+                          ('shave_strahler_three.pg', ['--tree-k=2'])]:
+        assert run(build / 'pg2adot', build / 'trace_check', ROOT / 'tests/games' / fixture,
+                   ['--search=skip-chain-scc', '--iter-shave', *caps], tmp_path) is not None
+
+
 def figure_state(binary, directory):
     game = ROOT / 'tests/games/otj22-fig1.gm'
     rows = re.findall(r'^(\d+) \d+ ([01]) ([\d,]+)', game.read_text(), re.MULTILINE)

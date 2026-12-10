@@ -188,6 +188,23 @@ For comparisons, the experiment pads the cold tree with the same empty root
 to account for the added level. The CLI uses certified-TOP seeding to preserve
 the exact tree without a second witness-assembly path in the C solver.
 
+## SCC rank probe
+
+Only non-symmetric AD lifting uses the probe because it solved Nester-5 in
+57 seconds where the table order timed out at 900 seconds, while an empty
+low probe cost PM a full extra pass on Keiren games.
+
+At the first `(1,0)` stall, `skip-chain-scc` groups consecutive priorities
+of the same parity among those still present. In each cyclic SCC it removes
+the highest group. The cyclic SCCs that survive are the children. A singleton
+counts as cyclic if it has a self-loop.
+
+Each path allows six cuts (`B=6`). A component at that frontier or without
+cyclic children has rank one. Otherwise it takes the largest child rank,
+adding one if two or more children share that maximum. The probe uses the
+largest rank among the original cyclic SCCs of the residual. Each level takes
+two iterative graph traversals, for total time `O(B(N+m))` and space `O(N)`.
+
 ## Reproduction and evidence
 
 ```sh

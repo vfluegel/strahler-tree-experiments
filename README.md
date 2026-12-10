@@ -99,6 +99,13 @@ lexicographic order, and `lifting-skip-chain-tab+iter` or
 `pm-strahler-skip-chain-tab+iter` for the table order. Collection and
 `--validate` report coverage for the backends you select.
 
+With `--search=skip-chain-scc --iter-shave`, non-symmetric AD lifting can try a
+pair based on the residual game's SCC rank at the first chain stall, then resume
+the table. The probe is AD-only because it cut Nester-5 from a 900-second
+timeout to a 57-second solve, while an empty low probe cost PM a full extra
+pass on Keiren games. The heat-map backend is `lifting-skip-chain-scc+iter`.
+[Search details](docs/incremental-t.md#scc-rank-probe).
+
 ## Python and notebooks
 
 The [Jupyter notebooks](jupyter-examples/README.md) show how to build games,

@@ -256,6 +256,10 @@ bool ad_trace_json_event(void *context, ADTraceEvent const *event) {
     json_string(stream, event->name);
     fprintf(stream, ",\"value\":%zu,\"vertices\":", event->to);
     json_set(&(JSONWriter){stream, writer->game}, event->vertices);
+    if (event->round_pair != nullptr) {
+      fprintf(stream, ",\"round_pair\":[%zu,%zu]", event->round_pair->k,
+              event->round_pair->t);
+    }
     if (event->result != nullptr) {
       fputs(",\"result\":", stream);
       if (!ad_json_result(&(JSONWriter){stream, writer->game}, event->result,
