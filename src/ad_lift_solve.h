@@ -6,6 +6,7 @@
 
 #include "ad_sym.h"
 #include "ordered_tree.h"
+#include "scc_rank.h"
 
 /* Both players are lifted independently over the same host shape. Player P's
  * root level is the least level of P's parity that bounds every priority in
@@ -59,6 +60,7 @@ typedef struct {
   /* With lexicographic or monotone-table shaving, skip the remaining chain
    * hosts. */
   bool skip_chain;
+  bool scc_probe;
   /* ADAPTIVE: Oink integer-ratio order, starting at (1,1), skipping t=0. */
   bool ratio;
   /* ADAPTIVE: size-ordered small hosts, followed by the ratio fallback. */
@@ -119,6 +121,7 @@ typedef struct {
   bool budget_exhausted;
   /* Stabilized attempts with iter_shave, including a final empty verdict. */
   size_t iterations;
+  SCCProbe probe;
 } ADLiftSolveStats;
 
 /* Priorities above this bound are rejected, as in zielonka_decompose, to keep

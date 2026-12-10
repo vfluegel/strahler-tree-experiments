@@ -3,8 +3,10 @@
 import bz2
 import hashlib
 import json
+import os
 from pathlib import Path
 import random
+import subprocess
 import sys
 
 import pytest
@@ -12,6 +14,7 @@ import strahler
 
 EXAMPLES = Path(__file__).resolve().parents[1] / 'jupyter-examples'
 sys.path.insert(0, str(EXAMPLES))
+from game_cases import EXAMPLES as EXAMPLE_NAMES, REGRESSIONS
 from json_check import document as check_document
 from lexicographic_nester import bounds, manifest, pairs, summarize, tree_vertices
 import lexicographic_nester as experiment
@@ -703,6 +706,51 @@ def test_new_search_option_validation(solver, options):
     with strahler.Game.from_text('0 0 0 0;') as game:
         with pytest.raises(strahler.InputError):
             solver(game, **options)
+
+
+@pytest.mark.parametrize('options', [{}, dict(iter_shave=True, start_t=0), dict(iter_shave=True, start_k=2)])
+def test_scc_search_option_validation(options):
+    with strahler.Game.from_text('0 0 0 0;') as game:
+        with pytest.raises(strahler.InputError):
+            strahler.decompose(game, search='skip-chain-scc', **options)
+
+
+@pytest.mark.parametrize('path', [
+    *(EXAMPLES.parent / 'examples' / name for name in EXAMPLE_NAMES),
+    *(EXAMPLES.parent / 'tests/games' / name for name in
+      (*REGRESSIONS, 'lifted_shape_cycle.pg', 'pm_jump_order.pg', 'shave_strahler_three.pg')
+      if name != 'incomplete.pg')], ids=lambda path: path.name)
+def test_scc_search_cli_winning_regions(path):
+    build = Path(os.environ.get('STRAHLER_BUILD_DIR', EXAMPLES.parent / 'build'))
+    winners = []
+    for order in ('skip-chain-tab', 'skip-chain-scc'):
+        flags = ['--iter-shave', f'--search={order}', '--format=json', path]
+        ad = strahler.Result(subprocess.check_output([build / 'pg2adot', *flags], text=True, timeout=30))
+        assert ad.complete
+        winners.append(ad_wins(ad))
+    assert winners[0] == winners[1]
+
+
+def test_scc_probe_repeats_a_productive_pair():
+    with strahler.Game.from_file(EXAMPLES.parent / 'tests/games/disagree_lifting_strahler.pg') as game:
+        options = dict(search='skip-chain-scc', iter_shave=True)
+        ad = strahler.trace(game, 'lifting', **options)
+        assert visited_pairs(ad) == [(1, 0), (2, 1), (2, 1)]
+        assert ad.result.complete
+        with pytest.raises(strahler.InputError, match='non-symmetric'):
+            strahler.decompose(game, 'lifting-sym', **options)
+
+
+@pytest.mark.parametrize('cap, expected', [
+    (dict(tree_k=2), [(2, 2), (2, 1), (2, 3), (2, 4)]),
+    (dict(max_host_leaves=9), [(3, 1), (2, 1)]),
+])
+def test_scc_stall_resumes_table_within_host_caps(cap, expected):
+    with strahler.Game.from_file(EXAMPLES.parent / 'tests/games/shave_strahler_three.pg') as game:
+        run = strahler.trace(game, 'lifting', search='skip-chain-scc', iter_shave=True, **cap)
+        assert not run.result.complete
+        assert visited_pairs(run) == [(1, 0), (1, 0), *expected]
+        assert ad_wins(run.result) == [set(), {16}]
 
 
 @pytest.mark.parametrize('fixture', ['strahler_two', 'shave_strahler_three'])

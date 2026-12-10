@@ -208,6 +208,9 @@ def stats_summary(name, path, outcome, vertices):
     k_field = 'k' if pm else 'K'
     fields = ('k', 't', 'depth') if pm else ('H', 'K', 't')
     parameters, won, rounds = {}, [0, 0], []
+    scc = SKIP_CHAIN.get(name) == 'skip-chain-scc'
+    probe_fields = {'scc_probe': None} if scc else {}
+    rank = bounds = None
     accounted = 0
     start = endpoint = passes = None
     with path.open(errors='replace') as stream:
@@ -215,6 +218,18 @@ def stats_summary(name, path, outcome, vertices):
             if not line.endswith('\n'):
                 continue
             label, _, body = line.partition(': ')
+            if label == 'scc-rank':
+                match = re.fullmatch(r'r=(\d+) probe=(?:none|\((\d+),(\d+)\))\n', body)
+                if not scc or rank is not None or not match or not 1 <= int(match[1]) <= 7:
+                    raise ValueError('Invalid SCC rank report')
+                rank = int(match[1])
+                if match[2] is not None:
+                    probe_fields['scc_probe'] = [int(match[2]), int(match[3])]
+                continue
+            if scc and label == 'lifting' and 'height=' in body:
+                values = dict(re.findall(r'(\w+)=(\w+)', body))
+                bounds = [int(values['height']), int(values['t_full'])]
+                continue
             if label == 'Lexicographic search':
                 if match := re.fullmatch(r'complete at \(K,t\)=\((\d+),(\d+)\)\n', body):
                     endpoint = [int(match[1]), int(match[2])]
@@ -257,11 +272,30 @@ def stats_summary(name, path, outcome, vertices):
         rounds = [([min(height, t + 1), t], n) for t, n in rounds]
     elif name == 'lifting-sym-lexicographic+iter':
         rounds = lexicographic_rounds(rounds)
+    if scc:
+        probe = probe_fields['scc_probe']
+        if probe is not None:
+            if rank < 2:
+                raise ValueError('SCC probe requires rank two or higher')
+            if bounds:
+                height, t_max = bounds
+                if probe != [min(rank, height, t_max + 1), min(rank - 1, t_max)]:
+                    raise ValueError('SCC probe differs from reported rank')
+        seen = set()
+        for (pair, shaved), (following, _) in zip(rounds, rounds[1:]):
+            seen.add(tuple(pair))
+            if (pair == following) != bool(shaved) or (not shaved and tuple(following) in seen):
+                raise ValueError('SCC shaving rounds repeat or advance out of order')
+        if rank is None and any(pair != [1, 0] for pair, _ in rounds):
+            raise ValueError('Missing SCC rank report after chain stall')
+        if bounds and outcome != 'complete':
+            probe_fields['schedule_bounds'] = bounds
     if not finished:
         # A killed PM can have printed earlier rounds. AD prints its history at the end.
-        if rounds and (pm or len(parameters) == 2):
-            return dict(pairs_used=list(dict.fromkeys(tuple(pair) for pair, _ in rounds)))
-        return {}
+        if rounds and (pm or scc or len(parameters) == 2):
+            return dict(pairs_used=list(dict.fromkeys(tuple(pair) for pair, _ in rounds)),
+                        **probe_fields)
+        return probe_fields
     terminal = joint_pair(parameters, k_field)
     if name.startswith('lifting-sym-lexicographic') and outcome == 'complete' and endpoint != terminal:
         raise ValueError('Search line and terminal parameters disagree')
@@ -281,7 +315,7 @@ def stats_summary(name, path, outcome, vertices):
     if outcome == 'complete' and final is None:
         raise ValueError('Complete run has no productive pair')
     return dict(final_pair=final if outcome == 'complete' else None, parameters=parameters,
-                pairs_used=used, start_winner=start, won=won)
+                pairs_used=used, start_winner=start, won=won, **probe_fields)
 
 
 def knor_info(pg):
@@ -331,7 +365,7 @@ def solve(name, command, game, directory, seconds, vertices, check, file_limit, 
             try:
                 row.update(stats_summary(name, err, row['outcome'], vertices))
             except (KeyError, ValueError) as error:
-                if row['outcome'] in ('complete', 'partial'):
+                if row['outcome'] in ('complete', 'partial') or SKIP_CHAIN.get(name) == 'skip-chain-scc':
                     row.update(outcome='stats error', detail=str(error))
         return row
     except InterruptedError:

@@ -19,6 +19,7 @@ ITERATIVE = ('lifting-adaptive+iter', 'pm-strahler-adaptive+iter')
 BACKENDS = ('lifting', 'pm-strahler', *ITERATIVE)
 SKIP_CHAIN = {f'{backend}-{order}+iter': order for order in ('skip-chain', 'skip-chain-tab')
               for backend in ('lifting', 'pm-strahler')}
+SKIP_CHAIN['lifting-skip-chain-scc+iter'] = 'skip-chain-scc'
 # Lexicographic order runs one pass per pair: k-major, t from 0 up to t_max.
 LEXICOGRAPHIC = ('pm-strahler-lexicographic', 'lifting-sym-lexicographic', 'lifting-sym-lexicographic+iter')
 EXTRA = ('lifting-adaptive', *LEXICOGRAPHIC)
@@ -78,6 +79,44 @@ def lexicographic_order(k, t, t_max):
     return [(a, b) for a in range(1, k + 1) for b in range((t if a == k else t_max) + 1)]
 
 
+def check_table_history(row, height, t_max):
+    history = row.get('pairs_used')
+    finished = row.get('outcome', 'complete') in ('complete', 'partial')
+    error = f'Invalid round history for {row["game"]}, {row["backend"]}'
+    if history is None and not finished:
+        history = []
+    if not isinstance(history, list) or (finished and not history):
+        raise ValueError(error)
+    if any(not isinstance(p, (list, tuple)) or len(p) != 2 or
+           any(type(n) is not int for n in p) for p in history):
+        raise ValueError(error)
+    history = list(map(tuple, history))
+    probe = row.get('scc_probe')
+    if history and SKIP_CHAIN[row['backend']] == 'skip-chain-scc' and 'scc_probe' not in row:
+        raise ValueError(f'{error}: missing SCC probe report')
+    if probe is not None:
+        if (not isinstance(probe, (list, tuple)) or len(probe) != 2 or
+                any(type(n) is not int for n in probe) or
+                not (1 <= probe[0] <= 7 and 1 <= probe[1] <= 6)):
+            raise ValueError(f'{error}: invalid SCC probe')
+        probe = tuple(probe)
+        if (finished or len(history) > 1) and history[1:2] != [probe]:
+            raise ValueError(f'{error}: expected SCC probe {probe} after the chain')
+    if height is None or t_max is None:
+        # A timeout can precede the solver's dimensions and round listing.
+        if history not in ([], [(1, 0)]):
+            raise ValueError(f'{error}: missing schedule bounds')
+        return
+    k_max = min(height, t_max + 1)
+    schedule = table_schedule('skip-chain-tab', height, k_max, t_max)
+    if probe is not None:
+        if not any(probe == (min(k_max, r), min(t_max, r - 1)) for r in range(2, 8)):
+            raise ValueError(f'{error}: SCC probe exceeds rank or host bounds')
+        schedule = [schedule[0], probe, *(p for p in schedule[1:] if p != probe)]
+    if history != schedule[:len(history)]:
+        raise ValueError(error)
+
+
 def check_completion(row, vertices, compact_maximum=None):
     name = row['backend']
     pm = name.startswith('pm-')
@@ -120,10 +159,11 @@ def check_completion(row, vertices, compact_maximum=None):
     if name in (*ITERATIVE, *SKIP_CHAIN, 'pm-strahler-lexicographic', 'lifting-sym-lexicographic+iter'):
         if not isinstance(history, list) or not history:
             raise ValueError(f'Invalid round history for {row["game"]}, {name}')
-        if SKIP_CHAIN.get(name) == 'skip-chain-tab':
-            height = max(even_height, odd_height) + int(pm)
-            schedule = table_schedule('skip-chain-tab', height, min(height, t_max + 1), t_max)
-            order = schedule[:len(history)]
+        if SKIP_CHAIN.get(name) in ('skip-chain-tab', 'skip-chain-scc'):
+            check_table_history(row, max(even_height, odd_height) + int(pm), t_max)
+            if tuple(history[-1]) != (k, t):
+                raise ValueError(f'Invalid round history endpoint for {row["game"]}, {name}')
+            return
         elif pm or searched:
             order = [pair for pair in lexicographic_order(k, t, t_max)
                      if name not in SKIP_CHAIN or pair == (1, 0) or pair >= (2, 1)]
@@ -138,6 +178,26 @@ def check_completion(row, vertices, compact_maximum=None):
                 raise ValueError(f'Invalid round history at {expected} for {row["game"]}, {name}')
     elif history is not None:
         raise ValueError(f'Unexpected round history for {row["game"]}, {name}')
+
+
+def check_measurement(row, vertices, maximum):
+    if row['outcome'] == 'complete':
+        check_completion(row, vertices, maximum)
+    elif SKIP_CHAIN.get(row['backend']) == 'skip-chain-scc':
+        height = (maximum + 1) // 2 + 1 if maximum is not None else None
+        if height is None and row.get('parameters'):
+            height = row['parameters']['even']['H']
+        t_max = vertices.bit_length() - 1 if vertices is not None else None
+        if 'schedule_bounds' in row:
+            bounds = row['schedule_bounds']
+            if (not isinstance(bounds, list) or len(bounds) != 2 or
+                    any(type(n) is not int for n in bounds) or
+                    bounds[0] < 1 or not 0 <= bounds[1] < 64 or
+                    (height is not None and height != bounds[0]) or
+                    (t_max is not None and t_max != bounds[1])):
+                raise ValueError(f'Invalid schedule bounds for {row["game"]}')
+            height, t_max = bounds
+        check_table_history(row, height, t_max)
 
 
 def apply_record(checkpoints, runs, row):
@@ -185,6 +245,11 @@ def apply_record(checkpoints, runs, row):
     measurement_fields = {'game', 'attempt', 'pg_sha256', 'backend', 'retry', 'outcome', 'seconds',
                           'detail', 'peak_rss_mib', 'returncode', 'final_pair', 'parameters',
                           'pairs_used', 'start_winner', 'won'}
+    scc = SKIP_CHAIN.get(row['backend']) == 'skip-chain-scc'
+    if scc:
+        measurement_fields.add('scc_probe')
+        if row['outcome'] != 'complete':
+            measurement_fields.add('schedule_bounds')
     if extra := row.keys() - measurement_fields:
         raise ValueError(f'Unexpected backend fields for {game}: {sorted(extra)}')
     rows = runs[row['backend']]
@@ -192,8 +257,7 @@ def apply_record(checkpoints, runs, row):
             or (previous['preparation'] == 'ready' and previous.get('reference') is None)
             or (row['final_pair'] and (not row['pg_sha256'] or previous['preparation'] != 'ready'))):
         raise ValueError(f'Invalid measurement for {game}, {row["backend"]}')
-    if row['outcome'] == 'complete':
-        check_completion(row, previous.get('vertices'), previous.get('compact_maximum'))
+    check_measurement(row, previous.get('vertices'), previous.get('compact_maximum'))
     rows[game] = row | {key: value for key, value in previous.items() if key in CHECKPOINT_METADATA}
     if 'detail' in previous:
         rows[game]['preparation_detail'] = previous['detail']
@@ -257,8 +321,7 @@ def read_recording(path, dataset, *, strict=False, catalog=None, backends=()):
                 rows = runs[row['backend']]
                 if row['game'] in rows or (row['outcome'] == 'complete') != (row['final_pair'] is not None):
                     raise ValueError(f'Invalid measurement for {row["game"]}, {row["backend"]}')
-                if row['outcome'] == 'complete':
-                    check_completion(row, row.get('vertices'), row.get('compact_maximum'))
+                check_measurement(row, row.get('vertices'), row.get('compact_maximum'))
                 if dataset == 'keiren' and row['game'] in OINK:
                     row['reference'] = dict(source='Oink (KEIREN.md)', start_winner='even',
                                             won=OINK[row['game']], published=row['reference'])

@@ -1,5 +1,7 @@
 """Replay borrowed-set and label events without using result trees as state."""
 
+from collections import deque
+
 
 def vertices(node, side=True):
     if node is None:
@@ -15,6 +17,8 @@ class Replay:
         self.labels = [None, None]
         self.levels = [{}, {}]
         self.shaves = []
+        # Two raises describe an SCC round. A third suffices to detect extras.
+        self.round_parameters = deque(maxlen=3)
         self.step = 0
 
     def tree(self, player, root=(), domain=None, candidate=False):
@@ -78,7 +82,14 @@ class Replay:
         player = event.get('player', 0)
         path = tuple(event.get('path', ()))
         if kind == 'phase':
-            if event['phase'] == 'labels_reset':
+            if event['phase'] in ('k_raised', 't_raised'):
+                self.round_parameters.append((event['phase'], event['value']))
+            elif event['phase'] == 'iteration_done':
+                if 'round_pair' in event:
+                    k, t = event['round_pair']
+                    assert list(self.round_parameters) == [('k_raised', k), ('t_raised', t)], event
+                self.round_parameters.clear()
+            elif event['phase'] == 'labels_reset':
                 self.labels[player] = {}
                 self.levels[player] = {}
             elif event['phase'] == 'discard':

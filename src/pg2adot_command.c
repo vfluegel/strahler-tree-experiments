@@ -68,8 +68,8 @@ static void usage(FILE *out, char *argv[]) {
           "  --adaptive-t=incremental                    Same as "
           "--adaptive-t (kept as an alias)\n"
           "  --search=lexicographic|ratio|table|monotone-tab|skip-chain|"
-          "skip-chain-tab\n"
-          "      Select the adaptive parameter order. Both skip-chain orders "
+          "skip-chain-tab|skip-chain-scc\n"
+          "      Select the adaptive parameter order. Skip-chain orders "
           "require --iter-shave.\n"
           "  --start-k=K                                 First lexicographic K "
           "(default: 1)\n"
@@ -240,8 +240,20 @@ static void write_lifting_stats(CLIIO *io, ADLiftSolveStats const *stats,
                                 ADLiftOptions const *options,
                                 ADResult const *result, char const *search) {
   char const *name = options->symmetric ? "lifting-sym" : "lifting";
-  fprintf(io->err, "%s: vertices=%zu t_full=%zu result=%s\n", name,
+  SCCProbe const *probe = &stats->probe;
+  if (probe->k) {
+    fprintf(io->err, "scc-rank: r=%zu probe=(%zu,%zu)\n", probe->rank, probe->k,
+            probe->t);
+  } else if (probe->rank) {
+    fprintf(io->err, "scc-rank: r=%zu probe=none\n", probe->rank);
+  }
+  fprintf(io->err, "%s: vertices=%zu t_full=%zu result=%s", name,
           stats->vertices, stats->t_full, result_kind(result));
+  if (options->scc_probe) {
+    /* A timeout can cut off the player summaries after the round history. */
+    fprintf(io->err, " height=%zu", stats->player[PG_EVEN].height);
+  }
+  fputc('\n', io->err);
   if (options->iter_shave) {
     fprintf(io->err, "iter-shave: rounds=%zu\n", stats->iterations);
     for (size_t round = 0; round < stats->iterations; round++) {
@@ -541,15 +553,17 @@ int pg2adot_command(int argc, char *argv[], CLIIO *io) {
     case OPTION_SEARCH: {
       search = parser.argument;
       bool const skip_chain = strcmp(search, "skip-chain") == 0;
+      lift_options.scc_probe = strcmp(search, "skip-chain-scc") == 0;
       bool const skip_chain_tab = strcmp(search, "skip-chain-tab") == 0;
       lift_options.lexicographic =
           skip_chain || strcmp(search, "lexicographic") == 0;
       lift_options.ratio = strcmp(search, "ratio") == 0;
-      lift_options.monotone_table =
-          skip_chain_tab || strcmp(search, "monotone-tab") == 0;
+      lift_options.monotone_table = lift_options.scc_probe || skip_chain_tab ||
+                                    strcmp(search, "monotone-tab") == 0;
       lift_options.table =
           lift_options.monotone_table || strcmp(search, "table") == 0;
-      lift_options.skip_chain = skip_chain || skip_chain_tab;
+      lift_options.skip_chain =
+          skip_chain || skip_chain_tab || lift_options.scc_probe;
       if (!lift_options.lexicographic && !lift_options.ratio &&
           !lift_options.table) {
         return cli_error_to(io->err, argv[0], "Invalid --search value");
@@ -628,6 +642,10 @@ int pg2adot_command(int argc, char *argv[], CLIIO *io) {
   }
   static char const *const names[] = {"lifting", "zielonka", "zielonka-sym",
                                       "lifting-sym"};
+  if (lift_options.scc_probe && algorithm == ALGORITHM_LIFTING_SYM) {
+    return cli_error_to(io->err, argv[0],
+                        "skip-chain-scc requires non-symmetric lifting");
+  }
   if (lift_options.skip_chain && !lift_options.iter_shave) {
     return cli_error_to(io->err, argv[0],
                         "skip-chain searches require --iter-shave");

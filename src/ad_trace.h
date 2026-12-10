@@ -5,6 +5,7 @@
 
 #include "ad_lift_tree.h"
 #include "ad_tree.h"
+#include "parameter_pair.h"
 
 typedef struct {
   size_t const *indices;
@@ -49,6 +50,7 @@ typedef struct {
   size_t children;
   bool valid;
   ADResult const *result;
+  ParameterPair const *round_pair;
 } ADTraceEvent;
 
 typedef struct {
