@@ -1,6 +1,6 @@
 # Handoff results: data/extra-backends
 
-Status as of 2026-12-09 21:20 CET. Part A is complete. Parts B and C are running and this file is updated as they finish.
+Status as of 2026-12-10 06:50 CET. All three parts ran to completion; nothing was skipped. Caps that differ from the handoff: part B used `--memory-gib 8` as instructed, and part C generation used a 12 GiB cap and a 4 h limit.
 
 ## Machine
 
@@ -51,9 +51,16 @@ Notes:
 - On Keiren, "other failures" are 115 priority-depth skips (left as is) and the same 6 invalid inputs as in `keiren.jsonl`. Every Keiren PG hash matches `keiren.jsonl`. Five `pgsolver/games/cliquegame(...)` members that `keiren.jsonl` records as member errors (a DNS failure) prepared normally here.
 - SYNTCOMP: the pinned knor (`bddd57ab…`) was not on this machine. I rebuilt strahler-knors 9910afe; GCC 16 needed `-lgcc_eh` in place of `-lgcc_s_asneeded` for the static link. The result has digest `21ec4759…`. The collector's new `--knor-sha256` records both digests in the header. All 470 converted games have the same `pg_sha256` as `syntcomp.jsonl`, and the same 14 conversions fail.
 
-## B. Nester-6 AD-sym at k = 3, t = 7…10 (running)
+## B. Nester-6 AD-sym at k = 3, t = 7…10 (done)
 
-The machine has 16.08 GB, so it meets the ≥ 16 GB condition, if barely. The plan check passes every pair (largest host estimate 5.94 GB at (3,10)). Runs use `--memory-gib 8`, unlike the published 2 GiB runs. Output: `jupyter-examples/nester/fixed-ad-sym-k3-n6-large-t.json`.
+The machine has 16.08 GB, so it meets the ≥ 16 GB condition, if barely. The plan check kept every pair (host estimates 0.51, 1.18, 2.66 and 5.94 GB for t = 7, 8, 9, 10). Runs used `--memory-gib 8`, `--jobs 1`, 3600 s, unlike the published 2 GiB runs; the recording's `note` field says so. Output: `jupyter-examples/nester/fixed-ad-sym-k3-n6-large-t.json`.
+
+| Backend | (3,7) | (3,8) | (3,9) | (3,10) |
+| --- | --- | --- | --- | --- |
+| AD-sym | timeout | timeout | timeout | timeout |
+| AD-sym+iter | timeout | timeout | timeout | timeout |
+
+All eight cases were still in the native solve at the deadline. As the plan says, timeouts rule nothing out: k = 3 remains open on Nester-6.
 
 ## C. Compact Nester-8 (done)
 
@@ -71,3 +78,14 @@ MLSolver 1.2 and OCaml 4.00.1 were built locally from the archived tarballs, who
 | AD-sym+iter | timeout | memory preflight (estimated host 3.80 GB > 2 GiB), not run |
 
 Compact Nester-7 was run by a driver that was never committed (`.cache/nester-compact-serial/driver.py`). `scripts/nester_compact_fixed.py` replaces it: it derives the manifest entry from the fixture (it reproduces compact Nester-7's sizes and caps exactly), then runs the Zielonka reference and each fixed pair through `family_benchmarks.measure()`, which applies the same worker, native verification and winner cross-check.
+
+## Branch contents
+
+Code (part A, plus two support changes):
+
+- `scripts/kt_heatmap.py`, `jupyter-examples/kt_maps.py`, `tests/test_kt_heatmap.py`: the four backends and their replay validation.
+- `scripts/kt_heatmap.py --knor-sha256`: accept another build of the pinned knor source and record both digests.
+- `scripts/nester_compact_fixed.py`: fixed-pair driver for generated compact Nester games.
+- `tests/test_notebooks.py`: expect the new compact Nester-8 fixture.
+
+Data: the two `*-extra.jsonl` journals, the Nester-8 fixture, its provenance and winner bitset, and the two Nester recordings. The checkpoint commits are intermediate states of the Nester recordings, pushed so another machine could follow progress. No file stores an absolute path from this machine.
