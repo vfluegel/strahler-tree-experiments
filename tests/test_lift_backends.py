@@ -51,10 +51,13 @@ def main():
         ['--algorithm=lifting-sym', '--tree-k=1'],
         ['--algorithm=lifting', '--search=lexicographic', '--iter-shave'],
         ['--algorithm=lifting-sym', '--search=lexicographic', '--iter-shave'],
+        ['--algorithm=lifting', '--search=skip-chain-tab', '--iter-shave'],
+        ['--algorithm=lifting-sym', '--search=skip-chain-tab', '--iter-shave'],
         ['--algorithm=lifting-sym'],
     ]
     pm_modes = [['--k=2', '--t=0'], ['--k=2', '--t=1'], ['--k=3', '--t=2'], [],
                 ['--iter-shave'], ['--search=lexicographic', '--iter-shave'],
+                ['--search=skip-chain-tab', '--iter-shave'],
                 ['--algorithm=succinct', '--bits=4'], ['--k=10', '--t=1'],
                 ['--k=2', '--t=8']]
     comparisons = 0
@@ -71,7 +74,7 @@ def main():
         for sample in range(args.cases):
             path.write_text(arena(rng, rng.randrange(64, 161)), encoding='utf-8')
             for tool, modes, backends in [
-                ('pg2adot', ad_modes, ('fused', 'packed', 'dense', 'queue', 'dirty', 'byte')),
+                ('pg2adot', ad_modes, ('fused', 'packed', 'dense', 'queue', 'dirty', 'byte', 'simd')),
                 ('pg2pmdot', pm_modes, ('simd',)),
             ]:
                 for flags in modes:

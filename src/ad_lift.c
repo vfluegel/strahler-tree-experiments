@@ -1,6 +1,7 @@
 #include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 #include "ad_lift.h"
 #include "ad_reach.h"
@@ -205,18 +206,43 @@ static void install_rank(LiftState *state, size_t const vertex) {
   }
 }
 
+static uint64_t good_bits(unsigned char const *good) {
+  uint64_t bytes;
+  memcpy(&bytes, good, sizeof(bytes));
+#if __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
+  bytes = __builtin_bswap64(bytes);
+#endif
+  /* The bytes are zero or one. Multiplier bit 56 - 7*i sends the low bit
+   * of byte i to bit i of the high byte. */
+  return (bytes * UINT64_C(0x0102040810204080)) >> 56;
+}
+
 [[nodiscard]] static bool mark_invalid(LiftState *state) {
   if (state->reach == nullptr) {
     return mark_invalid_scalar(state);
   }
   ad_reach_compute(state->reach);
   unsigned char const *good = ad_reach_good(state->reach);
-  pg_set_clear(&state->invalid);
-  for (size_t v = pg_set_next(state->active, 0); v != SIZE_MAX;
-       v = pg_set_next(state->active, v + 1)) {
-    if (!good[v]) {
-      pg_set_add(&state->invalid, v);
+  size_t word = 0;
+  for (; word < state->active->bit_count / PG_SET_WORD_BITS; word++) {
+    uint64_t const active = state->active->words[word];
+    uint64_t valid = 0;
+    if (active != 0) {
+      unsigned char const *lanes = good + word * PG_SET_WORD_BITS;
+      for (unsigned bit = 0; bit < PG_SET_WORD_BITS; bit += 8) {
+        valid |= good_bits(lanes + bit) << bit;
+      }
     }
+    state->invalid.words[word] = active & ~valid;
+  }
+  if (word < state->active->word_count) {
+    uint64_t invalid = state->active->words[word];
+    for (uint64_t remaining = invalid; remaining != 0;
+         remaining &= remaining - 1) {
+      unsigned const bit = (unsigned)__builtin_ctzll(remaining);
+      invalid ^= (uint64_t)good[word * PG_SET_WORD_BITS + bit] << bit;
+    }
+    state->invalid.words[word] = invalid;
   }
   /* Preserve the public count of per-position attractor tests. */
   state->attractors += state->lazy_groups;
@@ -367,13 +393,18 @@ void ad_lift_labelling_destroy(ADLiftLabelling *labelling) {
       }
       continue;
     }
-    for (size_t vertex = first; vertex != SIZE_MAX;
-         vertex = pg_set_next(&state.invalid, vertex + 1)) {
-      lift(&state, vertex);
-      stats.lifts++;
-      if (trace != nullptr && trace->failed) {
-        lift_error(error, "trace observer stopped the run");
-        goto failure;
+    for (size_t word = first / PG_SET_WORD_BITS;
+         word < state.invalid.word_count; word++) {
+      for (uint64_t invalid = state.invalid.words[word]; invalid != 0;
+           invalid &= invalid - 1) {
+        size_t const vertex =
+            word * PG_SET_WORD_BITS + (size_t)__builtin_ctzll(invalid);
+        lift(&state, vertex);
+        stats.lifts++;
+        if (trace != nullptr && trace->failed) {
+          lift_error(error, "trace observer stopped the run");
+          goto failure;
+        }
       }
     }
     AD_TRACE(trace, .kind = AD_TRACE_ROUND_END, .player = host->player);
