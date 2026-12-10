@@ -115,10 +115,23 @@ static inline void save(STRPMVector *m, Label const label) {
   m->count = (uint8_t)label.count;
 }
 static inline Vec popcount(Vec x) {
-  x -= (x >> 1) & splat(0x5555);
-  x = (x & splat(0x3333)) + ((x >> 2) & splat(0x3333));
-  x = (x + (x >> 4)) & splat(0x0f0f);
-  return (x + (x >> 8)) & splat(0xff);
+  /* The high byte of every string mask is zero. */
+#if defined(__aarch64__)
+  return (Vec)vcntq_u8((uint8x16_t)x);
+#else
+  x -= (x >> 1) & splat(0x55);
+  x = (x & splat(0x33)) + ((x >> 2) & splat(0x33));
+  return (x + (x >> 4)) & splat(0x0f);
+#endif
+}
+static inline unsigned sum(Vec const x) {
+#if defined(__x86_64__)
+  __m128i const sums = _mm_sad_epu8((__m128i)x, _mm_setzero_si128());
+  return (unsigned)_mm_cvtsi128_si32(
+      _mm_add_epi64(sums, _mm_srli_si128(sums, 8)));
+#else
+  return vaddvq_u16((uint16x8_t)x);
+#endif
 }
 static inline Vec prefix(Vec x) {
 #if defined(__x86_64__)
@@ -179,7 +192,7 @@ static inline void truncate(Label *m, int const cutoff, int const k,
   if (retained == (unsigned)k - 1) {
     return;
   }
-  unsigned const used = prefix(popcount(m->masks & keep))[7] - retained;
+  unsigned const used = sum(popcount(m->masks & keep)) - retained;
   Vec const fill =
       (Vec)(lanes >= splat(retained)) & (Vec)(lanes < splat((unsigned)k - 1));
   Vec const head = (Vec)(lanes == splat(retained));
@@ -203,7 +216,7 @@ static inline void successor(Label *m, int const cutoff, int const depth,
     return;
   }
   Vec const has_bits = (Vec)(m->masks > splat(0));
-  Vec const per_lane = popcount(m->masks) - (has_bits & splat(1));
+  Vec const per_lane = popcount(m->masks >> 1);
   Vec counts = prefix(per_lane);
   Vec const before = counts - per_lane;
   Vec const filled =
