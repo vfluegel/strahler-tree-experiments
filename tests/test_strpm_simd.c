@@ -114,6 +114,35 @@ static void check_strings(void) {
     }
   }
 }
+
+static void check_single_string_successors(void) {
+  int const depth = 4;
+  for (int t = 0; t <= 7; t++) {
+    for (int length = 1; length <= t + 1; length++) {
+      for (unsigned value = 0; value < (1U << length); value++) {
+        for (int level = 0; level < depth; level++) {
+          for (int cutoff = -1; cutoff < depth; cutoff++) {
+            unsigned char bits[8] = {0};
+            int levels[8] = {0};
+            for (int i = 0; i < length; i++) {
+              bits[i] = (unsigned char)((value >> i) & 1);
+              levels[i] = level;
+            }
+            PMMeasure native = {
+                .length = length, .bits = bits, .levels = levels};
+            STRPMVector packed;
+            assert(strpm_simd_pack(&native, &packed));
+            strpm_successor(&native, cutoff, depth, 2, t);
+            strpm_simd_successor(&packed, cutoff, depth, 2, t);
+            equal(&native, &packed);
+            successors++;
+          }
+        }
+      }
+    }
+  }
+}
+
 int main(void) {
   assert(!strpm_simd_eligible(10, 10, 3));
   assert(!strpm_simd_eligible(10, 3, 8));
@@ -123,6 +152,7 @@ int main(void) {
     return 77;
   }
   check_strings();
+  check_single_string_successors();
   check_successors();
   printf("Strahler PM SIMD: %zu successors, %zu truncations, %zu comparisons\n",
          successors, truncations, comparisons);

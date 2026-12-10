@@ -206,6 +206,42 @@ static inline void truncate(Label *m, int const cutoff, int const k,
   inactive(m);
 }
 
+static inline void successor_one(Label *m, int const cutoff, int const depth,
+                                 int const t) {
+  assert(m->count == 1);
+  unsigned const bits = m->bits[0], mask = m->masks[0];
+  int const level = m->levels[0];
+  unsigned const full = (1U << (t + 1)) - 1;
+  bool const stuck =
+      t == 0 || (mask == full &&
+                 (bits == mask ||
+                  (level == depth - 1 && bits == (mask & ~1U))));
+  if (level > cutoff || stuck) {
+    if (level == 0) {
+      make_top(m);
+      return;
+    }
+    m->levels[0] = (uint16_t)minimum(level - 1, cutoff);
+    m->bits[0] = 1;
+  } else if (mask == full) {
+    unsigned const zeros = ~bits & mask;
+    assert(zeros != 0);
+    int const highest_zero =
+        (int)(sizeof(unsigned) * CHAR_BIT) - 1 - __builtin_clz(zeros);
+    /* A carry with a nonempty prefix leaves a shorter string at this level. */
+    unsigned const keep = (1U << highest_zero) - 1;
+    m->bits[0] = (uint16_t)(bits & keep);
+    if (keep != 0) {
+      m->masks[0] = (uint16_t)keep;
+      return;
+    }
+    m->levels[0]++;
+  } else {
+    m->bits[0] = (uint16_t)(bits | (mask + 1));
+  }
+  m->masks[0] = (uint16_t)full;
+}
+
 static inline void successor(Label *m, int const cutoff, int const depth,
                              int const k, int const t) {
   if (top(*m)) {
@@ -213,6 +249,11 @@ static inline void successor(Label *m, int const cutoff, int const depth,
   }
   if (m->count == 0 || cutoff < 0) {
     make_top(m);
+    return;
+  }
+  if (k == 2) {
+    /* With one string there are no other lanes to count or move. */
+    successor_one(m, cutoff, depth, t);
     return;
   }
   Vec const has_bits = (Vec)(m->masks > splat(0));
