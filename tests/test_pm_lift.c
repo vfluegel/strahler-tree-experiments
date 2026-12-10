@@ -360,6 +360,103 @@ static void test_repeat_fixed(void) {
   pg_game_destroy(&game);
 }
 
+typedef struct {
+  PGGame const *game;
+  PMParameters parameters;
+  PGSet remaining;
+  size_t rounds;
+  bool skipped[2];
+} PMReplay;
+
+static bool compare_lift_round(PMResult const result[static 2],
+                               PGSet const *unresolved, size_t round,
+                               void *context) {
+  PMReplay *replay = context;
+  replay->rounds++;
+  assert(round == replay->rounds);
+  for (PGPlayer player = PG_EVEN; player <= PG_ODD; player++) {
+    PMResult expected = {0};
+    PMError error = {0};
+    assert(pm_lift(replay->game, &replay->remaining, PM_STRAHLER,
+                   replay->parameters, player, &expected, &error));
+    PMResult const *actual = &result[player];
+    assert(actual->parameters.k == expected.parameters.k &&
+           actual->parameters.t == expected.parameters.t);
+    assert(actual->active_count == expected.active_count);
+    assert(pg_set_equal(&actual->region, &expected.region));
+    for (size_t v = pg_set_next(&replay->remaining, 0); v != SIZE_MAX;
+         v = pg_set_next(&replay->remaining, v + 1)) {
+      PMMeasure const *a = &actual->measure[v];
+      PMMeasure const *b = &expected.measure[v];
+      assert(a->top == b->top);
+      if (!b->top) {
+        assert(a->length == b->length);
+        for (int i = 0; i < b->length; i++) {
+          assert(a->bits[i] == b->bits[i] && a->levels[i] == b->levels[i]);
+        }
+      }
+    }
+    if (expected.active_count > 0 && actual->attempts == 0) {
+      assert(actual->lifts == 0 && expected.attempts > 0 && expected.lifts > 0);
+      replay->skipped[player] = true;
+    }
+    PGSet attracted = {0};
+    assert(pg_attractor(replay->game, &replay->remaining, &expected.region,
+                        player, &attracted));
+    pg_set_subtract_into(&replay->remaining, &attracted);
+    pg_set_subtract_into(&attracted, &expected.region);
+    assert(pg_set_equal(&actual->attracted, &attracted));
+    pg_set_destroy(&attracted);
+    pm_result_destroy(&expected);
+  }
+  assert(pg_set_equal(unresolved, &replay->remaining));
+  return true;
+}
+
+static void check_empty_pass(PGGame const *game, PMParameters parameters,
+                             PGPlayer skipped, size_t rounds) {
+  PMOptions const options = {.algorithm = PM_STRAHLER,
+                             .parameters = parameters,
+                             .fixed = true,
+                             .incremental = true,
+                             .repeat_fixed = true,
+                             .verify = true};
+  PGSet active = {0};
+  assert(pg_set_init(&active, game->vertex_count));
+  pg_set_fill(&active);
+  PMReplay replay = {.game = game, .parameters = parameters};
+  assert(pg_set_clone(&replay.remaining, &active));
+  PMError error = {0};
+  assert(
+      pm_solve(game, &active, &options, compare_lift_round, &replay, &error));
+  assert(replay.rounds == rounds && replay.skipped[skipped]);
+  pg_set_destroy(&replay.remaining);
+  pg_set_destroy(&active);
+}
+
+static void test_empty_passes(void) {
+  FILE *input = fopen("tests/games/lifted_shape_cycle.pg", "r");
+  assert(input != nullptr);
+  PGGame game = read_game(input);
+  assert(fclose(input) == 0);
+  PMParameters const chain = {.k = 1, .t = 0};
+  check_empty_pass(&game, chain, PG_ODD, 3);
+  for (size_t v = 0; v < game.vertex_count; v++) {
+    game.vertices[v].priority++;
+    game.vertices[v].owner = 1 - game.vertices[v].owner;
+  }
+  game.max_priority++;
+  check_empty_pass(&game, chain, PG_EVEN, 3);
+  pg_game_destroy(&game);
+
+  input = fopen("tests/games/shave_strahler_three.pg", "r");
+  assert(input != nullptr);
+  game = read_game(input);
+  assert(fclose(input) == 0);
+  check_empty_pass(&game, (PMParameters){.k = 2, .t = 1}, PG_EVEN, 2);
+  pg_game_destroy(&game);
+}
+
 static void test_nonnested_hosts(void) {
   struct {
     char const *path;
@@ -454,6 +551,7 @@ int main(void) {
   test_nonstrict_tail();
   test_nonnested_hosts();
   test_repeat_fixed();
+  test_empty_passes();
   test_ratio_queue();
   test_successors();
   test_partial_and_rejection();

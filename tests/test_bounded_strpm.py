@@ -59,6 +59,35 @@ def least_labels(game, domain, player, depth):
 
 
 class BoundedStrpmTests(unittest.TestCase):
+    def test_repeat_fixed_output(self):
+        game = (ROOT / 'tests/games/shave_strahler_three.pg').read_text()
+        # Round one shaves only the isolated Odd loop. Start a fresh process
+        # on the remaining game so both players lift in round two.
+        rows = game.splitlines()
+        self.assertEqual(rows[-1], '16 1 1 16;')
+        residual = '\n'.join(rows[1:-1]) + '\n'
+
+        def run(text, fmt, *options):
+            return subprocess.run(
+                [BINARY, '--k=2', '--t=1', '--iter-shave', '--labels=sets',
+                 f'--format={fmt}', *options],
+                input=text, capture_output=True, text=True, check=True,
+                timeout=30).stdout
+
+        for fmt in ('dot', 'leaves', 'json'):
+            with self.subTest(format=fmt):
+                repeated = run(game, fmt, '--repeat-fixed')
+                first = run(game, fmt)
+                second = run(residual, fmt)
+                if fmt == 'json':
+                    expected = json.loads(first)
+                    round_two, = json.loads(second)['rounds']
+                    expected['rounds'].append(dict(round_two, round=2))
+                    expected['options'].append('--repeat-fixed')
+                    self.assertEqual(json.loads(repeated), expected)
+                else:
+                    self.assertEqual(repeated, first + second.replace('round 1', 'round 2'))
+
     def compare(self, game, k, t):
         priority_map = {}
         previous = -1

@@ -94,6 +94,36 @@ def test_host_modes(args, algorithm, iteration):
         assert observed.state(-1).trees == observed.result.trees == result.trees
 
 
+def test_skipped_pass_trace(tmp_path):
+    game = (ROOT / 'tests/games/strahler_two.pg').read_text()
+    trace = tmp_path / 'shave.jsonl'
+
+    def snapshots(*host):
+        run = cli('pg2adot', ['--iter-shave', *host, f'--trace={trace}'], game)
+        assert run.returncode == 0, run.stderr
+        replay = Replay()
+        iterations = []
+        odd_pass = []
+        for event in map(json.loads, trace.read_text().splitlines()):
+            replay.apply(event)
+            if event.get('player') == 1:
+                kind = event.get('phase', event['event'])
+                if kind == 'host_built':
+                    odd_pass = []
+                odd_pass.append(kind)
+            if event.get('phase') == 'iteration_done':
+                iterations.append([labels.copy() for labels in replay.labels])
+        return iterations, odd_pass
+
+    skipped, odd_pass = snapshots('--adaptive-t')
+    # Both iterations use (K=1, t=0). Fixed-host shaving lifts both players.
+    lifted, odd_reference = snapshots('--tree-k=1', '--tree-t=0')
+    assert len(skipped) == 2 and skipped == lifted
+    assert skipped[1][1] == {1: ((), 'S', 3), 2: ((), 'S', 3)}
+    assert odd_pass == ['host_built', 'labels_reset', 'labels', 'labels', 'dominion_certified']
+    assert 'lift' in odd_reference
+
+
 @pytest.mark.parametrize('algorithm', ['zielonka', 'zielonka-sym', 'lifting', 'lifting-sym'])
 @pytest.mark.parametrize('compress', [False, True])
 def test_every_trace_state(algorithm, compress, tmp_path):

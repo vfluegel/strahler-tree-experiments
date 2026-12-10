@@ -74,6 +74,8 @@ typedef struct {
   bool iter_shave;
   /* Algorithm 9; adaptive hosts require an explicit search order. */
   bool symmetric;
+  /* Repeat known-empty passes for differential testing. */
+  bool lift_known_empty;
   ADTrace *trace;
 } ADLiftOptions;
 

@@ -223,9 +223,8 @@ check_strahler_budget(Solver *solver, PGPlayer const player, size_t const k,
                                             size_t const k, size_t const t) {
   EmptyPass const *known =
       solver->known_empty == nullptr ? nullptr : solver->known_empty + player;
-  /* A trace replays every label, so traced runs lift as before. */
   if (known == nullptr || !known->valid || known->k != k || known->t != t ||
-      solver->options->symmetric || solver->options->trace != nullptr) {
+      solver->options->symmetric || solver->options->lift_known_empty) {
     return run_strahler(solver, player, k, t);
   }
   PlayerOutcome *outcome = solver->outcome + player;
@@ -242,6 +241,26 @@ check_strahler_budget(Solver *solver, PGPlayer const player, size_t const k,
   shape->host_positions = known->host_positions;
   shape->lift = (ADLiftStats){.max_position = SIZE_MAX,
                               .top_count = pg_set_count(solver->domain)};
+  ADTrace *trace = solver->options->trace;
+  if (trace != nullptr) {
+    AD_TRACE(trace, .kind = AD_TRACE_PHASE, .player = player,
+             .name = "host_built", .to = shape->host_nodes);
+    AD_TRACE(trace, .kind = AD_TRACE_PHASE, .player = player,
+             .name = "labels_reset");
+    for (size_t v = pg_set_next(solver->domain, 0);
+         v != SIZE_MAX && !trace->failed;
+         v = pg_set_next(solver->domain, v + 1)) {
+      AD_TRACE(trace, .kind = AD_TRACE_LABELS, .player = player, .vertex = v,
+               .part = 'S', .h = shape->root_level,
+               .to = shape->host_positions - 1);
+    }
+    AD_TRACE(trace, .kind = AD_TRACE_PHASE, .player = player,
+             .name = "dominion_certified", .vertices = &outcome->dominion);
+    if (trace->failed) {
+      solve_error(solver->error, "trace observer stopped the run");
+      return HOST_FAILED;
+    }
+  }
   return HOST_BUILT;
 }
 

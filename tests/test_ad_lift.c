@@ -685,6 +685,15 @@ static void test_incremental(void) {
   assert(saved_lifts > 0);
 }
 
+static PGSet shaved_winners(ADResult const *result, PGPlayer player) {
+  PGSet won = {0};
+  assert(pg_set_clone(&won, &result->region[player]));
+  for (size_t round = 0; round < result->shave_count; round++) {
+    pg_set_union_into(&won, &result->shaves[round].attracted[player]);
+  }
+  return won;
+}
+
 static void check_iter_shave(PGGame const *game) {
   PGSet domain = full_domain(game);
   ADResult expected = {0};
@@ -716,11 +725,7 @@ static void check_iter_shave(PGGame const *game) {
       assert(result.kind == AD_RESULT_COMPLETE);
     }
     for (size_t player = 0; player < 2; player++) {
-      PGSet won = {0};
-      assert(pg_set_clone(&won, &result.region[player]));
-      for (size_t round = 0; round < result.shave_count; round++) {
-        pg_set_union_into(&won, &result.shaves[round].attracted[player]);
-      }
+      PGSet won = shaved_winners(&result, (PGPlayer)player);
       assert(pg_set_subset(&won, &expected.region[player]));
       if (result.kind == AD_RESULT_COMPLETE) {
         assert(pg_set_equal(&won, &expected.region[player]));
@@ -792,6 +797,122 @@ static void test_iter_shave(void) {
     check_iter_shave(&game);
     pg_game_destroy(&game);
   }
+}
+
+static bool ignore_trace(void *context, ADTraceEvent const *event) {
+  (void)context;
+  (void)event;
+  return true;
+}
+
+static void compare_shave_history(ADResult const *actual,
+                                  ADResult const *expected) {
+  assert(actual->kind == expected->kind);
+  assert(pg_set_equal(&actual->unresolved, &expected->unresolved));
+  assert(actual->shave_count == expected->shave_count);
+  for (size_t r = 0; r < expected->shave_count; r++) {
+    ADShaveRound const *a = &actual->shaves[r];
+    ADShaveRound const *b = &expected->shaves[r];
+    assert(a->k == b->k && a->t == b->t);
+    assert(pg_set_equal(&a->certified.unresolved, &b->certified.unresolved));
+    for (PGPlayer p = PG_EVEN; p <= PG_ODD; p++) {
+      assert(pg_set_equal(&a->certified.region[p], &b->certified.region[p]));
+      assert(pg_set_equal(&a->attracted[p], &b->attracted[p]));
+    }
+  }
+  for (PGPlayer p = PG_EVEN; p <= PG_ODD; p++) {
+    assert(pg_set_equal(&actual->region[p], &expected->region[p]));
+    PGSet won = shaved_winners(actual, p);
+    PGSet expected_won = shaved_winners(expected, p);
+    assert(pg_set_equal(&won, &expected_won));
+    pg_set_destroy(&won);
+    pg_set_destroy(&expected_won);
+  }
+}
+
+static void compare_shaving_runs(PGGame const *game, PGSet const *domain,
+                                 ADLiftOptions options) {
+  ADLiftSolveStats stats = {0};
+  ADResult actual = solve(game, domain, &options, &stats);
+  ADLiftOptions reference = options;
+  reference.lift_known_empty = true;
+  ADLiftSolveStats lifted = {0};
+  ADResult expected = solve(game, domain, &reference, &lifted);
+  compare_shave_history(&actual, &expected);
+  assert(stats.iterations == lifted.iterations);
+  for (PGPlayer p = PG_EVEN; p <= PG_ODD; p++) {
+    assert(stats.player[p].k == lifted.player[p].k);
+    assert(stats.player[p].t == lifted.player[p].t);
+    assert(stats.player[p].host_nodes == lifted.player[p].host_nodes);
+    assert(stats.player[p].host_leaves == lifted.player[p].host_leaves);
+    assert(stats.player[p].host_positions == lifted.player[p].host_positions);
+  }
+  if (options.symmetric) {
+    assert(stats.iterations == 2 && stats.budget_exhausted);
+    assert(stats.symmetric.certification_lifts > 0);
+    assert(stats.symmetric.certification_lifts ==
+           lifted.symmetric.certification_lifts);
+    options.symmetric = false;
+    ADResult ordinary = solve(game, domain, &options, nullptr);
+    compare_shave_history(&actual, &ordinary);
+    ad_result_destroy(&ordinary);
+  } else if (options.table || options.ratio || options.lexicographic) {
+    assert(actual.kind == AD_RESULT_COMPLETE && actual.shave_count >= 2);
+    assert(actual.shaves[0].k == actual.shaves[1].k &&
+           actual.shaves[0].t == actual.shaves[1].t);
+    assert(stats.player[PG_EVEN].k > actual.shaves[0].k);
+    assert(stats.player[PG_EVEN].total_lifts <
+           lifted.player[PG_EVEN].total_lifts);
+  } else {
+    /* On strahler_two the two remaining vertices are both TOP for Odd. */
+    assert(actual.kind == AD_RESULT_COMPLETE && stats.iterations == 2 &&
+           actual.shave_count == 1);
+    ADLiftStats const *odd = &stats.player[PG_ODD].lift;
+    assert(odd->lifts == 0 && odd->rounds == 0 && odd->attractors == 0);
+    assert(odd->top_count == 2);
+    assert(odd->max_position == SIZE_MAX);
+    if (!options.incremental) {
+      assert(lifted.player[PG_ODD].lift.lifts > 0);
+    }
+  }
+  ad_result_destroy(&actual);
+  ad_result_destroy(&expected);
+}
+
+static void check_empty_pass(char const *path, ADLiftOptions options) {
+  FILE *input = fopen(path, "r");
+  PGGame game = {0};
+  PGParseError error = {0};
+  assert(input != nullptr && pg_game_read(input, &game, &error));
+  assert(fclose(input) == 0);
+  PGSet domain = full_domain(&game);
+  options.mode = AD_LIFT_HOST_ADAPTIVE;
+  options.iter_shave = true;
+  options.verify = true;
+  /* The one-leaf budget stops AD-sym on the round that still needs
+   * certification. */
+  options.max_host_leaves = options.symmetric ? 1 : SIZE_MAX;
+  compare_shaving_runs(&game, &domain, options);
+  ADTrace trace = {.callback = ignore_trace};
+  options.trace = &trace;
+  compare_shaving_runs(&game, &domain, options);
+  pg_set_destroy(&domain);
+  pg_game_destroy(&game);
+}
+
+static void test_empty_passes(void) {
+  char const *two = "tests/games/strahler_two.pg";
+  char const *three = "tests/games/shave_strahler_three.pg";
+  check_empty_pass(two, (ADLiftOptions){0});
+  check_empty_pass(two, (ADLiftOptions){.incremental = true});
+  check_empty_pass(three, (ADLiftOptions){.table = true});
+  check_empty_pass(three, (ADLiftOptions){.ratio = true});
+  check_empty_pass(three, (ADLiftOptions){.lexicographic = true});
+  ADLiftOptions skip_chain_tab = {
+      .table = true, .monotone_table = true, .skip_chain = true};
+  check_empty_pass(three, skip_chain_tab);
+  skip_chain_tab.symmetric = true;
+  check_empty_pass(three, skip_chain_tab);
 }
 
 static void test_table_budget_stats(void) {
@@ -982,6 +1103,7 @@ int main(void) {
   test_exhaustive_search();
   test_incremental();
   test_iter_shave();
+  test_empty_passes();
   test_table_budget_stats();
   test_nonnested_hosts();
   test_kary_hosts();
