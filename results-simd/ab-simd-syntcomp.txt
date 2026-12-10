@@ -1,0 +1,8 @@
+syntcomp PM skip-chain-tab + iter: both solve 139, lost 1, gained 2, winner disagreements 0, endpoint changes 0, total 408.2 s -> 218.0 s (0.534x), median ratio 0.996, slower >10% and >0.5 s: 0
+  lost parity/jgame_90_500.ehoa conversion out of memory
+  gained parity/rladdergame_650.ehoa timeout
+  gained parity/rladdergame_670.ehoa timeout
+syntcomp AD skip-chain-tab + iter: both solve 116, lost 0, gained 1, winner disagreements 0, endpoint changes 0, total 135.3 s -> 88.6 s (0.655x), median ratio 0.998, slower >10% and >0.5 s: 0
+  gained parity/jgame_65_150.ehoa timeout
+syntcomp AD-sym skip-chain-tab + iter: both solve 115, lost 0, gained 0, winner disagreements 0, endpoint changes 0, total 111.9 s -> 91.4 s (0.817x), median ratio 0.999, slower >10% and >0.5 s: 0
+[]
