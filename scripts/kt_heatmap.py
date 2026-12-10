@@ -33,14 +33,15 @@ from family_benchmarks import pin_binary, pin_file, sha256
 import family_pair_plan
 import gen_host_order
 import kt_maps
-from kt_maps import BACKENDS, COUNTS, OINK, SKIP_CHAIN, apply_record, joint_pair, retryable_outcome
+from kt_maps import (BACKENDS, COUNTS, OINK, OPTIONAL, ORDERS, SKIP_CHAIN, apply_record, joint_pair,
+                     lexicographic_order, retryable_outcome)
 
 DATA = ROOT / 'jupyter-examples/data/kt-heatmap'
 CACHE = ROOT / '.cache/kt-heatmap'
 MEMORY = 2 * 1024**3
 SYNTCOMP_URL = 'https://github.com/SYNTCOMP/benchmarks/releases/download/v2026/parity.zip'
 ZIP_SHA = '8e3f0c463cb816bd9a7696595d0d4629f1bad8526384b369896e9731e17fcd1a'
-SUPPORTED_BACKENDS = (*BACKENDS, *SKIP_CHAIN)
+SUPPORTED_BACKENDS = (*BACKENDS, *OPTIONAL)
 PLAYERS = ('even', 'odd')
 DEVNULL = Path(os.devnull)
 RESERVE = 64 << 20
@@ -52,7 +53,7 @@ def commands(backends=BACKENDS):
     specs = {b.name: b for b in decomp.BACKENDS}
     result = {}
     for name in (*backends, 'zielonka'):
-        order = SKIP_CHAIN.get(name)
+        order = ORDERS.get(name)
         base = name.replace('-' + order, '') if order else name
         b = specs['pm-strahler+iter' if name == 'pm-strahler-adaptive+iter' else base]
         flags = list(b.options)
@@ -179,6 +180,26 @@ def print_summary(dataset, catalog, attempted, runs):
     return complete
 
 
+def lexicographic_rounds(rounds):
+    """AD lexicographic shaving prints only t. A productive pass repeats its pair; any other
+    pass advances t, or moves to t=0 at the next K."""
+    pairs, k, previous = [], 1, None
+    for t, n in rounds:
+        if previous is None:
+            same = t == 0
+        elif previous[1]:
+            same = t == previous[0]
+        else:
+            same = t == previous[0] + 1
+            if not same and t == 0:
+                k, same = k + 1, True
+        if not same:
+            raise ValueError('Shaving rounds leave the lexicographic order')
+        pairs.append(([k, t], n))
+        previous = t, n
+    return pairs
+
+
 def stats_summary(name, path, outcome, vertices):
     """Use every completed round in stderr; both AD host heights use the original domain."""
     finished = outcome in ('complete', 'partial')
@@ -188,12 +209,19 @@ def stats_summary(name, path, outcome, vertices):
     fields = ('k', 't', 'depth') if pm else ('H', 'K', 't')
     parameters, won, rounds = {}, [0, 0], []
     accounted = 0
-    start = None
+    start = endpoint = passes = None
     with path.open(errors='replace') as stream:
         for line in stream:
             if not line.endswith('\n'):
                 continue
             label, _, body = line.partition(': ')
+            if label == 'Lexicographic search':
+                if match := re.fullmatch(r'complete at \(K,t\)=\((\d+),(\d+)\)\n', body):
+                    endpoint = [int(match[1]), int(match[2])]
+                continue
+            if label == 'strahler' and name == 'pm-strahler-lexicographic':
+                passes = int(re.search(r'round=(\d+)', body)[1])
+                continue
             side = label.rsplit(' ', 1)[-1]
             if side not in PLAYERS and label not in ('iter-shave', 'start'):
                 continue
@@ -227,12 +255,16 @@ def stats_summary(name, path, outcome, vertices):
         height = max(p['H'] for p in parameters.values())
         # --adaptive-t selects K_p=min(H_p,t+1) and prints only t for earlier rounds.
         rounds = [([min(height, t + 1), t], n) for t, n in rounds]
+    elif name == 'lifting-sym-lexicographic+iter':
+        rounds = lexicographic_rounds(rounds)
     if not finished:
         # A killed PM can have printed earlier rounds. AD prints its history at the end.
         if rounds and (pm or len(parameters) == 2):
             return dict(pairs_used=list(dict.fromkeys(tuple(pair) for pair, _ in rounds)))
         return {}
     terminal = joint_pair(parameters, k_field)
+    if name.startswith('lifting-sym-lexicographic') and outcome == 'complete' and endpoint != terminal:
+        raise ValueError('Search line and terminal parameters disagree')
     if iterative:
         if not rounds or rounds[-1][0] != terminal:
             raise ValueError('Round history and terminal parameters disagree')
@@ -241,6 +273,11 @@ def stats_summary(name, path, outcome, vertices):
         used = list(dict.fromkeys(tuple(pair) for pair, _ in rounds))
     else:
         final, used = terminal, None
+        if name == 'pm-strahler-lexicographic' and outcome == 'complete':
+            # One pass per pair. The round counter places the endpoint in the order.
+            used = lexicographic_order(*terminal, sum(won).bit_length() - 1)
+            if passes != len(used):
+                raise ValueError('Round counter and lexicographic endpoint disagree')
     if outcome == 'complete' and final is None:
         raise ValueError('Complete run has no productive pair')
     return dict(final_pair=final if outcome == 'complete' else None, parameters=parameters,
@@ -576,7 +613,7 @@ def collect(args, stream, work, check):
     # Pin every command so a later invocation can add backends to this journal.
     flags = commands(SUPPORTED_BACKENDS)
     commands_by_name = {name: [binaries[binary], *opts] for name, (binary, *opts) in flags.items()}
-    preflight({b: cmd for b, cmd in commands_by_name.items() if b not in SKIP_CHAIN or b in args.backends},
+    preflight({b: cmd for b, cmd in commands_by_name.items() if b not in OPTIONAL or b in args.backends},
               pins, args, check)
     config = dict(schema=2, set=args.set, seconds=args.seconds, jobs=args.jobs, memory_bytes=MEMORY,
                   scratch_bytes=args.scratch_bytes, reserve_bytes=RESERVE,
@@ -588,11 +625,14 @@ def collect(args, stream, work, check):
                                                                Path(gen_host_order.__file__))})
     if args.set == 'syntcomp':
         manifest = json.loads((ROOT / 'jupyter-examples/cabp/manifest.json').read_bytes())
-        digest = manifest['reference_knor_sha256']
+        digest = args.knor_sha256 or manifest['reference_knor_sha256']
         knor = pin_file(args.knor, pins / 'knor', digest, 0o555)
         config.update(release='v2026', asset_url=SYNTCOMP_URL, asset_sha256=ZIP_SHA,
                       converter=['knor', '--print-game'], knor_sha256=digest,
                       knor_source=manifest['reference_knor_source'], conversion_seconds=args.seconds)
+        if digest != manifest['reference_knor_sha256']:
+            # Another build of the same source. Compare pg_sha256 with a reference journal.
+            config['reference_knor_sha256'] = manifest['reference_knor_sha256']
         index = {}
     else:
         knor = None
@@ -646,6 +686,7 @@ def main():
     parser.add_argument('--output', type=Path, help='JSONL file (default jupyter-examples/data/kt-heatmap/SET.jsonl)')
     parser.add_argument('--build-dir', type=Path, default=DEFAULT_BUILD)
     parser.add_argument('--knor', type=Path, default=ROOT / '.cache/cabp-generator/knor')
+    parser.add_argument('--knor-sha256', help="accept another build of the manifest's knor source")
     parser.add_argument('--scratch-dir', type=Path, default=CACHE / 'scratch')
     parser.add_argument('--scratch-mib', type=int, default=4096, help='maximum scratch MiB per recording')
     parser.add_argument('--retry-failed', action='store_true',

@@ -1,0 +1,140 @@
+{
+ "family": "nester",
+ "game": {
+  "n": 8,
+  "id": "Nester-8-compact",
+  "label": "Nester-8 compact",
+  "file": "Nestern=8_compact.gm.bz2",
+  "sha256": "3f1ee15902db6a80c6217dceccd60c92a2f4ab4ea1afbb1c2013692e95685453",
+  "vertices": 1500986,
+  "edges": 3458739,
+  "priorities": 21,
+  "normalized_maximum": 22,
+  "dense_ids": true,
+  "t_max": 20,
+  "AD_height": [
+   12,
+   12
+  ],
+  "PM_depth": [
+   11,
+   12
+  ],
+  "AD_k_max": [
+   12,
+   12
+  ],
+  "PM_k_max": [
+   12,
+   13
+  ]
+ },
+ "timeout_seconds": 3600,
+ "memory_gib": 2,
+ "memory_cap": "RLIMIT_AS on the family_benchmarks worker and its native child",
+ "machine": "Linux x86_64, 16 CPUs, 15.3 GiB RAM",
+ "build_provenance": {
+  "pg2adot": {
+   "source_commit": "b02d9007da1de168714512ad2aaec5b1c447a5f2",
+   "patch_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "sha256": "8ee70a2f56de53d7237e9d124f1134c75b0527d9ad0001faf2be33c6ec4d8efb"
+  },
+  "pg2pmdot": {
+   "source_commit": "b02d9007da1de168714512ad2aaec5b1c447a5f2",
+   "patch_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "sha256": "aabd7276662e98e7000e1fdf810c154e710fba01309e205bc049b8d4e5b95aa2"
+  }
+ },
+ "tool_sha256": {
+  "scripts/nester_compact_fixed.py": "adf213f7807d1b9d50f87dd406b18fa27aa8c5e3d087019c3acf881994c75b48",
+  "jupyter-examples/family_benchmarks.py": "5da4a99905933609aad6c95e7376147be34eba527d1a191a07c6e788a0e33228",
+  "jupyter-examples/family_pair_plan.py": "2444e5bf00558de99a30b12ccc059388ee02d0900e1a0964b082c805795d49ef",
+  "jupyter-examples/lexicographic_nester.py": "e9ad18e57989440d53d63e7d56c51302657e77a7ad037494348b002ce9d4670c"
+ },
+ "references": [
+  {
+   "game": "Nester-8-compact",
+   "seconds": 132.095,
+   "timeout_seconds": 3600,
+   "memory_gib": 2,
+   "local_solve_seconds": 128.476633613,
+   "outcome": "solved",
+   "rounds": 1,
+   "final_pair": null,
+   "parameters": null,
+   "unresolved": 0,
+   "won": [
+    443070,
+    1057916
+   ],
+   "winner_sha256": [
+    "ba1df541a5494a18e50bf0c7bbb53ebb27e18f735fdae1661546bac6b338ffed",
+    "b3d9b278515b2e1c51e853fb0ce5c15f7c62c7405e93bf88124b12ac96dac01e"
+   ],
+   "native_verification": true,
+   "independent_winner_check": false,
+   "reference_shape": [],
+   "metrics": null,
+   "native_cli_seconds": 130.199,
+   "report_bytes": 10896864,
+   "peak_rss_mib": 474.7,
+   "dispatch": null,
+   "stage": "solution reduction and winner validation",
+   "bitset_file": "references/76103416371ba21491295419b3296339f811bdc266dcd968724d91841322c0f0.winners.gz",
+   "bitset_sha256": "76103416371ba21491295419b3296339f811bdc266dcd968724d91841322c0f0"
+  }
+ ],
+ "fixed_rows": [
+  {
+   "game": "Nester-8-compact",
+   "backend": "AD-sym",
+   "order": null,
+   "seconds": 3600.012,
+   "timeout_seconds": 3600,
+   "memory_gib": 2,
+   "outcome": "timeout",
+   "stage": "native solve and JSON output",
+   "k": 4,
+   "t": 3,
+   "estimated_host_bytes": 178910720
+  },
+  {
+   "game": "Nester-8-compact",
+   "backend": "AD-sym",
+   "order": null,
+   "timeout_seconds": 3600,
+   "memory_gib": 2,
+   "k": 5,
+   "t": 4,
+   "estimated_host_bytes": 3798007808,
+   "outcome": "memory (preflight)",
+   "memory_preflight": "memory (preflight)"
+  },
+  {
+   "game": "Nester-8-compact",
+   "backend": "AD-sym+iter",
+   "order": null,
+   "seconds": 3600.01,
+   "timeout_seconds": 3600,
+   "memory_gib": 2,
+   "outcome": "timeout",
+   "stage": "native solve and JSON output",
+   "k": 4,
+   "t": 3,
+   "estimated_host_bytes": 178910720
+  },
+  {
+   "game": "Nester-8-compact",
+   "backend": "AD-sym+iter",
+   "order": null,
+   "timeout_seconds": 3600,
+   "memory_gib": 2,
+   "k": 5,
+   "t": 4,
+   "estimated_host_bytes": 3798007808,
+   "outcome": "memory (preflight)",
+   "memory_preflight": "memory (preflight)"
+  }
+ ],
+ "recorded_utc": "2026-12-09T23:43:05+00:00"
+}

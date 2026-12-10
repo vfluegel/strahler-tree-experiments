@@ -19,10 +19,18 @@ ITERATIVE = ('lifting-adaptive+iter', 'pm-strahler-adaptive+iter')
 BACKENDS = ('lifting', 'pm-strahler', *ITERATIVE)
 SKIP_CHAIN = {f'{backend}-{order}+iter': order for order in ('skip-chain', 'skip-chain-tab')
               for backend in ('lifting', 'pm-strahler')}
+# Lexicographic order runs one pass per pair: k-major, t from 0 up to t_max.
+LEXICOGRAPHIC = ('pm-strahler-lexicographic', 'lifting-sym-lexicographic', 'lifting-sym-lexicographic+iter')
+EXTRA = ('lifting-adaptive', *LEXICOGRAPHIC)
+OPTIONAL = (*SKIP_CHAIN, *EXTRA)
+ORDERS = SKIP_CHAIN | dict.fromkeys(LEXICOGRAPHIC, 'lexicographic')
 LABELS = {'lifting': 'AD', 'pm-strahler': 'PM', 'lifting-adaptive+iter': 'AD adaptive + iter',
           'pm-strahler-adaptive+iter': 'PM adaptive + iter',
           **{name: f'{"PM" if name.startswith("pm-") else "AD"} {order} + iter'
-             for name, order in SKIP_CHAIN.items()}}
+             for name, order in SKIP_CHAIN.items()},
+          'lifting-adaptive': 'AD adaptive', 'pm-strahler-lexicographic': 'PM lexicographic',
+          'lifting-sym-lexicographic': 'AD-sym lexicographic',
+          'lifting-sym-lexicographic+iter': 'AD-sym lexicographic + iter'}
 SETS = {'keiren': 'Keiren', 'syntcomp': 'SYNTCOMP 2026'}
 CHECKPOINT_METADATA = {'type', 'archive', 'member', 'vertices', 'edges', 'distinct_priorities',
                        'maximum_priority', 'compact_maximum', 'ehoa_sha256', 'conversion', 'preparation',
@@ -66,9 +74,14 @@ def joint_pair(parameters, key):
     return [max(even[key], odd[key]), even['t']]
 
 
+def lexicographic_order(k, t, t_max):
+    return [(a, b) for a in range(1, k + 1) for b in range((t if a == k else t_max) + 1)]
+
+
 def check_completion(row, vertices, compact_maximum=None):
     name = row['backend']
     pm = name.startswith('pm-')
+    searched = name in SKIP_CHAIN or name in LEXICOGRAPHIC
     k_field, height_field = ('k', 'depth') if pm else ('K', 'H')
     parameters = row.get('parameters')
     won = row.get('won')
@@ -82,7 +95,7 @@ def check_completion(row, vertices, compact_maximum=None):
     for side in parameters.values():
         if not (isinstance(side, dict) and all(type(side.get(f)) is int for f in (k_field, height_field, 't'))
                 and side['t'] >= 0 and 1 <= side[k_field] <= side[height_field] + int(pm)
-                and (pm or name in SKIP_CHAIN or side[k_field] == min(side['H'], side['t'] + 1))):
+                and (pm or searched or side[k_field] == min(side['H'], side['t'] + 1))):
             raise ValueError(f'Invalid player parameters for {row["game"]}, {name}')
     even_height, odd_height = (parameters[side][height_field] for side in ('even', 'odd'))
     if (even_height - odd_height not in (0, -1 if pm else 1) or odd_height < 1):
@@ -100,20 +113,20 @@ def check_completion(row, vertices, compact_maximum=None):
     if (row['final_pair'] != pair or not all(type(n) is int for n in row['final_pair'])
             or (name == 'lifting' and t != t_max)
             or not int(plain_pm) <= t <= max(t_max, int(plain_pm))
-            or ((pm or name in SKIP_CHAIN) and (k > t_max + 1 + int(plain_pm) or any(
+            or ((pm or searched) and (k > t_max + 1 + int(plain_pm) or any(
                 side[k_field] != min(k, side[height_field] + int(pm)) for side in parameters.values())))):
         raise ValueError(f'Invalid final pair for {row["game"]}, {name}')
     history = row.get('pairs_used')
-    if name in (*ITERATIVE, *SKIP_CHAIN):
+    if name in (*ITERATIVE, *SKIP_CHAIN, 'pm-strahler-lexicographic', 'lifting-sym-lexicographic+iter'):
         if not isinstance(history, list) or not history:
             raise ValueError(f'Invalid round history for {row["game"]}, {name}')
         if SKIP_CHAIN.get(name) == 'skip-chain-tab':
             height = max(even_height, odd_height) + int(pm)
             schedule = table_schedule('skip-chain-tab', height, min(height, t_max + 1), t_max)
             order = schedule[:len(history)]
-        elif pm or name in SKIP_CHAIN:
-            order = [(a, b) for a in range(1, k + 1) for b in range((t if a == k else t_max) + 1)
-                     if name not in SKIP_CHAIN or (a, b) == (1, 0) or (a, b) >= (2, 1)]
+        elif pm or searched:
+            order = [pair for pair in lexicographic_order(k, t, t_max)
+                     if name not in SKIP_CHAIN or pair == (1, 0) or pair >= (2, 1)]
         else:
             height = max(even_height, odd_height)
             order = [(min(height, b + 1), b) for b in range(t + 1)]
@@ -222,7 +235,7 @@ def read_recording(path, dataset, *, strict=False, catalog=None, backends=()):
         if first is None:
             return None, reported_backends(runs, backends)
         header = json.loads(first)
-        runs.update({b: {} for b in SKIP_CHAIN if b in header.get('commands', {})})
+        runs.update({b: {} for b in OPTIONAL if b in header.get('commands', {})})
         if header['schema'] not in (1, 2) or header['set'] != dataset:
             raise ValueError(f'Unexpected recording header in {path.name}')
         if catalog is not None and header.get('expected_games', len(catalog)) != len(catalog):
@@ -302,8 +315,10 @@ def visited_maxima(rows):
             k_cap = min(t_cap + 2, row['parameters']['odd']['depth'] + 1)
             order = ratio_order(k_cap, max(1, t_cap))
             pairs = order[:order.index(endpoint) + 1]
-        elif row['backend'] in (*ITERATIVE, *SKIP_CHAIN):
+        elif row['pairs_used']:
             pairs = row['pairs_used']
+        elif row['backend'] == 'lifting-sym-lexicographic':
+            pairs = lexicographic_order(*endpoint, sum(row['won']).bit_length() - 1)
         else:
             pairs = [endpoint]
         k = max(pair[0] for pair in pairs)
