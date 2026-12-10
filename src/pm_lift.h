@@ -31,8 +31,11 @@ typedef struct {
 } PMResult;
 
 typedef struct {
-  PMAlgorithm algorithm;
   PMParameters parameters;
+  /* Lexicographic start; zero k means the default 1. */
+  size_t start_k;
+  size_t start_t;
+  PMAlgorithm algorithm;
   bool fixed;
   bool incremental;
   /* Fixed Strahler hosts: repeat after productive shaving, stopping at a
@@ -48,9 +51,6 @@ typedef struct {
   bool table;
   /* Precomputed nested table prefix, then the ordinary ratio fallback. */
   bool monotone_table;
-  /* Lexicographic start; zero k means the default 1. */
-  size_t start_k;
-  size_t start_t;
   bool verify;
   /* Internal differential tests can start cold and observe unselected pairs. */
   bool cold_passes;
