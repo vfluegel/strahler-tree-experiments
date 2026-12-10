@@ -94,6 +94,64 @@ def test_host_modes(args, algorithm, iteration):
         assert observed.state(-1).trees == observed.result.trees == result.trees
 
 
+def test_skipped_pass_trace(tmp_path):
+    game = (ROOT / 'tests/games/strahler_two.pg').read_text()
+    trace = tmp_path / 'shave.jsonl'
+
+    def snapshots(*host):
+        run = cli('pg2adot', ['--iter-shave', *host, f'--trace={trace}'], game)
+        assert run.returncode == 0, run.stderr
+        replay = Replay()
+        iterations = []
+        odd_pass = []
+        for event in map(json.loads, trace.read_text().splitlines()):
+            replay.apply(event)
+            if event.get('player') == 1:
+                kind = event.get('phase', event['event'])
+                if kind == 'host_built':
+                    odd_pass = []
+                odd_pass.append(kind)
+            if event.get('phase') == 'iteration_done':
+                iterations.append([labels.copy() for labels in replay.labels])
+        return iterations, odd_pass
+
+    skipped, odd_pass = snapshots('--adaptive-t')
+    # Both iterations use (K=1, t=0). Fixed-host shaving lifts both players.
+    lifted, odd_reference = snapshots('--tree-k=1', '--tree-t=0')
+    assert len(skipped) == 2 and skipped == lifted
+    assert skipped[1][1] == {1: ((), 'S', 3), 2: ((), 'S', 3)}
+    assert odd_pass == ['host_built', 'labels_reset', 'labels', 'labels', 'dominion_certified']
+    assert 'lift' in odd_reference
+
+
+def test_skipped_even_pass_trace(tmp_path):
+    # Table search skips Even's second pass; replay must still put all 16
+    # remaining vertices at Even's root TOP, as the lifting passes around it do.
+    trace = tmp_path / 'shave.jsonl'
+    run = cli('pg2adot', ['--iter-shave', '--search=table', f'--trace={trace}'],
+              (ROOT / 'tests/games/shave_strahler_three.pg').read_text())
+    assert run.returncode == 0, run.stderr
+    replay = Replay()
+    passes = {0: [], 1: []}
+    rounds = []
+    for event in map(json.loads, trace.read_text().splitlines()):
+        replay.apply(event)
+        kind = event.get('phase', event['event'])
+        if event.get('player') in passes:
+            if kind == 'host_built':
+                passes[event['player']] = []
+            passes[event['player']].append(kind)
+        if kind == 'iteration_done':
+            rounds.append((['lift' in passes[p] for p in (0, 1)],
+                           [labels.copy() for labels in replay.labels]))
+    (lifted, first), (skipped, second), (_, third) = rounds[:3]
+    assert lifted == [True, True] and skipped == [False, True]
+    top = ((), 'S', 4)
+    assert set(first[0].values()) == {top}
+    assert second[0] == third[0] == dict.fromkeys(second[1], top)
+    assert len(second[0]) == 16
+
+
 @pytest.mark.parametrize('algorithm', ['zielonka', 'zielonka-sym', 'lifting', 'lifting-sym'])
 @pytest.mark.parametrize('compress', [False, True])
 def test_every_trace_state(algorithm, compress, tmp_path):

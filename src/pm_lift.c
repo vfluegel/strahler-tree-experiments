@@ -191,9 +191,10 @@ static bool lift_vertex(LiftWork *work, size_t const vertex,
   return true;
 }
 
-bool pm_lift(PGGame const *game, PGSet const *active,
-             PMAlgorithm const algorithm, PMParameters parameters,
-             PGPlayer const player, PMResult *result, PMError *error) {
+static bool lift(PGGame const *game, PGSet const *active,
+                 PMAlgorithm const algorithm, PMParameters parameters,
+                 PGPlayer const player, bool const known_empty,
+                 PMResult *result, PMError *error) {
   if (game == nullptr || active == nullptr || result == nullptr ||
       (algorithm != PM_STRAHLER && algorithm != PM_SUCCINCT) ||
       (player != PG_EVEN && player != PG_ODD) ||
@@ -300,6 +301,16 @@ bool pm_lift(PGGame const *game, PGSet const *active,
       .tmp = {.bits = bits + count * stride, .levels = levels + count * stride},
       .best = {.bits = bits + (count + 1) * stride,
                .levels = levels + (count + 1) * stride}};
+  if (known_empty) {
+    /* The caller has shown that every measure reaches top, so skip lifting
+     * but keep the same result layout for verification and output. */
+    for (size_t vertex = pg_set_next(active, 0); vertex != SIZE_MAX;
+         vertex = pg_set_next(active, vertex + 1)) {
+      result->measure[vertex].top = true;
+    }
+    succeeded = true;
+    goto cleanup;
+  }
   char const *backend = getenv("STRAHLER_PM_BACKEND");
   if (algorithm == PM_STRAHLER &&
       (backend == nullptr || strcmp(backend, "scalar") != 0) &&
@@ -365,6 +376,20 @@ cleanup:
     pm_result_destroy(result);
   }
   return succeeded;
+}
+
+bool pm_lift(PGGame const *game, PGSet const *active,
+             PMAlgorithm const algorithm, PMParameters const parameters,
+             PGPlayer const player, PMResult *result, PMError *error) {
+  return lift(game, active, algorithm, parameters, player, false, result,
+              error);
+}
+
+bool pm_lift_known_empty(PGGame const *game, PGSet const *active,
+                         PMAlgorithm const algorithm,
+                         PMParameters const parameters, PGPlayer const player,
+                         PMResult *result, PMError *error) {
+  return lift(game, active, algorithm, parameters, player, true, result, error);
 }
 
 bool pm_verify(PGGame const *game, PGSet const *active, PMResult const *result,

@@ -1015,6 +1015,9 @@ labels. Other phases are `host_built` (node count in `value`), `t_raised` (t in
 `value`), `dominion_certified`, `iteration_done` (result and iteration index),
 and `shave_applied` (certified result and shave index). Replayers retain the
 certified trees when a shave is applied, then continue with the remaining game.
+A skipped pass reports the reused host's node count in `host_built`, resets
+the player's labels, assigns each residual vertex to root S, and certifies the
+empty dominion without a lifting round.
 `tests/trace_replay.py` implements these rules without reading result trees
 into its state, and compares its state with every final result.
 

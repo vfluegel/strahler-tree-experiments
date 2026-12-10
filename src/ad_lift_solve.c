@@ -36,9 +36,21 @@ static void outcome_destroy(PlayerOutcome *outcome) {
   *outcome = (PlayerOutcome){0};
 }
 
+/* A player's last lifted pass on host U^k_t found no dominion, and only the
+ * opponent has shaved since. */
+typedef struct {
+  bool valid;
+  size_t k;
+  size_t t;
+  size_t host_nodes;
+  size_t host_leaves;
+  size_t host_positions;
+} EmptyPass;
+
 typedef struct {
   PGGame const *game;
   PGSet const *domain;
+  EmptyPass const *known_empty; /* Two entries, or null. */
   ADLiftOptions const *options;
   ADLiftSolveStats *stats;
   ADLiftError *error;
@@ -200,6 +212,55 @@ check_strahler_budget(Solver *solver, PGPlayer const player, size_t const k,
   }
   shape->k = k;
   shape->t = t;
+  return HOST_BUILT;
+}
+
+/* Removing an opponent attractor leaves an opponent trap: the opponent keeps
+ * every move and this player only loses some. Lifting is monotone in that, so
+ * on the same host an empty pass stays empty and need not be repeated. */
+[[nodiscard]] static HostStatus run_or_skip(Solver *solver,
+                                            PGPlayer const player,
+                                            size_t const k, size_t const t) {
+  EmptyPass const *known =
+      solver->known_empty == nullptr ? nullptr : solver->known_empty + player;
+  if (known == nullptr || !known->valid || known->k != k || known->t != t ||
+      solver->options->symmetric || solver->options->lift_known_empty) {
+    return run_strahler(solver, player, k, t);
+  }
+  PlayerOutcome *outcome = solver->outcome + player;
+  outcome_destroy(outcome);
+  if (!pg_set_init(&outcome->dominion, solver->game->vertex_count)) {
+    solve_error(solver->error, "failed to allocate an empty dominion");
+    return HOST_FAILED;
+  }
+  ADLiftPlayerStats *shape = solver->stats->player + player;
+  shape->k = k;
+  shape->t = t;
+  shape->host_nodes = known->host_nodes;
+  shape->host_leaves = known->host_leaves;
+  shape->host_positions = known->host_positions;
+  shape->lift = (ADLiftStats){.max_position = SIZE_MAX,
+                              .top_count = pg_set_count(solver->domain)};
+  ADTrace *trace = solver->options->trace;
+  if (trace != nullptr) {
+    AD_TRACE(trace, .kind = AD_TRACE_PHASE, .player = player,
+             .name = "host_built", .to = shape->host_nodes);
+    AD_TRACE(trace, .kind = AD_TRACE_PHASE, .player = player,
+             .name = "labels_reset");
+    for (size_t v = pg_set_next(solver->domain, 0);
+         v != SIZE_MAX && !trace->failed;
+         v = pg_set_next(solver->domain, v + 1)) {
+      AD_TRACE(trace, .kind = AD_TRACE_LABELS, .player = player, .vertex = v,
+               .part = 'S', .h = shape->root_level,
+               .to = shape->host_positions - 1);
+    }
+    AD_TRACE(trace, .kind = AD_TRACE_PHASE, .player = player,
+             .name = "dominion_certified", .vertices = &outcome->dominion);
+    if (trace->failed) {
+      solve_error(solver->error, "trace observer stopped the run");
+      return HOST_FAILED;
+    }
+  }
   return HOST_BUILT;
 }
 
@@ -368,8 +429,7 @@ check_strahler_budget(Solver *solver, PGPlayer const player, size_t const k,
              .to = t);
     for (size_t player = 0; player < 2; player++) {
       size_t const bound = smaller(k, stats->player[player].k_full);
-      HostStatus const status =
-          run_strahler(solver, (PGPlayer)player, bound, t);
+      HostStatus const status = run_or_skip(solver, (PGPlayer)player, bound, t);
       if (status == HOST_FAILED ||
           (status == HOST_OVER_BUDGET && (!ran[0] || !ran[1]))) {
         return false;
@@ -444,7 +504,7 @@ check_strahler_budget(Solver *solver, PGPlayer const player, size_t const k,
       if (ran[player] && shape->k == k && shape->t == t) {
         continue;
       }
-      HostStatus const status = run_strahler(solver, (PGPlayer)player, k, t);
+      HostStatus const status = run_or_skip(solver, (PGPlayer)player, k, t);
       if (status == HOST_FAILED ||
           (status == HOST_OVER_BUDGET && (!ran[0] || !ran[1]))) {
         return false;
@@ -494,8 +554,9 @@ check_strahler_budget(Solver *solver, PGPlayer const player, size_t const k,
 
 [[nodiscard]] static bool
 solve_once(PGGame const *game, PGSet const *domain, PGSet const *host_domain,
-           ADLiftOptions const *options, ParameterQueue *queue,
-           ADResult *result, ADLiftSolveStats *stats, ADLiftError *error) {
+           EmptyPass const *known_empty, ADLiftOptions const *options,
+           ParameterQueue *queue, ADResult *result, ADLiftSolveStats *stats,
+           ADLiftError *error) {
   if (error != nullptr) {
     *error = (ADLiftError){0};
   }
@@ -577,6 +638,7 @@ solve_once(PGGame const *game, PGSet const *domain, PGSet const *host_domain,
   Solver solver = {
       .game = game,
       .domain = domain,
+      .known_empty = known_empty,
       .options = options,
       .stats = stats,
       .error = error,
@@ -689,8 +751,8 @@ solve_with_options(PGGame const *game, PGSet const *domain,
     *error = (ADLiftError){0};
   }
   if (options == nullptr || !options->iter_shave) {
-    return solve_once(game, domain, domain, options, queue, result, stats,
-                      error);
+    return solve_once(game, domain, domain, nullptr, options, queue, result,
+                      stats, error);
   }
   ADLiftSolveStats local_stats = {0};
   if (stats == nullptr) {
@@ -710,6 +772,7 @@ solve_with_options(PGGame const *game, PGSet const *domain,
   ADResult history = {0};
   ADLiftOptions round_options = *options;
   size_t last_winning_t[2] = {0, 0};
+  EmptyPass known_empty[2] = {0};
   bool succeeded = false;
   if (!pg_set_clone(&remaining, domain)) {
     solve_error(error, "failed to allocate the remaining game");
@@ -717,8 +780,8 @@ solve_with_options(PGGame const *game, PGSet const *domain,
   }
   for (;;) {
     ADLiftSolveStats current = {0};
-    if (!solve_once(game, &remaining, domain, &round_options, queue, result,
-                    &current, error)) {
+    if (!solve_once(game, &remaining, domain, known_empty, &round_options,
+                    queue, result, &current, error)) {
       if (current.budget_exhausted && stats->iterations != 0 &&
           options->mode == AD_LIFT_HOST_ADAPTIVE) {
         stats->budget_exhausted = true;
@@ -762,6 +825,16 @@ solve_with_options(PGGame const *game, PGSet const *domain,
                     verification.message);
         goto cleanup;
       }
+    }
+    for (size_t player = 0; player < 2; player++) {
+      known_empty[player] = (EmptyPass){
+          .valid = pg_set_empty(&result->region[player]),
+          .k = stats->player[player].k,
+          .t = stats->player[player].t,
+          .host_nodes = stats->player[player].host_nodes,
+          .host_leaves = stats->player[player].host_leaves,
+          .host_positions = stats->player[player].host_positions,
+      };
     }
     bool const progress =
         !pg_set_empty(&result->region[0]) || !pg_set_empty(&result->region[1]);

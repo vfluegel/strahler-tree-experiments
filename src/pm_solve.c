@@ -86,6 +86,10 @@ bool pm_solve(PGGame const *game, PGSet const *active, PMOptions const *options,
   PGSet attracted = {0};
   bool succeeded = false;
   bool initialized = true;
+  /* empty_at[p] holds the pair of p's last lifted pass if that pass found
+   * nothing and only the opponent has shaved since. */
+  PMParameters empty_at[2] = {0};
+  bool empty_valid[2] = {false, false};
   if (options->table) {
     size_t const height = (size_t)(game->max_priority / 2 + 2);
     initialized =
@@ -143,12 +147,23 @@ bool pm_solve(PGGame const *game, PGSet const *active, PMOptions const *options,
     size_t const before = pg_set_count(&remaining);
     for (size_t player = 0; player < 2; player++) {
       PGSet const *domain = options->incremental ? &remaining : active;
-      if (!pm_lift(game, domain, options->algorithm, parameters,
-                   (PGPlayer)player, &result[player], error) ||
+      /* Removing an opponent attractor leaves an opponent trap: the
+       * opponent keeps every move and this player only loses some. Lifting
+       * is monotone in that, so at the same host an empty pass stays empty. */
+      bool const known_empty = options->incremental && empty_valid[player] &&
+                               empty_at[player].k == parameters.k &&
+                               empty_at[player].t == parameters.t &&
+                               empty_at[player].bits == parameters.bits;
+      if (!(known_empty ? pm_lift_known_empty
+                        : pm_lift)(game, domain, options->algorithm, parameters,
+                                   (PGPlayer)player, &result[player], error) ||
           (options->verify &&
            !pm_verify(game, domain, &result[player], error))) {
         goto cleanup;
       }
+      bool const found = !pg_set_empty(&result[player].region);
+      empty_valid[player] = !found;
+      empty_at[player] = parameters;
       if (options->incremental) {
         if (!pg_attractor(game, &remaining, &result[player].region,
                           (PGPlayer)player, &attracted)) {
