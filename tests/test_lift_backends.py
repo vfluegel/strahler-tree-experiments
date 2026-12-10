@@ -8,6 +8,7 @@ import argparse
 import json
 import os
 from pathlib import Path
+import platform
 import random
 import subprocess
 import tempfile
@@ -69,6 +70,16 @@ def main():
         reports = [line for line in diagnostics.splitlines() if line.startswith(b'PM ')]
         assert len(reports) == 2 and reports[0] == reports[1], diagnostics
         assert reports[0] in (b'PM strahler backend scalar', b'PM strahler backend simd')
+    flags = ['--algorithm=strahler', '--iter-shave', '--search=skip-chain-tab']
+    has_pm_simd = platform.machine().lower() in ('x86_64', 'amd64', 'aarch64', 'arm64')
+    for name in ('strahler_two.pg', 'pm_jump_order.pg', 'shave_strahler_three.pg'):
+        game = Path(__file__).parent / 'games' / name
+        expected = run(baseline, 'pg2pmdot', flags, game, 'scalar')
+        assert run(build, 'pg2pmdot', flags, game, 'simd') == expected, name
+        if has_pm_simd and name != 'strahler_two.pg':
+            _, diagnostics = run(build, 'pg2pmdot', flags, game, 'simd', report=True)
+            assert b'PM strahler backend simd' in diagnostics.splitlines(), (name, diagnostics)
+        comparisons += 1
     with tempfile.TemporaryDirectory() as directory:
         path = Path(directory) / 'arena.gm'
         for sample in range(args.cases):

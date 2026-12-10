@@ -143,14 +143,6 @@ static inline unsigned mask_bits(Vec const mask) {
   return vaddvq_u16(vandq_u16((uint16x8_t)mask, weights));
 #endif
 }
-static inline int first(Vec const mask) {
-  unsigned const bits = mask_bits(mask);
-#if defined(__x86_64__)
-  return bits == 0 ? 8 : __builtin_ctz(bits) / 2;
-#else
-  return bits == 0 ? 8 : __builtin_ctz(bits);
-#endif
-}
 static inline int last(Vec const mask) {
   unsigned const bits = mask_bits(mask);
   int const index = bits == 0 ? -1 : 31 - __builtin_clz(bits);
@@ -300,11 +292,10 @@ static inline int compare(Label const a, Label const b, int const cutoff) {
   if (cutoff < 0) {
     return 0;
   }
-  Vec const shared = a.masks & b.masks;
-  Vec const delta = ((a.bits ^ b.bits) & shared) | (a.masks ^ b.masks);
+  /* Bits beyond the end of each string are zero. */
+  Vec const delta = (a.bits ^ b.bits) | (a.masks ^ b.masks);
   Vec const bit = delta & (splat(0) - delta);
-  Vec const greater =
-      (Vec)((((a.bits & a.masks) | (~a.masks & ~b.bits)) & bit) != splat(0));
+  Vec const greater = (Vec)(((a.bits | ~(a.masks | b.bits)) & bit) != splat(0));
   Vec const different = (Vec)(delta != splat(0));
   Vec const pi = splat((unsigned)cutoff);
   Vec const in_a = (Vec)(lanes < splat(a.count)) & (Vec)(a.levels <= pi);
@@ -316,8 +307,13 @@ static inline int compare(Label const a, Label const b, int const cutoff) {
   Vec const b_one = (Vec)((b.bits & splat(1)) != splat(0));
   Vec const wins =
       (a_earlier & a_one) | (b_earlier & ~b_one) | (same & greater);
-  int const index = first(a_earlier | b_earlier | same);
-  return index == 8 ? 0 : wins[index] ? 1 : -1;
+  unsigned const differences = mask_bits(a_earlier | b_earlier | same);
+  if (differences == 0) {
+    return 0;
+  }
+  /* The first differing lane occupies the same bit position in both masks. */
+  unsigned const first = differences & (0U - differences);
+  return (mask_bits(wins) & first) != 0 ? 1 : -1;
 }
 
 void strpm_simd_successor(STRPMVector *m, int const cutoff, int const depth,
