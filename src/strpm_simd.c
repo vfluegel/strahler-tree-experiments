@@ -235,17 +235,19 @@ static inline void successor(Label *m, int const cutoff, int const depth,
   } else if (counts[match] == t) {
     /* The selected string carries; all other strings stay in vector registers.
      * Oink has the same scalar branch on the selected lane. */
-    unsigned const zeros = (~m->bits[match]) & m->masks[match];
+    unsigned const mask = m->masks[match];
+    unsigned const zeros = (~m->bits[match]) & mask;
     assert(zeros != 0);
     int const reset =
         __builtin_clz(zeros) - (int)(sizeof(unsigned) * CHAR_BIT) + 9;
-    int const old_length = __builtin_popcount(m->masks[match]);
+    /* Each string mask is a contiguous run of low bits. */
+    int const old_length =
+        (int)(sizeof(unsigned) * CHAR_BIT) - __builtin_clz(mask);
     unsigned const keep = (1U << (8 - reset)) - 1;
     m->bits[match] &= (uint16_t)keep;
     m->masks[match] &= (uint16_t)keep;
     if (reset < 8) {
-      counts[match] -=
-          (uint16_t)(old_length - __builtin_popcount(m->masks[match]));
+      counts[match] -= (uint16_t)(old_length - (8 - reset));
       match++;
       if (match < k - 1) {
         m->levels[match] = m->levels[match - 1] + 1;
@@ -270,7 +272,7 @@ static inline void successor(Label *m, int const cutoff, int const depth,
     m->bits[match] = 1;
     m->levels[match] = (uint16_t)minimum(cutoff, (int)m->levels[match] - 1);
   } else {
-    m->bits[match] |= (uint16_t)(1U << __builtin_popcount(m->masks[match]));
+    m->bits[match] |= (uint16_t)(m->masks[match] + 1U);
   }
   if (match < k - 1) {
     int const used = match > 0 ? counts[match - 1] : 0;
