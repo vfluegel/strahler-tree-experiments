@@ -83,7 +83,7 @@ timeout under 2 GiB. [Compact Nester-7](Nestern=7_compact.gm.bz2) ·
 [Nester-6 symmetric runs](fixed-ad-4-3-n6-3600s.json) ·
 [AD comparison and lexicographic follow-ups](fixed-compact-and-n6-ad.json)
 
-Compact Nester-8 finished under a 12 GiB generation cap. The fixed-pair recording includes the local Zielonka reference, both AD-sym timeouts at (4,3), and the memory estimates that prevented (5,4) from starting under 2 GiB.
+Compact Nester-8 finished under a 12 GiB generation cap. The fixed-pair recording includes the local Zielonka reference, both AD-sym timeouts at (4,3), and the memory estimates that prevented (5,4) from starting under 2 GiB. A separate 6 GiB recording, [fixed-ad-sym-compact-n8-5-4-6gib-3600s.json](fixed-ad-sym-compact-n8-5-4-6gib-3600s.json), has both AD-sym methods solving at (5,4) in about 774 s, with the reference winners.
 [Compact Nester-8](Nestern=8_compact.gm.bz2) · [Generation record](compact-8-generation-provenance.json) · [Fixed pairs and reference](fixed-ad-sym-compact-n8-3600s.json) · [Reference winners](references/76103416371ba21491295419b3296339f811bdc266dcd968724d91841322c0f0.winners.gz)
 
 On plain Nester-6 the one-hour symmetric runs at k=3 used 2 GiB for t=4…6 and 8 GiB for t=7…10.

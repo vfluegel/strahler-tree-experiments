@@ -251,16 +251,20 @@ def test_kt_heatmap_saved_counts_match_full_journals():
 
 
 def test_saved_compact_nester8_probes_match_recording():
-    recording = json.loads((EXAMPLES / 'nester/fixed-ad-sym-compact-n8-3600s.json').read_bytes())
+    rows = []
+    for name in ('fixed-ad-sym-compact-n8-3600s.json', 'fixed-ad-sym-compact-n8-5-4-6gib-3600s.json'):
+        recording = json.loads((EXAMPLES / 'nester' / name).read_bytes())
+        rows += recording['fixed_rows']
+    game = recording['game']
     notebook = json.loads((EXAMPLES / '08-lexicographic-adaptive-nester.ipynb').read_bytes())
     cell = next(c for c in notebook['cells'] if c['id'] == 'fixed-ad-results')
     table, = saved_html(cell)
-    game = recording['game']
-    saved = {(tr[2].text, tr[3].text): tr for tr in table.findall('tbody/tr') if tr[0].text == game['id']}
-    assert len(saved) == len(recording['fixed_rows'])
-    for row in recording['fixed_rows']:
-        tr = saved[f"fixed {(row['k'], row['t'])}", row['backend']]
-        assert tr[1].text == f"{game['vertices']:,}" and int(tr[5].text) == row['memory_gib']
+    saved = {(tr[2].text, tr[3].text, int(tr[5].text)): tr
+             for tr in table.findall('tbody/tr') if tr[0].text == game['id']}
+    assert len(saved) == len(rows)
+    for row in rows:
+        tr = saved[f"fixed {(row['k'], row['t'])}", row['backend'], row['memory_gib']]
+        assert tr[1].text == f"{game['vertices']:,}"
         assert tr[6].text == (f"{row['seconds']:.1f}" if 'seconds' in row else '—')
         if row['outcome'] == 'memory (preflight)':
             assert tr[4].text.startswith('not run')
