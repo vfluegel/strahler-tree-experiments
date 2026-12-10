@@ -404,7 +404,7 @@ def test_notebook07_helpers():
 
 def test_nester_fixtures():
     plain = {f'Nestern={n}.gm.bz2' for n in range(1, 8)}
-    compact = {f'Nestern={n}_compact.gm.bz2' for n in (1, 2, 3, 4, 7)}
+    compact = {f'Nestern={n}_compact.gm.bz2' for n in (1, 2, 3, 4, 7, 8)}
     assert {p.name for p in (EXAMPLES / 'nester').glob('*.gm.bz2')} == plain | compact
 
 
