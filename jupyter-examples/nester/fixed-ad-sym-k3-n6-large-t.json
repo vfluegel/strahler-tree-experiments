@@ -163,6 +163,19 @@
    "k": 3,
    "t": 8,
    "estimated_host_bytes": 1177877776
+  },
+  {
+   "game": "Nester-6",
+   "backend": "AD-sym",
+   "order": null,
+   "seconds": 3600.037,
+   "timeout_seconds": 3600.0,
+   "memory_gib": 8,
+   "outcome": "timeout",
+   "stage": "native solve and JSON output",
+   "k": 3,
+   "t": 9,
+   "estimated_host_bytes": 2662989072
   }
  ],
  "followup_rows": []
