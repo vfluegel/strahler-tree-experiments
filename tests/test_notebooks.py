@@ -174,49 +174,98 @@ def test_kt_heatmap_empty_and_missing_journals(tmp_path, monkeypatch, capsys):
     doc = json.loads((EXAMPLES / '12-kt-heatmap.ipynb').read_bytes())
     namespace = dict(vars(kt_maps), Path=Path, display=print, Markdown=str)
     for cell in doc['cells']:
-        if cell['id'] in ('coverage', 'maps'):
+        if cell['id'] in ('coverage', 'maps', 'extra-coverage', 'extra-maps', 'shaving-results'):
             exec(''.join(cell['source']), namespace)
     output = capsys.readouterr().out.lower()
     assert 'keiren.jsonl: no data yet' in output
     assert 'syntcomp.jsonl: no data yet' in output
     assert namespace['recordings'] == {}
+    assert 'keiren-extra.jsonl: no data yet' in output
+    assert 'syntcomp-extra.jsonl: no data yet' in output
+    assert namespace['extra_recordings'] == {}
+
+
+def saved_html(cell):
+    from xml.etree import ElementTree
+    return [ElementTree.fromstring(''.join(html)) for out in cell['outputs']
+            if (html := out.get('data', {}).get('text/html'))]
+
+
+def nonzero_endpoints(grid):
+    ts = [int(th.text) for th in grid.findall('thead/tr/th')[1:]]
+    return {(int(tr[0].text), t): int(td.text) for tr in grid.findall('tbody/tr')
+            for t, td in zip(ts, tr[1:], strict=True) if int(td.text)}
 
 
 def test_kt_heatmap_saved_counts_match_full_journals():
     from collections import Counter
-    from xml.etree import ElementTree
-    from kt_maps import BACKENDS, LABELS, SETS, read_recording
+    from kt_maps import BACKENDS, EXTRA, ITERATIVE, LABELS, SETS, read_recording, release_games
 
     doc = json.loads((EXAMPLES / '12-kt-heatmap.ipynb').read_bytes())
-    cell = next(c for c in doc['cells'] if c['id'] == 'maps')
-    panels = [ElementTree.fromstring(''.join(html)) for out in cell['outputs']
-              if (html := out.get('data', {}).get('text/html'))]
+    cells = {c['id']: c for c in doc['cells']}
+    panels = saved_html(cells['maps'])
     count_maps = [p.findall('table') for p in panels if p.tag == 'div']
+    extra_maps = [p.findall('table') for p in saved_html(cells['extra-maps'])]
+    deltas = iter(p for p in saved_html(cells['shaving-results']) if p.find('caption') is not None)
     cap_tables = [p for p in panels if p.findtext('thead/tr/th') == 'Plain AD universal host cap k']
     visits = [p for p in panels if p.findtext('thead/tr/th') == 'Visited hosts on completed games']
     expected_visits = {'keiren': [(6, 23), (4, 9), (2, 2), (3, 21)],
                        'syntcomp': [(5, 13), (4, 7), (3, 3), (2, 20)]}
-    for dataset, tables, caps, visited in zip(SETS, count_maps, cap_tables, visits, strict=True):
+    for dataset, tables, extra_tables, caps, visited in zip(SETS, count_maps, extra_maps, cap_tables, visits, strict=True):
         assert [(row[0].text, int(row[1].text), int(row[2].text)) for row in visited.findall('tbody/tr')] == [
             (LABELS[b], *pair) for b, pair in zip(BACKENDS, expected_visits[dataset], strict=True)]
-        _, runs = read_recording(EXAMPLES / 'data/kt-heatmap' / f'{dataset}.jsonl', dataset, strict=True)
+        data = EXAMPLES / 'data/kt-heatmap'
+        catalog = release_games(dataset)
+        _, runs = read_recording(data / f'{dataset}.jsonl', dataset, strict=True, catalog=catalog)
+        _, extra = read_recording(data / f'{dataset}-extra.jsonl', dataset, strict=True, catalog=catalog, backends=EXTRA)
         universal = runs.pop('lifting')
         assert {int(k.text): int(n.text) for k, n in caps.findall('tbody/tr')} == Counter(
             r['final_pair'][0] for r in universal.values()
             if r['outcome'] == 'complete' and r['winner_check'] != 'contradiction')
-        for (backend, rows), grid in zip(runs.items(), tables, strict=True):
-            qualifier = ' (derived k)' if backend == 'lifting-adaptive+iter' else ''
+        runs.update(extra)
+        for (backend, rows), grid in zip(runs.items(), tables + extra_tables, strict=True):
+            qualifier = ' (derived k)' if backend in ('lifting-adaptive', ITERATIVE[0]) else ''
             assert grid.findtext('caption') == f'{LABELS[backend]}{qualifier} · search endpoint'
-            ts = [int(th.text) for th in grid.findall('thead/tr/th')[1:]]
-            cells = {(int(tr[0].text), t): int(td.text) for tr in grid.findall('tbody/tr')
-                     for t, td in zip(ts, tr[1:], strict=True) if int(td.text)}
+            counts = nonzero_endpoints(grid)
             eligible = Counter(tuple(r['final_pair']) for r in rows.values()
                                if r['outcome'] == 'complete' and r['winner_check'] != 'contradiction')
-            assert cells == eligible
+            assert counts == eligible
             margin = {tr[0].text: int(tr[1].text) for tr in grid.findall('tfoot/tr')}
             assert margin['Timeout'] == sum(r['outcome'] == 'timeout' for r in rows.values())
             assert margin['Other unsolved'] == sum(r['outcome'] not in ('complete', 'timeout') for r in rows.values())
-            assert sum(cells.values()) + sum(margin.values()) == len(rows)
+            assert sum(counts.values()) + sum(margin.values()) == len(rows)
+        for plain, shaved in [('lifting-adaptive', ITERATIVE[0]),
+                              ('lifting-sym-lexicographic', 'lifting-sym-lexicographic+iter')]:
+            delta = Counter()
+            shared = 0
+            for game in catalog:
+                a, b = runs[plain][game], runs[shaved][game]
+                if all(r['outcome'] == 'complete' and r['winner_check'] != 'contradiction' for r in (a, b)):
+                    shared += 1
+                    delta[tuple(b['final_pair'])] += 1
+                    delta[tuple(a['final_pair'])] -= 1
+            grid = next(deltas)
+            assert grid.findtext('caption') == f'{LABELS[shaved]} minus {LABELS[plain]} ({shared} shared solves) · search endpoint'
+            assert nonzero_endpoints(grid) == {pair: n for pair, n in delta.items() if n}
+    assert next(deltas, None) is None
+
+
+def test_saved_compact_nester8_probes_match_recording():
+    recording = json.loads((EXAMPLES / 'nester/fixed-ad-sym-compact-n8-3600s.json').read_bytes())
+    notebook = json.loads((EXAMPLES / '08-lexicographic-adaptive-nester.ipynb').read_bytes())
+    cell = next(c for c in notebook['cells'] if c['id'] == 'fixed-ad-results')
+    table, = saved_html(cell)
+    game = recording['game']
+    saved = {(tr[2].text, tr[3].text): tr for tr in table.findall('tbody/tr') if tr[0].text == game['id']}
+    assert len(saved) == len(recording['fixed_rows'])
+    for row in recording['fixed_rows']:
+        tr = saved[f"fixed {(row['k'], row['t'])}", row['backend']]
+        assert tr[1].text == f"{game['vertices']:,}" and int(tr[5].text) == row['memory_gib']
+        assert tr[6].text == (f"{row['seconds']:.1f}" if 'seconds' in row else '—')
+        if row['outcome'] == 'memory (preflight)':
+            assert tr[4].text.startswith('not run')
+        else:
+            assert tr[4].text == row['outcome']
 
 
 def test_nester_mu_followup_is_separate_from_map_minima():
