@@ -275,6 +275,8 @@ def stats_summary(name, path, outcome, vertices, command=()):
     if scc:
         k_cap, leaf_limit = kt_maps.ad_host_caps(command)
         probe = probe_fields['scc_probe']
+        # We check consistency without recomputing rank, so probe=none fits the same history
+        # when the probe is the first table pair after the chain (such as (2,1) with --tree-k=2).
         if probe is not None:
             t_max = vertices.bit_length() - 1 if vertices is not None else None
             height, reported_t = bounds or (None, t_max)

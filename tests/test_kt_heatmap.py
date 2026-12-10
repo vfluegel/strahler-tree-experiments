@@ -234,6 +234,10 @@ def test_scc_capped_journal_round_trip(tmp_path, cap, probe, history):
         row = dict(common, backend=name, **result)
         with pytest.raises(ValueError, match='Invalid round history'):
             kt.record(stream, state, runs, dict(row, pairs_used=[(1, 0), *history[2:]]), command)
+        if history:
+            for outcome in ('partial', 'timeout'):
+                with pytest.raises(ValueError, match='Invalid round history'):
+                    kt.record(stream, state, runs, dict(row, outcome=outcome, pairs_used=history[:-1]), command)
         kt.record(stream, state, runs, row, command)
         _, resumed = kt.resume(stream, header)
     _, recorded = maps.read_recording(path, 'keiren')

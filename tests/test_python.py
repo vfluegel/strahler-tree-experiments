@@ -124,6 +124,19 @@ def test_replay_rejects_tampered_scc_probe_parameter(drop_round_pair):
                 replay.apply(event)
 
 
+def test_replay_rejects_missing_final_scc_iteration():
+    with strahler.Game.from_file(ROOT / 'tests/games/shave_strahler_three.pg') as game:
+        trace = strahler.trace(game, 'lifting', search='skip-chain-scc', iter_shave=True)
+        *prefix, done, result = trace.events
+        assert done['phase'] == 'iteration_done' and done['round_pair'] == [3, 2]
+        assert result['event'] == 'result'
+        replay = Replay()
+        for event in prefix:
+            replay.apply(event)
+        with pytest.raises(AssertionError, match='iteration_done'):
+            replay.apply(dict(result, step=done['step']))
+
+
 def test_skipped_pass_trace(tmp_path):
     game = (ROOT / 'tests/games/strahler_two.pg').read_text()
     trace = tmp_path / 'shave.jsonl'

@@ -227,6 +227,14 @@ def check_measurement(row, vertices, maximum, command=()):
                 raise ValueError(f'Invalid schedule bounds for {row["game"]}')
             height, t_max = bounds
         check_table_history(row, height, t_max, command)
+    history = row.get('pairs_used')
+    if (row['outcome'] in ('partial', 'timeout') and row.get('parameters') is not None
+            and (history is not None or row['backend'].endswith('+iter'))):
+        terminal = joint_pair(row['parameters'], 'k' if row['backend'].startswith('pm-') else 'K')
+        if not history and terminal == [0, 0] and ad_host_caps(command)[1] == 0:
+            return  # The leaf cap excluded even the chain.
+        if not history or history[-1] not in (terminal, tuple(terminal)):
+            raise ValueError(f'Invalid round history endpoint for {row["game"]}, {row["backend"]}')
 
 
 def apply_record(checkpoints, runs, row, command=()):

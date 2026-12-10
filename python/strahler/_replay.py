@@ -129,6 +129,7 @@ class Replay:
             for depth in range(len(path) + 1):
                 self.levels[player][path[:depth]] = event['h'] + 2 * (len(path) - depth)
         elif kind == 'result':
+            assert not (self.scc_probe and self.round_parameters), 'missing iteration_done before result'
             actual = [self.materialized(p) for p in range(2)]
             assert actual == event['result']['trees'], (actual, event['result']['trees'])
             assert self.shaves == [s['certified']['trees']
