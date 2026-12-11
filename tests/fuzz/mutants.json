@@ -12,10 +12,10 @@
     "new": "if (best < limits[lane] && (next[lane] & 1) != 0) {"
   },
   {
-    "name": "avx2-block-swaps-owner-blend",
+    "name": "avx2-block-skips-owner-complement",
     "file": "src/lift_simd_x86.c",
-    "old": "_mm256_blendv_epi8(hi, lo, owner);",
-    "new": "_mm256_blendv_epi8(lo, hi, owner);"
+    "old": "best = _mm256_max_epi32(best, _mm256_xor_si256(value, owner));",
+    "new": "best = _mm256_max_epi32(best, value);"
   },
   {
     "name": "dirty-tail-skips-requeue",
@@ -44,7 +44,7 @@
   {
     "name": "strpm-simd-reverses-comparison",
     "file": "src/strpm_simd.c",
-    "old": "return index == 8 ? 0 : wins[index] ? 1 : -1;",
-    "new": "return index == 8 ? 0 : wins[index] ? -1 : 1;"
+    "old": "return (mask_bits(wins) & first) != 0 ? 1 : -1;",
+    "new": "return (mask_bits(wins) & first) != 0 ? -1 : 1;"
   }
 ]
