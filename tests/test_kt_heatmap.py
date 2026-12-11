@@ -160,6 +160,10 @@ def test_unequal_ad_ks(tmp_path):
 def test_skip_chain_stats_round_trip(tmp_path, name):
     assert name not in kt.commands()
     commands = kt.commands(kt.SUPPORTED_BACKENDS)
+    if name == 'lifting-sym-skip-chain-tab+iter':
+        assert commands[name] == ['pg2adot', '--algorithm=lifting-sym', '--iter-shave', '--search=skip-chain-tab',
+                                  '--max-host-leaves=18446744073709551615', '--format=stats']
+        assert maps.LABELS[name] == 'AD-sym skip-chain-tab + iter'
     binary, *flags = commands[name]
     source = ROOT / 'tests/games/shave_strahler_three.pg'
     stats = tmp_path / 'stats'

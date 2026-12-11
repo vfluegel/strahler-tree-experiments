@@ -115,10 +115,23 @@ static inline void save(STRPMVector *m, Label const label) {
   m->count = (uint8_t)label.count;
 }
 static inline Vec popcount(Vec x) {
-  x -= (x >> 1) & splat(0x5555);
-  x = (x & splat(0x3333)) + ((x >> 2) & splat(0x3333));
-  x = (x + (x >> 4)) & splat(0x0f0f);
-  return (x + (x >> 8)) & splat(0xff);
+  /* The high byte of every string mask is zero. */
+#if defined(__aarch64__)
+  return (Vec)vcntq_u8((uint8x16_t)x);
+#else
+  x -= (x >> 1) & splat(0x55);
+  x = (x & splat(0x33)) + ((x >> 2) & splat(0x33));
+  return (x + (x >> 4)) & splat(0x0f);
+#endif
+}
+static inline unsigned sum(Vec const x) {
+#if defined(__x86_64__)
+  __m128i const sums = _mm_sad_epu8((__m128i)x, _mm_setzero_si128());
+  return (unsigned)_mm_cvtsi128_si32(
+      _mm_add_epi64(sums, _mm_srli_si128(sums, 8)));
+#else
+  return vaddvq_u16((uint16x8_t)x);
+#endif
 }
 static inline Vec prefix(Vec x) {
 #if defined(__x86_64__)
@@ -141,14 +154,6 @@ static inline unsigned mask_bits(Vec const mask) {
 #else
   uint16x8_t const weights = {1, 2, 4, 8, 16, 32, 64, 128};
   return vaddvq_u16(vandq_u16((uint16x8_t)mask, weights));
-#endif
-}
-static inline int first(Vec const mask) {
-  unsigned const bits = mask_bits(mask);
-#if defined(__x86_64__)
-  return bits == 0 ? 8 : __builtin_ctz(bits) / 2;
-#else
-  return bits == 0 ? 8 : __builtin_ctz(bits);
 #endif
 }
 static inline int last(Vec const mask) {
@@ -187,7 +192,7 @@ static inline void truncate(Label *m, int const cutoff, int const k,
   if (retained == (unsigned)k - 1) {
     return;
   }
-  unsigned const used = prefix(popcount(m->masks & keep))[7] - retained;
+  unsigned const used = sum(popcount(m->masks & keep)) - retained;
   Vec const fill =
       (Vec)(lanes >= splat(retained)) & (Vec)(lanes < splat((unsigned)k - 1));
   Vec const head = (Vec)(lanes == splat(retained));
@@ -201,6 +206,42 @@ static inline void truncate(Label *m, int const cutoff, int const k,
   inactive(m);
 }
 
+static inline void successor_one(Label *m, int const cutoff, int const depth,
+                                 int const t) {
+  assert(m->count == 1);
+  unsigned const bits = m->bits[0], mask = m->masks[0];
+  int const level = m->levels[0];
+  unsigned const full = (1U << (t + 1)) - 1;
+  bool const stuck =
+      t == 0 ||
+      (mask == full &&
+       (bits == mask || (level == depth - 1 && bits == (mask & ~1U))));
+  if (level > cutoff || stuck) {
+    if (level == 0) {
+      make_top(m);
+      return;
+    }
+    m->levels[0] = (uint16_t)minimum(level - 1, cutoff);
+    m->bits[0] = 1;
+  } else if (mask == full) {
+    unsigned const zeros = ~bits & mask;
+    assert(zeros != 0);
+    int const highest_zero =
+        (int)(sizeof(unsigned) * CHAR_BIT) - 1 - __builtin_clz(zeros);
+    /* A carry with a nonempty prefix leaves a shorter string at this level. */
+    unsigned const keep = (1U << highest_zero) - 1;
+    m->bits[0] = (uint16_t)(bits & keep);
+    if (keep != 0) {
+      m->masks[0] = (uint16_t)keep;
+      return;
+    }
+    m->levels[0]++;
+  } else {
+    m->bits[0] = (uint16_t)(bits | (mask + 1));
+  }
+  m->masks[0] = (uint16_t)full;
+}
+
 static inline void successor(Label *m, int const cutoff, int const depth,
                              int const k, int const t) {
   if (top(*m)) {
@@ -210,8 +251,13 @@ static inline void successor(Label *m, int const cutoff, int const depth,
     make_top(m);
     return;
   }
+  if (k == 2) {
+    /* With one string there are no other lanes to count or move. */
+    successor_one(m, cutoff, depth, t);
+    return;
+  }
   Vec const has_bits = (Vec)(m->masks > splat(0));
-  Vec const per_lane = popcount(m->masks) - (has_bits & splat(1));
+  Vec const per_lane = popcount(m->masks >> 1);
   Vec counts = prefix(per_lane);
   Vec const before = counts - per_lane;
   Vec const filled =
@@ -235,17 +281,19 @@ static inline void successor(Label *m, int const cutoff, int const depth,
   } else if (counts[match] == t) {
     /* The selected string carries; all other strings stay in vector registers.
      * Oink has the same scalar branch on the selected lane. */
-    unsigned const zeros = (~m->bits[match]) & m->masks[match];
+    unsigned const mask = m->masks[match];
+    unsigned const zeros = (~m->bits[match]) & mask;
     assert(zeros != 0);
     int const reset =
         __builtin_clz(zeros) - (int)(sizeof(unsigned) * CHAR_BIT) + 9;
-    int const old_length = __builtin_popcount(m->masks[match]);
+    /* Each string mask is a contiguous run of low bits. */
+    int const old_length =
+        (int)(sizeof(unsigned) * CHAR_BIT) - __builtin_clz(mask);
     unsigned const keep = (1U << (8 - reset)) - 1;
     m->bits[match] &= (uint16_t)keep;
     m->masks[match] &= (uint16_t)keep;
     if (reset < 8) {
-      counts[match] -=
-          (uint16_t)(old_length - __builtin_popcount(m->masks[match]));
+      counts[match] -= (uint16_t)(old_length - (8 - reset));
       match++;
       if (match < k - 1) {
         m->levels[match] = m->levels[match - 1] + 1;
@@ -270,7 +318,7 @@ static inline void successor(Label *m, int const cutoff, int const depth,
     m->bits[match] = 1;
     m->levels[match] = (uint16_t)minimum(cutoff, (int)m->levels[match] - 1);
   } else {
-    m->bits[match] |= (uint16_t)(1U << __builtin_popcount(m->masks[match]));
+    m->bits[match] |= (uint16_t)(m->masks[match] + 1U);
   }
   if (match < k - 1) {
     int const used = match > 0 ? counts[match - 1] : 0;
@@ -298,11 +346,10 @@ static inline int compare(Label const a, Label const b, int const cutoff) {
   if (cutoff < 0) {
     return 0;
   }
-  Vec const shared = a.masks & b.masks;
-  Vec const delta = ((a.bits ^ b.bits) & shared) | (a.masks ^ b.masks);
+  /* Bits beyond the end of each string are zero. */
+  Vec const delta = (a.bits ^ b.bits) | (a.masks ^ b.masks);
   Vec const bit = delta & (splat(0) - delta);
-  Vec const greater =
-      (Vec)((((a.bits & a.masks) | (~a.masks & ~b.bits)) & bit) != splat(0));
+  Vec const greater = (Vec)(((a.bits | ~(a.masks | b.bits)) & bit) != splat(0));
   Vec const different = (Vec)(delta != splat(0));
   Vec const pi = splat((unsigned)cutoff);
   Vec const in_a = (Vec)(lanes < splat(a.count)) & (Vec)(a.levels <= pi);
@@ -314,8 +361,13 @@ static inline int compare(Label const a, Label const b, int const cutoff) {
   Vec const b_one = (Vec)((b.bits & splat(1)) != splat(0));
   Vec const wins =
       (a_earlier & a_one) | (b_earlier & ~b_one) | (same & greater);
-  int const index = first(a_earlier | b_earlier | same);
-  return index == 8 ? 0 : wins[index] ? 1 : -1;
+  unsigned const differences = mask_bits(a_earlier | b_earlier | same);
+  if (differences == 0) {
+    return 0;
+  }
+  /* The first differing lane occupies the same bit position in both masks. */
+  unsigned const first = differences & (0U - differences);
+  return (mask_bits(wins) & first) != 0 ? 1 : -1;
 }
 
 void strpm_simd_successor(STRPMVector *m, int const cutoff, int const depth,
@@ -339,8 +391,8 @@ bool strpm_simd_lift(PGGame const *game, PGSet const *active, PMResult *result,
                      STRPMVector *measures, size_t const vertex,
                      size_t const target) {
   result->attempts++;
-  Label const current = load(measures + vertex);
-  if (top(current)) {
+  STRPMVector *const current = measures + vertex;
+  if (current->count != 0 && current->levels[0] == UINT16_MAX) {
     return false;
   }
   uint64_t const priority = game->vertices[vertex].priority;
@@ -376,13 +428,13 @@ bool strpm_simd_lift(PGGame const *game, PGSet const *active, PMResult *result,
     }
     assert(have_best);
   }
-  if (compare(best, current, cutoff) <= 0) {
+  if (compare(best, load(current), cutoff) <= 0) {
     return false;
   }
   if (!strict) {
     truncate(&best, cutoff, k, t);
   }
-  save(measures + vertex, best);
+  save(current, best);
   result->lifts++;
   return true;
 }

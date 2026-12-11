@@ -13,6 +13,40 @@ static unsigned random_value(void) {
   return rng;
 }
 
+static void check_lift_blocks(void) {
+  LiftBlock update = lift_block_portable;
+#if defined(__x86_64__)
+  if (lift_isa() == LIFT_AVX2) {
+    update = lift_block_avx2;
+  }
+#elif defined(__aarch64__)
+  if (lift_isa() == LIFT_NEON) {
+    update = lift_block_neon;
+  }
+#endif
+  for (size_t degree = 1; degree <= 4; degree++) {
+    for (unsigned pending = 0; pending < 256; pending++) {
+      int keys[24], reference[24], edges[32], owned[8], limits[8];
+      for (unsigned i = 0; i < 24; i++) {
+        keys[i] = (int)((random_value() >> 16) % 32);
+      }
+      for (unsigned lane = 0; lane < 8; lane++) {
+        keys[8 + lane] = (keys[8 + lane] & ~1) | (int)((pending >> lane) & 1);
+        owned[lane] = lane % 2 == 0 ? 0 : -1;
+        limits[lane] = (int)((random_value() >> 16) % 33) - 1;
+      }
+      for (size_t edge = 0; edge < degree * 8; edge++) {
+        edges[edge] = (int)((random_value() >> 16) % 24) - 8;
+      }
+      memcpy(reference, keys, sizeof(keys));
+      unsigned const expected =
+          lift_block_portable(reference + 8, edges, degree, owned, limits);
+      assert(update(keys + 8, edges, degree, owned, limits) == expected);
+      assert(memcmp(keys, reference, sizeof(keys)) == 0);
+    }
+  }
+}
+
 /* Construct CSR directly: unlike a textual fixture this preserves duplicate
  * edges, so the predecessor counters must discharge once per actual edge. */
 static PGGame graph(size_t const n, bool const chain) {
@@ -348,6 +382,7 @@ int main(int const argc, char **argv) {
   boundaries();
   random_snapshots();
   chain_and_dictionary();
+  check_lift_blocks();
   assert(unsetenv("STRAHLER_AD_BACKEND") == 0);
   printf("AD reachability: %s; scalar and SIMD frozen snapshots agree\n",
          lift_isa_name(lift_isa()));

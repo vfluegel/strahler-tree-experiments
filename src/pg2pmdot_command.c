@@ -442,6 +442,8 @@ int pg2pmdot_command(int argc, char *argv[], CLIIO *io) {
     fputs("Failed to preprocess or verify shaved regions\n", io->err);
     goto cleanup;
   }
+  /* Preprocessing may have merged priorities in the caller's game copy. */
+  game.priority_order = nullptr;
   output.game = &game;
   output.preprocessed = &preprocessed;
   if (output.stats &&

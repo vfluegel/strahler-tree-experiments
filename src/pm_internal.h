@@ -27,6 +27,18 @@
 
 #include "pm_lift.h"
 
+/* Reuse these arrays while the graph and its priorities stay fixed. */
+typedef struct {
+  size_t *vertices;
+  size_t *predecessors;
+} PMLiftOrder;
+
+[[nodiscard]] bool pm_lift_pass(PGGame const *game, PGSet const *active,
+                                PMAlgorithm algorithm, PMParameters parameters,
+                                PGPlayer player, PGSet const *known_losing,
+                                bool known_empty, PMLiftOrder *shared_order,
+                                PMResult *result, PMError *error);
+
 /* Working arrays have capacity k-1+t (Strahler) or bits (succinct). */
 void strpm_successor(PMMeasure *measure, int pindex, int depth, int k, int t);
 /* First canonical leaf with the same prefix through pindex; preserve TOP. */

@@ -1,0 +1,77 @@
+== pm-rl300
+    81.54%  [.] strpm_simd_lift
+     5.22%  [.] pg_set_contains
+     5.17%  [.] lift
+     3.36%  [.] __popcountdi2
+     1.50%  [.] lift_vertex
+     1.38%  [.] pg_set_remove
+     1.06%  [.] pg_set_add
+     0.20%  [.] __memmove_evex_unaligned_erms
+     0.18%  [.] compare_vertices
+     0.12%  [.] msort_with_tmp.part.0
+== pm-cabp
+    40.58%  [.] strpm_simd_lift
+    12.11%  [.] lift
+     8.88%  [.] __memmove_evex_unaligned_erms
+     8.14%  [.] compare_vertices
+     6.32%  [.] pg_set_contains
+     5.03%  [.] msort_with_tmp.part.0
+     2.13%  [.] pg_set_next
+     2.11%  [.] pg_subgame_is_total
+     1.92%  [.] pg_attractor_through
+     1.75%  [k] 0000000000000000
+== ad-rl300
+    47.50%  [.] lift_block_avx2
+    15.98%  [.] ad_reach_compute
+    12.05%  [.] pg_set_next
+     9.04%  [.] run
+     4.27%  [.] lift
+     4.04%  [.] install_rank
+     3.69%  [.] ad_lift_tree_first_compatible
+     0.93%  [.] pg_set_add
+     0.38%  [.] ad_reach_labels
+     0.32%  [.] pg_set_contains
+== ad-jg
+    41.06%  [.] lift_block_avx2
+    17.77%  [.] pg_set_next
+    17.17%  [.] ad_reach_compute
+    11.54%  [.] run
+     2.55%  [.] lift
+     2.43%  [.] ad_lift_verify
+     2.01%  [.] install_rank
+     1.82%  [.] ad_lift_tree_first_compatible
+     0.59%  [.] pg_set_add
+     0.50%  [.] pg_set_contains
+== ad-cabp
+    36.40%  [.] lift_block_avx2
+    16.96%  [.] ad_reach_compute
+    10.00%  [.] pg_set_next
+     6.28%  [.] run
+     4.54%  [.] pg_set_contains
+     3.78%  [.] pg_attractor_through
+     2.70%  [.] lift
+     2.56%  [.] __memmove_evex_unaligned_erms
+     2.29%  [.] pg_subgame_is_total
+     2.06%  [.] degree_order
+== sym-cabp
+    39.79%  [.] lift_block_avx2
+    17.79%  [.] ad_reach_compute
+     8.92%  [.] pg_set_next
+     5.99%  [.] run
+     3.63%  [.] pg_set_contains
+     3.08%  [.] pg_attractor_through
+     2.19%  [.] fused
+     1.99%  [.] __memmove_evex_unaligned_erms
+     1.99%  [.] lift
+     1.70%  [.] pg_subgame_is_total
+== sym-rl300
+    18.30%  [.] lift_block_avx2
+    15.66%  [.] pg_set_next
+    13.31%  [.] pg_set_contains
+     7.78%  [.] is_ad
+     6.19%  [.] ad_reach_compute
+     5.69%  [.] move
+     5.52%  [.] pg_attractor_through
+     5.22%  [.] fused
+     5.06%  [.] pg_subgame_is_total
+     3.79%  [.] solve

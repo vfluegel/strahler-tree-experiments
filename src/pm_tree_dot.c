@@ -13,7 +13,6 @@
 
 typedef struct {
   PMMeasure const *measure;
-  size_t vertex;
   size_t order;
 } Member;
 
@@ -21,8 +20,10 @@ static int compare_members(void const *left, void const *right) {
   Member const *a = left;
   Member const *b = right;
   int const comparison = pm_compare(a->measure, b->measure, INT_MAX);
-  return comparison != 0 ? comparison
-                         : (a->vertex > b->vertex) - (a->vertex < b->vertex);
+  /* The measures belong to one array indexed by vertex. */
+  return comparison != 0
+             ? comparison
+             : (a->measure > b->measure) - (a->measure < b->measure);
 }
 
 static int compare_order(void const *left, void const *right) {
@@ -46,7 +47,7 @@ static Member *members_for(PMResult const *result, size_t *member_count) {
     size_t const vertex = result->order[order];
     if (pg_set_contains(&result->region, vertex)) {
       assert(index < count);
-      members[index++] = (Member){&result->measure[vertex], vertex, order};
+      members[index++] = (Member){&result->measure[vertex], order};
     }
   }
   qsort(members, count, sizeof(members[0]), compare_members);
@@ -152,7 +153,8 @@ static void leaf_vertices(TreeWriter *writer, OrderedTreeNode const *node) {
     assert(writer->position < writer->count);
     PMMeasure const *measure = writer->members[writer->position].measure;
     do {
-      pg_set_add(&writer->held, writer->members[writer->position++].vertex);
+      pg_set_add(&writer->held, writer->members[writer->position++].measure -
+                                    writer->result->measure);
     } while (writer->position < writer->count &&
              pm_compare(measure, writer->members[writer->position].measure,
                         INT_MAX) == 0);

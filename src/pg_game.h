@@ -32,6 +32,10 @@ typedef struct {
 
   size_t *pred_offsets;
   size_t *predecessors;
+
+  /* Optional borrowed order for PM: vertices by (priority, index), followed
+   * by the predecessor spans in reverse order. */
+  size_t const *priority_order;
 } PGGame;
 
 typedef struct {

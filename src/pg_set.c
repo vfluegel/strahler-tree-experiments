@@ -3,12 +3,11 @@
 #include <stdlib.h>
 #include <string.h>
 
+#define PG_SET_IMPLEMENTATION
 #include "pg_set.h"
 
-enum { WORD_BITS = 64 };
-
 static void mask_last_word(PGSet *set) {
-  size_t const remainder = set->bit_count % WORD_BITS;
+  size_t const remainder = set->bit_count % PG_SET_WORD_BITS;
   if (set->word_count != 0 && remainder != 0) {
     set->words[set->word_count - 1] &= (UINT64_C(1) << remainder) - 1;
   }
@@ -21,10 +20,11 @@ static void mask_last_word(PGSet *set) {
 }
 
 bool pg_set_init(PGSet *set, size_t const bit_count) {
-  if (set == nullptr || bit_count > SIZE_MAX - (WORD_BITS - 1)) {
+  if (set == nullptr || bit_count > SIZE_MAX - (PG_SET_WORD_BITS - 1)) {
     return false;
   }
-  size_t const word_count = (bit_count + WORD_BITS - 1) / WORD_BITS;
+  size_t const word_count =
+      (bit_count + PG_SET_WORD_BITS - 1) / PG_SET_WORD_BITS;
   if (word_count > SIZE_MAX / sizeof(uint64_t)) {
     return false;
   }
@@ -91,22 +91,6 @@ void pg_set_fill(PGSet *set) {
     memset(set->words, 0xff, set->word_count * sizeof(set->words[0]));
     mask_last_word(set);
   }
-}
-
-void pg_set_add(PGSet *set, size_t const vertex) {
-  assert(set != nullptr && vertex < set->bit_count);
-  set->words[vertex / WORD_BITS] |= UINT64_C(1) << (vertex % WORD_BITS);
-}
-
-void pg_set_remove(PGSet *set, size_t const vertex) {
-  assert(set != nullptr && vertex < set->bit_count);
-  set->words[vertex / WORD_BITS] &= ~(UINT64_C(1) << (vertex % WORD_BITS));
-}
-
-bool pg_set_contains(PGSet const *set, size_t const vertex) {
-  return set != nullptr && vertex < set->bit_count &&
-         (set->words[vertex / WORD_BITS] &
-          (UINT64_C(1) << (vertex % WORD_BITS))) != 0;
 }
 
 bool pg_set_empty(PGSet const *set) {
@@ -178,13 +162,13 @@ size_t pg_set_next(PGSet const *set, size_t start) {
   if (set == nullptr || start >= set->bit_count) {
     return SIZE_MAX;
   }
-  size_t word_index = start / WORD_BITS;
+  size_t word_index = start / PG_SET_WORD_BITS;
   uint64_t word = set->words[word_index];
-  word &= UINT64_MAX << (start % WORD_BITS);
+  word &= UINT64_MAX << (start % PG_SET_WORD_BITS);
   while (true) {
     if (word != 0) {
       size_t const result =
-          word_index * WORD_BITS + (size_t)__builtin_ctzll(word);
+          word_index * PG_SET_WORD_BITS + (size_t)__builtin_ctzll(word);
       return result < set->bit_count ? result : SIZE_MAX;
     }
     word_index++;
