@@ -1,0 +1,4 @@
+keiren PM skip-chain-tab + iter: both solve 192, lost 0, gained 0, winner disagreements 0, endpoint changes 0, total 134.2 s -> 93.2 s (0.694x), median ratio 0.984, slower >10% and >0.5 s: 0
+keiren AD skip-chain-tab + iter: both solve 172, lost 0, gained 0, winner disagreements 0, endpoint changes 0, total 137.8 s -> 112.1 s (0.813x), median ratio 0.979, slower >10% and >0.5 s: 0
+keiren AD-sym skip-chain-tab + iter: both solve 171, lost 0, gained 0, winner disagreements 0, endpoint changes 0, total 121.7 s -> 99.0 s (0.813x), median ratio 0.997, slower >10% and >0.5 s: 0
+[]
