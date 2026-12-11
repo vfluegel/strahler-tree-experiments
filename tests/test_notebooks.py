@@ -187,6 +187,9 @@ def test_kt_heatmap_empty_and_missing_journals(tmp_path, monkeypatch, capsys):
     assert 'keiren-skip-chain-tab.jsonl: no data yet' in output
     assert 'syntcomp-skip-chain-tab.jsonl: no data yet' in output
     assert namespace['tab_recordings'] == {}
+    assert 'keiren-sym-skip-chain-scc.jsonl: no data yet' in output
+    assert 'syntcomp-sym-skip-chain-scc.jsonl: no data yet' in output
+    assert namespace['sym_scc_recordings'] == {}
 
 
 def saved_html(cell):
@@ -320,6 +323,34 @@ def test_kt_heatmap_empty_pass_skip_journals():
         assert all(r.get('winner_check') != 'contradiction' for rows in runs.values() for r in rows.values())
 
 
+def test_kt_heatmap_saved_sym_scc_matches_journals():
+    from kt_maps import LABELS, SETS, read_recording, release_games
+
+    doc = json.loads((EXAMPLES / '12-kt-heatmap.ipynb').read_bytes())
+    panels = iter(saved_html(next(c for c in doc['cells'] if c['id'] == 'sym-scc-results')))
+    data = EXAMPLES / 'data/kt-heatmap'
+    backends = ('lifting-sym-skip-chain-tab+iter', 'lifting-skip-chain-scc+iter')
+    ad = 'lifting-skip-chain-tab+iter'
+    for dataset in SETS:
+        catalog = release_games(dataset)
+        header, runs = read_recording(data / f'{dataset}-sym-skip-chain-scc.jsonl', dataset, strict=True,
+                                      catalog=catalog, backends=backends)
+        assert header['attempted_games'] == len(catalog)
+        _, baseline = read_recording(data / f'{dataset}-skip-chain-tab.jsonl', dataset, strict=True,
+                                     catalog=catalog, backends=(ad,))
+        maps, comparison = next(panels).findall('table'), next(panels).findall('tbody/tr')
+        for backend, grid, tr in zip(backends, maps, comparison, strict=True):
+            rows = runs[backend]
+            assert rows.keys() == catalog
+            assert all(r.get('winner_check') != 'contradiction' for r in rows.values())
+            check_endpoint_map(backend, rows, grid)
+            shared = [g for g in catalog if rows[g]['outcome'] == baseline[ad][g]['outcome'] == 'complete'
+                      and baseline[ad][g]['winner_check'] != 'contradiction']
+            same = sum(rows[g]['final_pair'] == baseline[ad][g]['final_pair'] for g in shared)
+            assert [td.text for td in tr] == [LABELS[backend], str(len(shared)), str(same), str(len(shared) - same)]
+    assert next(panels, None) is None
+
+
 def test_saved_compact_nester8_probes_match_recording():
     rows = []
     for name in ('fixed-ad-sym-compact-n8-3600s.json', 'fixed-ad-sym-compact-n8-5-4-6gib-3600s.json'):
@@ -352,6 +383,29 @@ def test_saved_compact_nester_pm_search_matches_recordings():
             row['game'], row['backend'], row['order'], row['outcome'], f"{row['seconds']:.1f}",
             str(tuple(row['final_pair'])) if 'final_pair' in row else '—',
             str(row.get('rounds', '—')), str(row.get('peak_rss_mib', '—')), str(row['memory_gib'])]
+
+
+def test_saved_nester_skip_chain_results():
+    from kt_maps import LABELS, read_recording, release_games
+
+    doc = json.loads((EXAMPLES / '08-lexicographic-adaptive-nester.ipynb').read_bytes())
+    table, = saved_html(next(c for c in doc['cells'] if c['id'] == 'skip-chain-nester-results'))
+    backends = ('lifting-sym-skip-chain-tab+iter', 'lifting-skip-chain-scc+iter')
+    catalog = release_games('keiren')
+    _, runs = read_recording(EXAMPLES / 'data/kt-heatmap/keiren-sym-skip-chain-scc.jsonl',
+                             'keiren', strict=True, catalog=catalog, backends=backends)
+    assert [th.text for th in table.findall('thead/tr/th')] == ['Keiren game', *(LABELS[b] for b in backends)]
+    games = sorted(g for g in catalog if g.startswith('mlsolver/games/Nestern='))
+    assert len(games) == 14
+    for game, tr in zip(games, table.findall('tbody/tr'), strict=True):
+        assert tr[0].text == Path(game).stem
+        for backend, td in zip(backends, tr[1:], strict=True):
+            row = runs[backend][game]
+            expected = row['outcome']
+            if expected == 'complete':
+                assert row['winner_check'] != 'contradiction'
+                expected = f"{tuple(row['final_pair'])} in {row['seconds']:.2f} s"
+            assert td.text == expected, (game, backend)
 
 
 def test_nester_mu_followup_is_separate_from_map_minima():

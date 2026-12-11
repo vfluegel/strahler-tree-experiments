@@ -1,6 +1,6 @@
 # Universal AD caps and search endpoints on Keiren and SYNTCOMP
 
-Notebook 12 reads three journals per dataset offline. All six journals allowed 60 s per game and backend, with two concurrent jobs and 2 GiB per solver. If a main journal is missing, the notebook labels the five-second smoke sample separately. [Keiren main](keiren.jsonl) · [SYNTCOMP main](syntcomp.jsonl)
+Notebook 12 reads five full-set journals per dataset offline. Each allowed 60 s and 2 GiB per solver run. All used two concurrent jobs except the one-job Keiren run described below. If a main journal is missing, the notebook labels the five-second smoke sample separately. [Keiren main](keiren.jsonl) · [SYNTCOMP main](syntcomp.jsonl)
 
 Plain AD (`lifting`) runs once on the universal host without searching. For a game with N vertices it sets
 `t = floor(log2 N)` and chooses `K = min(H, t+1)` for each player's priority-derived
@@ -14,7 +14,9 @@ The extra journals cover AD adaptive, PM lexicographic and AD-sym lexicographic 
 
 The skip-chain-tab journals used solvers from `106aae8` with `--search=skip-chain-tab --iter-shave` on the same Core i7-11850H as the extra runs (16 CPUs, 15.3 GiB RAM). AD and PM solved 864 and 981 Keiren games, respectively, and 365 and 444 SYNTCOMP games. The AD-minus-PM maps use games recorded for both backends in each skip-chain-tab journal. The comparison with adaptive + iter on the main machine (4 CPUs, 7.6 GiB RAM) gives solved counts only. [Keiren skip-chain-tab](keiren-skip-chain-tab.jsonl) · [SYNTCOMP skip-chain-tab](syntcomp-skip-chain-tab.jsonl)
 
-Both later SYNTCOMP runs recorded the rebuilt Knor digest with `--knor-sha256`. Knor converted `parity/jgame_90_500.ehoa` in 3.6 s for skip-chain-tab after hitting its 2 GiB limit in the main and extra runs, reducing conversion failures from 14 to 13.
+The extra and skip-chain-tab SYNTCOMP runs recorded the rebuilt Knor digest with `--knor-sha256`. Knor converted `parity/jgame_90_500.ehoa` in 3.6 s for skip-chain-tab after hitting its 2 GiB limit in the main and extra runs, reducing conversion failures from 14 to 13.
+
+At `845598c`, `scripts/kt_heatmap.py` recorded `lifting-sym-skip-chain-tab+iter` and `lifting-skip-chain-scc+iter` with `--seconds 60 --scratch-mib 2048`. The two-job Keiren collection was stopped twice by the out-of-memory killer under this machine's shared memory limit, so Keiren was recorded with one job. The journal covers all 1,037 games. SYNTCOMP covered all 484 games with `--jobs 2`. Both journals have zero winner contradictions. The earlier AD skip-chain-tab journals predate #55 and #58 and ran on another machine, so comparisons across these recordings use endpoints only. [Keiren AD-sym and SCC](keiren-sym-skip-chain-scc.jsonl) · [SYNTCOMP AD-sym and SCC](syntcomp-sym-skip-chain-scc.jsonl)
 
 The search endpoint is the pair (k,t) that completed the run. Each heat-map cell counts games with that search endpoint.
 
@@ -62,6 +64,8 @@ for set in keiren syntcomp; do
     --backends lifting-adaptive pm-strahler-lexicographic lifting-sym-lexicographic lifting-sym-lexicographic+iter
   python3 scripts/kt_heatmap.py --set "$set" --validate --output "jupyter-examples/data/kt-heatmap/$set-skip-chain-tab.jsonl" \
     --backends lifting-skip-chain-tab+iter pm-strahler-skip-chain-tab+iter
+  python3 scripts/kt_heatmap.py --set "$set" --validate --output "jupyter-examples/data/kt-heatmap/$set-sym-skip-chain-scc.jsonl" \
+    --backends lifting-sym-skip-chain-tab+iter lifting-skip-chain-scc+iter
 done
 ```
 

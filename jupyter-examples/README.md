@@ -21,7 +21,7 @@ for Jupyter and the optional Python dependencies.
 | [09-adaptive-cabp-swp](09-adaptive-cabp-swp.ipynb) | Ten-minute CABP searches on branching (data 2, 4) and strong bisimulation (2, 4, 5, 6, 8), the bounded STRPM fix, and serial Zielonka timings |
 | [10-adaptive-ladder](10-adaptive-ladder.ipynb) | Nine ordinary ladder sizes, search orders, endpoint fixed maps and a small live STRPM check |
 | [11-adaptive-recursiveladder](11-adaptive-recursiveladder.ipynb) | Recursive ladders n=2…300, growing priority depth, search orders and fixed AD/STRPM maps |
-| [12-kt-heatmap](12-kt-heatmap.ipynb) | Universal AD caps and search endpoints on Keiren v1 and SYNTCOMP v2026, AD-minus-PM maps for adaptive + iter and skip-chain-tab + iter, and the effect of shaving on AD and AD-sym |
+| [12-kt-heatmap](12-kt-heatmap.ipynb) | Universal AD caps and search endpoints on Keiren v1 and SYNTCOMP v2026, AD-minus-PM maps, the effect of shaving, and how AD-sym and the SCC probe compare with AD skip-chain-tab |
 
 Metrics tables use `dominion` for the number of vertices covered by a player's
 attractor decomposition (its tree), as in OTJ22 and Jurdziński–Morvan.
