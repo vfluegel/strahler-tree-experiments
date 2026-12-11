@@ -4,7 +4,7 @@
 
 The optimization round on `exp/simd-layout` kept ten solver changes over `0a3509c`. They inline three bitset operations, build and reuse stable PM lift order, scan AD invalid vertices a word at a time, and reduce work in the packed PM and AVX2 AD kernels. The eleventh commit registers AD-sym skip-chain-tab for the heat-map gate.
 
-The solver gate passed for `bf657fc`. There were zero solver-attributable lost solves, winner disagreements, endpoint changes, or slow outliers above both thresholds. The raw SYNTCOMP PM tally has one loss because the input converter exhausted its 2 GiB allocation budget before PM ran. Successful reruns produced the same game on both builds, and PM solved it on both. The candidate gained two PM solves and one AD solve, all on SYNTCOMP.
+The solver gate passed for `bf657fc`. On every game both builds solved, they agreed on each player’s win count, the winner at the start vertex, and the final `(k,t)` pair. No slowdown exceeded both thresholds. The only lost solve in the raw tally came from a SYNTCOMP input whose converter exhausted its 2 GiB budget before PM ran. Successful reruns produced the same game on both builds, and PM solved it on both. The candidate gained two PM solves and one AD solve, all on SYNTCOMP.
 
 On common solves, PM summed to 0.694× base time on Keiren and 0.534× on SYNTCOMP. AD and AD-sym summed to 0.655–0.817× across the two sets. The median per-game ratios ranged from 0.979 to 0.999. In the separate three-pair timings, median time fell by 18.8% for CABP PM, 33.4% for CABP AD, and 22.5% for compact Nester-7 PM.
 
@@ -14,7 +14,7 @@ The memory-work writer followed the Biere-style persona, measuring order constru
 
 The output contract covered winners, certificates, DOT and JSON, trace replay, and the lift, attempt, and round counters. Each writer compared exit status and raw stdout and stderr with the base on the four cached games. Each final stats rerun matched in all 22 completed pairs, covering scalar and accelerated dispatch. Both builds timed out at 120 s on AD-sym for `jgame_50_100` in both modes. JSON, DOT, and AD trace fixture checks also matched with common version stamps where the formats embed the build description. The writers checked lift order and scalar/accelerated parity with targeted and generated cases. [Memory report](../strahler-tree-experiments/.cache/codex/simd-results/REPORT-biere.md) · [SIMD report](../strahler-tree-experiments/.cache/codex/simd-results/REPORT-lemire.md)
 
-The regression gate used fixed samples of 200 Keiren and 150 SYNTCOMP 2026 games, ranked by SHA-256 of the game path. Both builds ran the same games with a 60 s solver limit, two jobs, and a 2 GiB memory cap. All three commands used `--iter-shave --search=skip-chain-tab --format=stats`. AD and AD-sym set `--max-host-leaves=18446744073709551615`, and PM requested SIMD. The rules were zero lost solves, zero winner disagreements, and no common solve both more than 10% and more than 0.5 s slower. The median candidate/base time ratio should be below 1. The gate also tracked final `(k,t)` endpoints. Separate CABP and Nester-7 runs alternated base and candidate three times per workload, recorded elapsed time and peak RSS, and compared the stats bytes in each pair. [Gate summaries](../strahler-tree-experiments/.cache/codex/simd-results/)
+The regression gate used fixed samples of 200 Keiren and 150 SYNTCOMP 2026 games, ranked by SHA-256 of the game path. Both builds ran the same games with a 60 s solver limit, two jobs, and a 2 GiB memory cap. All three commands used `--iter-shave --search=skip-chain-tab --format=stats`. AD and AD-sym set `--max-host-leaves=18446744073709551615`, and PM requested SIMD. The gate required both builds to agree on the winner counts and the winner at the start vertex. A lost solve or a common solve more than 10% and 0.5 s slower also failed the gate. The median candidate/base time ratio should be below 1. The gate also tracked final `(k,t)` endpoints. Separate CABP and Nester-7 runs alternated base and candidate three times per workload, recorded elapsed time and peak RSS, and compared the stats bytes in each pair. [Gate summaries](../strahler-tree-experiments/.cache/codex/simd-results/)
 
 ## 3. Profile before and after
 
@@ -75,7 +75,7 @@ Times are summed solver seconds for games solved by both builds. The total ratio
 
 ### Keiren, 200 games
 
-| Backend | Common solves | Lost | Gained | Winner disagreements | Endpoint changes | Common time, base → candidate | Total ratio | Median ratio | Slow outliers |
+| Backend | Common solves | Lost | Gained | Winner count or start winner mismatches | Endpoint changes | Common time, base → candidate | Total ratio | Median ratio | Slow outliers |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | PM | 192 | 0 | 0 | 0 | 0 | 134.2 → 93.2 s | 0.694 | 0.984 | 0 |
 | AD | 172 | 0 | 0 | 0 | 0 | 137.8 → 112.1 s | 0.813 | 0.979 | 0 |
@@ -85,7 +85,7 @@ Times are summed solver seconds for games solved by both builds. The total ratio
 
 ### SYNTCOMP 2026, 150 games
 
-| Backend | Common solves | Lost | Gained | Winner disagreements | Endpoint changes | Common time, base → candidate | Total ratio | Median ratio | Slow outliers |
+| Backend | Common solves | Lost | Gained | Winner count or start winner mismatches | Endpoint changes | Common time, base → candidate | Total ratio | Median ratio | Slow outliers |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | PM | 139 | 1 (conversion) | 2 | 0 | 0 | 408.2 → 218.0 s | 0.534 | 0.996 | 0 |
 | AD | 116 | 0 | 1 | 0 | 0 | 135.3 → 88.6 s | 0.655 | 0.998 | 0 |

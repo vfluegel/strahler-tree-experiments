@@ -79,7 +79,7 @@ lift_block_avx2(int *keys, int const *edges, size_t const degree,
   __m256i const clear =
       _mm256_andnot_si256(_mm256_cmpgt_epi32(best, limit), pending);
   _mm256_storeu_si256((__m256i_u *)keys,
-                     _mm256_xor_si256(old, _mm256_srli_epi32(clear, 31)));
+                      _mm256_xor_si256(old, _mm256_srli_epi32(clear, 31)));
   return (unsigned)_mm256_movemask_ps(_mm256_castsi256_ps(clear));
 }
 

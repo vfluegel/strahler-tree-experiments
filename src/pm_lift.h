@@ -24,6 +24,7 @@ typedef struct {
   size_t active_count;
   PMMeasure *measure;
   size_t *order;
+  bool borrows_order; /* Round results share the solver's vertex order. */
   PGSet region;
   PGSet attracted; /* Incremental removal outside the non-top set. */
   size_t lifts;

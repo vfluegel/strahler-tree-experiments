@@ -207,14 +207,20 @@ static void install_rank(LiftState *state, size_t const vertex) {
 }
 
 static uint64_t good_bits(unsigned char const *good) {
+#if defined(__BYTE_ORDER__) && defined(__ORDER_LITTLE_ENDIAN__) &&             \
+    __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
   uint64_t bytes;
   memcpy(&bytes, good, sizeof(bytes));
-#if __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
-  bytes = __builtin_bswap64(bytes);
-#endif
   /* The bytes are zero or one. Multiplier bit 56 - 7*i sends the low bit
    * of byte i to bit i of the high byte. */
   return (bytes * UINT64_C(0x0102040810204080)) >> 56;
+#else
+  uint64_t bits = 0;
+  for (unsigned i = 0; i < 8; i++) {
+    bits |= (uint64_t)good[i] << i;
+  }
+  return bits;
+#endif
 }
 
 [[nodiscard]] static bool mark_invalid(LiftState *state) {

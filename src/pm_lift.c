@@ -83,7 +83,9 @@ void pm_result_destroy(PMResult *result) {
     free(result->measure[0].levels);
   }
   free(result->measure);
-  free(result->order);
+  if (!result->borrows_order) {
+    free(result->order);
+  }
   pg_set_destroy(&result->region);
   pg_set_destroy(&result->attracted);
   *result = (PMResult){0};
@@ -100,6 +102,19 @@ static void prefix_offsets(size_t *counts, size_t const length) {
 
 static void order_vertices(PGGame const *game, size_t *order, size_t *scratch) {
   size_t const count = game->vertex_count;
+  if (count <= 8) {
+    for (size_t v = 0; v < count; v++) {
+      size_t i = v;
+      while (i != 0 && game->vertices[order[i - 1]].priority >
+                           game->vertices[v].priority) {
+        order[i] = order[i - 1];
+        i--;
+      }
+      order[i] = v;
+    }
+    return;
+  }
+
   if (game->max_priority < count) {
     size_t const buckets = (size_t)game->max_priority + 1;
     memset(scratch, 0, buckets * sizeof(scratch[0]));
@@ -109,19 +124,6 @@ static void order_vertices(PGGame const *game, size_t *order, size_t *scratch) {
     prefix_offsets(scratch, buckets);
     for (size_t v = 0; v < count; v++) {
       order[scratch[game->vertices[v].priority]++] = v;
-    }
-    return;
-  }
-
-  if (count <= 8) {
-    for (size_t v = 0; v < count; v++) {
-      size_t i = v;
-      while (i != 0 &&
-             game->vertices[order[i - 1]].priority > game->vertices[v].priority) {
-        order[i] = order[i - 1];
-        i--;
-      }
-      order[i] = v;
     }
     return;
   }
@@ -277,14 +279,16 @@ static bool lift_vertex(LiftWork *work, size_t const vertex,
   return true;
 }
 
-static bool lift(PGGame const *game, PGSet const *active,
-                 PMAlgorithm const algorithm, PMParameters parameters,
-                 PGPlayer const player, PGSet const *known_losing,
-                 bool const known_empty, PMResult *result, PMError *error) {
+bool pm_lift_pass(PGGame const *game, PGSet const *active,
+                  PMAlgorithm const algorithm, PMParameters parameters,
+                  PGPlayer const player, PGSet const *known_losing,
+                  bool const known_empty, PMLiftOrder *shared_order,
+                  PMResult *result, PMError *error) {
   if (game == nullptr || active == nullptr || result == nullptr ||
       (algorithm != PM_STRAHLER && algorithm != PM_SUCCINCT) ||
       (player != PG_EVEN && player != PG_ODD) ||
       active->bit_count != game->vertex_count ||
+      (known_losing != nullptr && !pg_set_subset(known_losing, active)) ||
       game->max_priority >= INT_MAX || !pg_subgame_is_total(game, active) ||
       (algorithm == PM_STRAHLER &&
        (parameters.k == 0 || parameters.k > INT_MAX ||
@@ -326,14 +330,18 @@ static bool lift(PGGame const *game, PGSet const *active,
   if (count == 0 || result->active_count == 0) {
     return true;
   }
+  PMLiftOrder local_order = {0};
+  PMLiftOrder *order = shared_order == nullptr ? &local_order : shared_order;
   /* Two extra slots share the allocation with the working copies. */
   result->measure = calloc(count + 1, sizeof(result->measure[0]));
-  result->order = malloc(count * sizeof(result->order[0]));
+  bool const build_order = order->vertices == nullptr;
+  if (build_order) {
+    order->vertices = malloc(count * sizeof(order->vertices[0]));
+  }
   unsigned char *bits = calloc((count + 2) * stride, sizeof(bits[0]));
   int *levels = calloc((count + 2) * stride, sizeof(levels[0]));
-  size_t const *order = game->priority_order;
-  size_t *queue = order == nullptr ? malloc(count * sizeof(queue[0])) : nullptr;
-  size_t *local_predecessors = nullptr;
+  bool const sort_vertices = build_order && game->priority_order == nullptr;
+  size_t *queue = sort_vertices ? malloc(count * sizeof(queue[0])) : nullptr;
   PGSet dirty = {0};
   bool succeeded = false;
   STRPMVector *packed = nullptr;
@@ -344,9 +352,9 @@ static bool lift(PGGame const *game, PGSet const *active,
     free(bits);
     free(levels);
   }
-  if (result->measure == nullptr || result->order == nullptr ||
+  if (result->measure == nullptr || order->vertices == nullptr ||
       bits == nullptr || levels == nullptr ||
-      (order == nullptr && queue == nullptr)) {
+      (sort_vertices && queue == nullptr)) {
     pm_error(error, "failed to allocate progress measures");
     goto cleanup;
   }
@@ -362,10 +370,11 @@ static bool lift(PGGame const *game, PGSet const *active,
       }
     }
   }
-  if (order != nullptr) {
-    memcpy(result->order, order, count * sizeof(order[0]));
-  } else {
-    order_vertices(game, result->order, queue);
+  if (sort_vertices) {
+    order_vertices(game, order->vertices, queue);
+  } else if (build_order) {
+    memcpy(order->vertices, game->priority_order,
+           count * sizeof(order->vertices[0]));
   }
   LiftWork work = {
       .game = game,
@@ -385,8 +394,8 @@ static bool lift(PGGame const *game, PGSet const *active,
       goto cleanup;
     }
   }
-  bool const all_seeded = known_losing != nullptr &&
-                          pg_set_equal(known_losing, active);
+  bool const all_seeded =
+      known_losing != nullptr && pg_set_equal(known_losing, active);
   size_t const *predecessors = nullptr;
   if (!all_seeded) {
     if (queue == nullptr) {
@@ -396,17 +405,19 @@ static bool lift(PGGame const *game, PGSet const *active,
       pm_error(error, "failed to allocate progress measures");
       goto cleanup;
     }
-    if (order != nullptr) {
-      predecessors = order + count;
+    if (game->priority_order != nullptr) {
+      predecessors = game->priority_order + count;
     } else {
-      size_t const edges = game->edge_count == 0 ? 1 : game->edge_count;
-      local_predecessors = malloc(edges * sizeof(local_predecessors[0]));
-      if (local_predecessors == nullptr) {
-        pm_error(error, "failed to allocate progress measures");
-        goto cleanup;
+      if (order->predecessors == nullptr) {
+        size_t const edges = game->edge_count == 0 ? 1 : game->edge_count;
+        order->predecessors = malloc(edges * sizeof(order->predecessors[0]));
+        if (order->predecessors == nullptr) {
+          pm_error(error, "failed to allocate progress measures");
+          goto cleanup;
+        }
+        order_predecessors(game, order->vertices, queue, order->predecessors);
       }
-      order_predecessors(game, result->order, queue, local_predecessors);
-      predecessors = local_predecessors;
+      predecessors = order->predecessors;
     }
   }
   char const *backend = getenv("STRAHLER_PM_BACKEND");
@@ -438,7 +449,7 @@ static bool lift(PGGame const *game, PGSet const *active,
   for (size_t step = 0; step < count || queued != 0;) {
     size_t vertex = 0;
     if (step < count) {
-      vertex = result->order[count - 1 - step++];
+      vertex = order->vertices[count - 1 - step++];
       if (!pg_set_contains(active, vertex) ||
           !lift_vertex(&work, vertex, SIZE_MAX)) {
         continue;
@@ -472,9 +483,16 @@ static bool lift(PGGame const *game, PGSet const *active,
 cleanup:
   free(packed);
   free(queue);
-  free(local_predecessors);
+  free(local_order.predecessors);
   pg_set_destroy(&dirty);
-  if (!succeeded) {
+  if (succeeded) {
+    result->order = order->vertices;
+    result->borrows_order = shared_order != nullptr;
+  } else {
+    if (build_order) {
+      free(order->vertices);
+      order->vertices = nullptr;
+    }
     pm_result_destroy(result);
   }
   return succeeded;
@@ -483,28 +501,24 @@ cleanup:
 bool pm_lift(PGGame const *game, PGSet const *active,
              PMAlgorithm const algorithm, PMParameters const parameters,
              PGPlayer const player, PMResult *result, PMError *error) {
-  return lift(game, active, algorithm, parameters, player, nullptr, false,
-              result, error);
+  return pm_lift_pass(game, active, algorithm, parameters, player, nullptr,
+                      false, nullptr, result, error);
 }
 
 bool pm_lift_seeded(PGGame const *game, PGSet const *active,
                     PMAlgorithm const algorithm, PMParameters const parameters,
                     PGPlayer const player, PGSet const *known_losing,
                     PMResult *result, PMError *error) {
-  if (known_losing != nullptr && !pg_set_subset(known_losing, active)) {
-    pm_error(error, "invalid lifting parameters or non-total subgame");
-    return false;
-  }
-  return lift(game, active, algorithm, parameters, player, known_losing, false,
-              result, error);
+  return pm_lift_pass(game, active, algorithm, parameters, player, known_losing,
+                      false, nullptr, result, error);
 }
 
 bool pm_lift_known_empty(PGGame const *game, PGSet const *active,
                          PMAlgorithm const algorithm,
                          PMParameters const parameters, PGPlayer const player,
                          PMResult *result, PMError *error) {
-  return lift(game, active, algorithm, parameters, player, nullptr, true,
-              result, error);
+  return pm_lift_pass(game, active, algorithm, parameters, player, nullptr,
+                      true, nullptr, result, error);
 }
 
 bool pm_verify(PGGame const *game, PGSet const *active, PMResult const *result,

@@ -81,9 +81,9 @@ bool pm_solve(PGGame const *game, PGSet const *active, PMOptions const *options,
   }
   size_t const slots = (queue.k_max + 1) * queue.width;
   PMResult result[2] = {0};
+  PMLiftOrder order = {0};
   PGSet remaining = {0};
   PGSet unresolved = {0};
-  PGSet attracted = {0};
   PGSet known_won[2] = {0};
   PGSet previous_odd_region = {0};
   bool const seed_passes = !options->incremental && !options->cold_passes;
@@ -157,12 +157,8 @@ bool pm_solve(PGGame const *game, PGSet const *active, PMOptions const *options,
                                empty_at[player].k == parameters.k &&
                                empty_at[player].t == parameters.t &&
                                empty_at[player].bits == parameters.bits;
-      bool lifted;
-      if (known_empty) {
-        lifted =
-            pm_lift_known_empty(game, domain, options->algorithm, parameters,
-                                (PGPlayer)player, &result[player], error);
-      } else if (seed_passes) {
+      PGSet const *seed = nullptr;
+      if (seed_passes) {
         PGPlayer const opponent = (PGPlayer)(1 - player);
         PGSet const *dominion =
             player == PG_EVEN ? &previous_odd_region : &result[PG_EVEN].region;
@@ -171,15 +167,22 @@ bool pm_solve(PGGame const *game, PGSet const *active, PMOptions const *options,
           pm_error(error, "failed to attract the opponent's dominion");
           goto cleanup;
         }
-        PGSet const *seed = wins->bit_count == 0 ? nullptr : wins;
-        lifted = pm_lift_seeded(game, domain, options->algorithm, parameters,
-                                (PGPlayer)player, seed, &result[player], error);
-      } else {
-        lifted = pm_lift(game, domain, options->algorithm, parameters,
-                         (PGPlayer)player, &result[player], error);
+        seed = wins->bit_count == 0 ? nullptr : wins;
       }
-      if (!lifted || (options->verify &&
-                      !pm_verify(game, domain, &result[player], error))) {
+      if (!pm_lift_pass(game, domain, options->algorithm, parameters,
+                        (PGPlayer)player, seed, known_empty, &order,
+                        &result[player], error)) {
+        goto cleanup;
+      }
+      /* Winning the whole residual game leaves only empty shaving passes. */
+      if (order.predecessors != nullptr &&
+          ((options->fixed && !options->repeat_fixed && player == PG_ODD) ||
+           (options->incremental &&
+            pg_set_equal(&result[player].region, domain)))) {
+        free(order.predecessors);
+        order.predecessors = nullptr;
+      }
+      if (options->verify && !pm_verify(game, domain, &result[player], error)) {
         goto cleanup;
       }
       bool const found = !pg_set_empty(&result[player].region);
@@ -187,17 +190,13 @@ bool pm_solve(PGGame const *game, PGSet const *active, PMOptions const *options,
       empty_at[player] = parameters;
       if (options->incremental) {
         if (!pg_attractor(game, &remaining, &result[player].region,
-                          (PGPlayer)player, &attracted)) {
+                          (PGPlayer)player, &result[player].attracted)) {
           pm_error(error, "failed to remove a round's dominion");
           goto cleanup;
         }
-        if (!pg_set_clone(&result[player].attracted, &attracted)) {
-          pm_error(error, "failed to record attracted vertices");
-          goto cleanup;
-        }
-        pg_set_subtract_into(&result[player].attracted, &result[player].region);
         /* This removes every newly certified win before the opponent lifts. */
-        pg_set_subtract_into(&remaining, &attracted);
+        pg_set_subtract_into(&remaining, &result[player].attracted);
+        pg_set_subtract_into(&result[player].attracted, &result[player].region);
       }
     }
     if (!pg_set_clone(&unresolved,
@@ -208,14 +207,21 @@ bool pm_solve(PGGame const *game, PGSet const *active, PMOptions const *options,
     pg_set_subtract_into(&unresolved, &result[0].region);
     pg_set_subtract_into(&unresolved, &result[1].region);
     bool const complete = pg_set_empty(&unresolved);
+    bool const last_round =
+        complete || (options->fixed && (!options->repeat_fixed ||
+                                        before == pg_set_count(&remaining)));
+    if (last_round) {
+      /* The formatter only needs the shared vertex order. */
+      free(order.predecessors);
+      order.predecessors = nullptr;
+    }
     if ((options->incremental || options->fixed || complete ||
          options->visit_all) &&
         !visit(result, &unresolved, round, context)) {
       pm_error(error, "failed to write progress-measure output");
       goto cleanup;
     }
-    if (complete || (options->fixed && (!options->repeat_fixed ||
-                                        before == pg_set_count(&remaining)))) {
+    if (last_round) {
       succeeded = true;
       break;
     }
@@ -269,9 +275,10 @@ bool pm_solve(PGGame const *game, PGSet const *active, PMOptions const *options,
 cleanup:
   pm_result_destroy(&result[0]);
   pm_result_destroy(&result[1]);
+  free(order.predecessors);
+  free(order.vertices);
   pg_set_destroy(&remaining);
   pg_set_destroy(&unresolved);
-  pg_set_destroy(&attracted);
   pg_set_destroy(&previous_odd_region);
   pg_set_destroy(&known_won[PG_EVEN]);
   pg_set_destroy(&known_won[PG_ODD]);
