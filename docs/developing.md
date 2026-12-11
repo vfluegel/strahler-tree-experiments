@@ -467,6 +467,19 @@ standard input. The default algorithm is attractor-decomposition lifting.
   variants respect the parameter caps. After the prefix, the ordinary ratio
   traversal tries every remaining positive-t pair, including pairs omitted
   from the prefix. Productive shaving repeats its current pair.
+- `--search=skip-chain-scc --iter-shave` adds one probe to
+  `skip-chain-tab` in non-symmetric AD lifting. The probe is AD-only because
+  it helped on Nester-5, while an empty low probe cost PM a full extra pass
+  on Keiren games. At the first empty round at `(1,0)`, the solver computes
+  the SCC rank of the residual.
+  For rank `r >= 2` it tries `(r,r-1)` within the usual host caps. AD skips
+  the probe if either host exceeds its leaf limit. A productive probe repeats
+  until the game is solved or shaving stalls. The table then resumes at the
+  first untried pair. Stats report the rank and the chosen pair (or
+  `probe=none`) at the stall. Heat-map rows store that pair in `scc_probe`,
+  or `null` if no probe ran. An incomplete stats stream can also supply
+  `schedule_bounds` as `[height, t_full]` for checking its recorded rounds.
+  [Rank calculation](incremental-t.md#scc-rank-probe).
 - `--kary=A` lifts in the full `A`-ary tree with each player's full height
   `H`, which is not bounded by a Strahler number. The result may be partial;
   it is complete when `A` is at least the number of vertices.
@@ -1024,6 +1037,8 @@ labels. Other phases are `host_built` (node count in `value`), `t_raised` (t in
 `value`), `dominion_certified`, `iteration_done` (result and iteration index),
 and `shave_applied` (certified result and shave index). Replayers retain the
 certified trees when a shave is applied, then continue with the remaining game.
+For `skip-chain-scc`, `iteration_done` also records the selected `round_pair`
+so replay can check the preceding `k_raised` and `t_raised` events.
 A skipped pass reports the reused host's node count in `host_built`, resets
 the player's labels, assigns each residual vertex to root S, and certifies the
 empty dominion without a lifting round.

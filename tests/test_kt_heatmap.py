@@ -172,7 +172,10 @@ def test_skip_chain_stats_round_trip(tmp_path, name):
     row = kt.stats_summary(name, stats, 'complete', 17)
     order = kt.SKIP_CHAIN[name]
     pm = name.startswith('pm-')
-    if order == 'skip-chain-tab':
+    if order == 'skip-chain-scc':
+        expected = [(1, 0), (3, 2)]
+        assert row['scc_probe'] == [3, 2]
+    elif order == 'skip-chain-tab':
         expected = [(1, 0), (4, 1), (4, 2), (4, 3)] if pm else [(1, 0), (3, 1), (3, 2)]
     else:
         expected = [(1, 0), (2, 1), (2, 2), (2, 3), (2, 4), (3, 0), (3, 1), (3, 2)]
@@ -199,8 +202,109 @@ def test_skip_chain_stats_round_trip(tmp_path, name):
     assert tuple(runs) == (*kt.BACKENDS, name)
     assert maps.visited_maxima(runs[name]) == tuple(map(max, zip(*expected)))
     assert runs[name][GAME]['winner_check'] == 'reference'
-    with pytest.raises(ValueError, match='Invalid round history'):
-        maps.check_completion(dict(row, backend=name, game=GAME, pairs_used=expected[1:]), 17)
+    invalid = [expected[1:]]
+    if order == 'skip-chain-scc':
+        invalid += [[expected[0], (2, 3), *expected[1:]], [*expected[:2], *expected[1:]]]
+        for probe in ([2, 1], None):
+            with pytest.raises(ValueError, match='Invalid round history'):
+                maps.check_completion(dict(row, backend=name, game=GAME, scc_probe=probe), 17)
+    for history in invalid:
+        with pytest.raises(ValueError, match='Invalid round history'):
+            maps.check_completion(dict(row, backend=name, game=GAME, pairs_used=history), 17)
+
+
+@native
+@pytest.mark.parametrize('cap,probe,history', [
+    ('--tree-k=2', [2, 2], [(1, 0), (2, 2), (2, 1), (2, 3), (2, 4)]),
+    ('--max-host-leaves=9', None, [(1, 0), (3, 1), (2, 1)]),
+    ('--max-host-leaves=0', None, []),
+])
+def test_scc_capped_journal_round_trip(tmp_path, cap, probe, history):
+    name = 'lifting-skip-chain-scc+iter'
+    source = ROOT / 'tests/games/shave_strahler_three.pg'
+    binary, *flags = kt.commands([name])[name]
+    command = [BUILD / binary, *flags, cap]
+    result = kt.solve(name, command, source, tmp_path, 5, 17, lambda: None, 1 << 20)
+    assert result['outcome'] == 'partial'
+    assert result['scc_probe'] == probe and result['pairs_used'] == history
+
+    path = tmp_path / 'journal'
+    header = HEADER | dict(commands={name: [binary, *flags, cap]})
+    common = dict(game=GAME, attempt=1, pg_sha256=sha256(source.read_bytes()).hexdigest())
+    with path.open('a+b') as stream:
+        state, runs = kt.resume(stream, header)
+        kt.record(stream, state, runs, dict(common, type='game', preparation='ready', vertices=17,
+                                            reference=dict(start_winner='even')))
+        row = dict(common, backend=name, **result)
+        with pytest.raises(ValueError, match='Invalid round history'):
+            kt.record(stream, state, runs, dict(row, pairs_used=[(1, 0), *history[2:]]), command)
+        if history:
+            for outcome in ('partial', 'timeout'):
+                with pytest.raises(ValueError, match='Invalid round history'):
+                    kt.record(stream, state, runs, dict(row, outcome=outcome, pairs_used=history[:-1]), command)
+        kt.record(stream, state, runs, row, command)
+        _, resumed = kt.resume(stream, header)
+    _, recorded = maps.read_recording(path, 'keiren')
+    assert recorded[name][GAME] == resumed[name][GAME]
+
+
+@pytest.mark.parametrize('outcome', ['timeout', 'partial'])
+@pytest.mark.parametrize('probe', [None, [3, 2]])
+def test_scc_journal_checks_unfinished_history(outcome, probe):
+    name = 'lifting-skip-chain-scc+iter'
+    common = dict(game=GAME, attempt=1, pg_sha256='a' * 64)
+    checkpoint = dict(common, type='game', preparation='ready', vertices=17,
+                      compact_maximum=4, reference={'start_winner': 'even'})
+    row = dict(common, backend=name, outcome=outcome, final_pair=None, scc_probe=probe)
+    expected = [(1, 0), (3, 2), (3, 1)] if probe else [(1, 0), (3, 1), (3, 2)]
+
+    def replay(history):
+        maps.apply_record({GAME: checkpoint}, {name: {}}, dict(row, pairs_used=history))
+
+    replay(expected[:2])
+    replay(expected)
+    if outcome == 'timeout':
+        replay(expected[:1])  # The stats stream can end before the probe round is printed.
+    for history in (expected[1:], [expected[0], expected[2]], [*expected, expected[1]],
+                    [*expected[:2], (2, 1)]):
+        with pytest.raises(ValueError, match='Invalid round history'):
+            replay(history)
+
+
+def test_scc_timeout_stats_keep_the_report_and_prefix(tmp_path):
+    name = 'lifting-skip-chain-scc+iter'
+    path = tmp_path / 'stats'
+    rounds = ('lifting: vertices=17 t_full=4 result=complete height=3\n'
+              'iter-shave: round=1 k=1 t=0 shaved=0 even=0 odd=0\n')
+    for report, probe, t in [('r=3 probe=(3,2)', [3, 2], 2), ('r=1 probe=none', None, 1)]:
+        path.write_text(f'scc-rank: {report}\n{rounds}iter-shave: round=2 k=3 t={t} shaved=0 even=0 odd=0\n')
+        row = kt.stats_summary(name, path, 'timeout', 17)
+        assert row == dict(scc_probe=probe, schedule_bounds=[3, 4], pairs_used=[(1, 0), (3, t)])
+        recording = dict(row, backend=name, game=GAME, outcome='timeout')
+        maps.check_measurement(recording, None, None)
+        with pytest.raises(ValueError, match='schedule bounds'):
+            maps.check_measurement(recording, 8, 4)
+    for report in ('scc-rank: r=1 probe=(3,2)\n', 'scc-rank: incomplete\n',
+                   'scc-rank: r=3 probe=(3,2)\nscc-rank: r=1 probe=none\n'):
+        path.write_text(report + rounds)
+        with pytest.raises(ValueError, match='SCC'):
+            kt.stats_summary(name, path, 'timeout', 17)
+
+
+@pytest.mark.parametrize('vertices,command,probe', [
+    (17, [], [7, 6]),
+    (17, [], [6, 4]),
+    (None, ['--tree-k=2'], [3, 2]),
+])
+def test_scc_timeout_checks_known_caps(tmp_path, vertices, command, probe):
+    name = 'lifting-skip-chain-scc+iter'
+    path = tmp_path / 'stats'
+    path.write_text(f'scc-rank: r=7 probe=({probe[0]},{probe[1]})\n')
+    with pytest.raises(ValueError, match='SCC probe'):
+        kt.stats_summary(name, path, 'timeout', vertices, command)
+    row = dict(game=GAME, backend=name, outcome='timeout', scc_probe=probe)
+    with pytest.raises(ValueError, match='SCC probe'):
+        maps.check_measurement(row, vertices, None, command)
 
 
 # Endpoints, recorded histories and visited maxima on shave_strahler_three.pg (17 vertices, t_max=4).
