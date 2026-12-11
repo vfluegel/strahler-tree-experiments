@@ -293,6 +293,10 @@ static bool write_player(TreeWriter *writer, PGSet const *shaved) {
     json_set(&output, shaved);
     fputs(",\"attracted\":", writer->out);
     json_set(&output, &result->attracted);
+    if (result->prefix_floors) {
+      fprintf(writer->out, ",\"floored_vertices\":%zu,\"floor_seconds\":%.9f",
+              result->floored_vertices, result->floor_seconds);
+    }
     wrote = fputc('}', writer->out) != EOF && !ferror(writer->out);
     goto cleanup;
   }

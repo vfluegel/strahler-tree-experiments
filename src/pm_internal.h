@@ -36,8 +36,9 @@ typedef struct {
 [[nodiscard]] bool pm_lift_pass(PGGame const *game, PGSet const *active,
                                 PMAlgorithm algorithm, PMParameters parameters,
                                 PGPlayer player, PGSet const *known_losing,
-                                bool known_empty, PMLiftOrder *shared_order,
-                                PMResult *result, PMError *error);
+                                bool known_empty, bool prefix_floors,
+                                PMLiftOrder *shared_order, PMResult *result,
+                                PMError *error);
 
 /* Working arrays have capacity k-1+t (Strahler) or bits (succinct). */
 void strpm_successor(PMMeasure *measure, int pindex, int depth, int k, int t);

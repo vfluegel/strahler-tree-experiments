@@ -119,6 +119,33 @@ def test_seeded_search_replay(tmp_path):
                    ROOT / 'tests/games/strahler_two.pg', options, tmp_path) is not None
 
 
+def test_pm_prefix_floors_replay(tmp_path):
+    build = Path(os.environ.get('STRAHLER_BUILD_DIR', ROOT / 'build'))
+    game = ROOT / 'tests/games/shave_wcwc.pg'
+    trace = tmp_path / 'floors.jsonl'
+    for search in ([], ['--iter-shave', '--search=skip-chain-tab']):
+        run = subprocess.run([build / 'pg2pmdot', '--format=json', '--stats', '--prefix-floors',
+                              f'--trace={trace}', *search, game], capture_output=True, check=True)
+        events = [json.loads(line) for line in trace.read_bytes().splitlines()]
+        replay = Replay()
+        for event in events:
+            replay.apply(event)
+        rows = json.loads(run.stdout)['rounds']
+        assert events[-1]['result'] == {'rounds': rows[-1]['round'], 'complete': rows[-1]['complete']}
+        phases = events[1:-1]
+        assert len(phases) == 2 * rows[-1]['round'] > 2
+        emitted = []
+        for row in rows:
+            for p, tree in enumerate(row['trees']):
+                phase = phases[2 * (row['round'] - 1) + p]
+                assert phase['round_pair'] == [tree['parameters'][key] for key in ('k', 't')]
+                stats = tree['floored_vertices'], tree['floor_seconds']
+                assert stats == (phase['floored_vertices'], phase['floor_seconds'])
+                emitted.append(stats)
+        assert emitted == [(int(n), float(t)) for n, t in
+                           re.findall(rb'floored_vertices=(\d+) floor_seconds=([0-9.]+)', run.stderr)]
+
+
 def test_scc_probe_replay(tmp_path):
     build = Path(os.environ.get('STRAHLER_BUILD_DIR', ROOT / 'build'))
     for fixture, caps in [('disagree_lifting_strahler.pg', []),

@@ -128,6 +128,9 @@ def document(value):
         else:
             assert list(value)[4:] == ['game', 'rounds']
             assert isinstance(value['rounds'], list) and value['rounds']
+            options = value['options']
+            if '--' in options:
+                options = options[:options.index('--')]
             previous = 0
             for round_ in value['rounds']:
                 assert list(round_) == ['round', 'complete', 'unresolved', 'trees']
@@ -140,7 +143,12 @@ def document(value):
                 def player(tree):
                     if tree is None:
                         return
-                    assert list(tree) == ['parameters', 'tree', 'shaved', 'attracted']
+                    fields = ['parameters', 'tree', 'shaved', 'attracted']
+                    if '--prefix-floors' in options:
+                        fields += ['floored_vertices', 'floor_seconds']
+                        natural(tree['floored_vertices'])
+                        assert type(tree['floor_seconds']) in (int, float) and tree['floor_seconds'] >= 0
+                    assert list(tree) == fields
                     assert list(tree['parameters']) == ['k', 't', 'bits', 'depth']
                     for number in tree['parameters'].values():
                         natural(number)

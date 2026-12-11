@@ -17,6 +17,7 @@ class Replay:
         self.labels = [None, None]
         self.levels = [{}, {}]
         self.shaves = []
+        self.pm_floored_vertices = None
         self.scc_probe = False
         # Two raises describe an SCC round. A third suffices to detect extras.
         self.round_parameters = deque(maxlen=3)
@@ -77,6 +78,8 @@ class Replay:
         kind = event['event']
         if kind == 'header':
             assert event['schema'] == 'strahler-trace/1'
+            if event.get('algorithm') == 'strahler':
+                self.pm_floored_vertices = [0, 0]
             for option in event.get('options', ()):
                 if option == '--':
                     break
@@ -87,6 +90,20 @@ class Replay:
         self.step = event['step']
         player = event.get('player', 0)
         path = tuple(event.get('path', ()))
+        if self.pm_floored_vertices is not None:
+            if kind == 'phase':
+                assert event['phase'] == 'prefix_floors'
+                assert event['round'] == (self.step + 1) // 2 and player == (self.step - 1) % 2
+                count = event['floored_vertices']
+                assert type(count) is int and 0 <= count <= event['active_count']
+                assert event['floor_seconds'] >= 0
+                self.pm_floored_vertices[player] += count
+            elif kind == 'result':
+                assert self.step == 2 * event['result']['rounds'] + 1
+                assert type(event['result']['complete']) is bool
+            else:
+                assert kind == 'incomplete'
+            return
         if kind == 'phase':
             if event['phase'] in ('k_raised', 't_raised'):
                 self.round_parameters.append((event['phase'], event['value']))

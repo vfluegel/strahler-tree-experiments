@@ -46,6 +46,7 @@ bool pm_solve(PGGame const *game, PGSet const *active, PMOptions const *options,
               PMVisit const visit, void *context, PMError *error) {
   if (game == nullptr || active == nullptr || options == nullptr ||
       visit == nullptr || active->bit_count != game->vertex_count ||
+      (options->prefix_floors && options->algorithm != PM_STRAHLER) ||
       (options->monotone_table && !options->table) ||
       (options->skip_chain &&
        ((!options->lexicographic && !options->monotone_table) ||
@@ -182,8 +183,9 @@ bool pm_solve(PGGame const *game, PGSet const *active, PMOptions const *options,
         seed = wins->bit_count == 0 ? nullptr : wins;
       }
       if (!pm_lift_pass(game, domain, options->algorithm, parameters,
-                        (PGPlayer)player, seed, known_empty, &order,
-                        &result[player], error)) {
+                        (PGPlayer)player, seed, known_empty,
+                        options->prefix_floors, &order, &result[player],
+                        error)) {
         goto cleanup;
       }
       if (options->verify && !pm_verify(game, domain, &result[player], error)) {
