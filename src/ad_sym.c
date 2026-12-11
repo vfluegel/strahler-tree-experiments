@@ -738,7 +738,7 @@ sym_solve_trace(PGGame const *game, PGSet const *domain,
   /* The upper root has no highest-priority vertices. Its empty top attractor
    * must be moved before visiting its children (Lemma 8.2.1's call invariant).
    */
-  PGPlayer const first = (PGPlayer)(top % 2);
+  PGPlayer const first = top % 2 == 0 ? PG_EVEN : PG_ODD;
   PGPlayer const upper = (PGPlayer)(1 - first);
   if (!pg_set_empty(domain) &&
       !move(&state, domain, upper, 0, AD_POS_MINUS_INF, &state.lower)) {

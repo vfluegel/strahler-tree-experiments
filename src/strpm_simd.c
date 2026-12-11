@@ -213,9 +213,9 @@ static inline void successor_one(Label *m, int const cutoff, int const depth,
   int const level = m->levels[0];
   unsigned const full = (1U << (t + 1)) - 1;
   bool const stuck =
-      t == 0 || (mask == full &&
-                 (bits == mask ||
-                  (level == depth - 1 && bits == (mask & ~1U))));
+      t == 0 ||
+      (mask == full &&
+       (bits == mask || (level == depth - 1 && bits == (mask & ~1U))));
   if (level > cutoff || stuck) {
     if (level == 0) {
       make_top(m);

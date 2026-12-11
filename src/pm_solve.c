@@ -37,6 +37,11 @@ static size_t floor_log2(size_t value) {
   return logarithm;
 }
 
+static void release_predecessors(PMLiftOrder *order) {
+  free(order->predecessors);
+  order->predecessors = nullptr;
+}
+
 bool pm_solve(PGGame const *game, PGSet const *active, PMOptions const *options,
               PMVisit const visit, void *context, PMError *error) {
   if (game == nullptr || active == nullptr || options == nullptr ||
@@ -83,7 +88,6 @@ bool pm_solve(PGGame const *game, PGSet const *active, PMOptions const *options,
   PMResult result[2] = {0};
   PMLiftOrder order = {0};
   PGSet remaining = {0};
-  PGSet unresolved = {0};
   PGSet known_won[2] = {0};
   PGSet previous_odd_region = {0};
   bool const seed_passes = !options->incremental && !options->cold_passes;
@@ -163,9 +167,17 @@ bool pm_solve(PGGame const *game, PGSet const *active, PMOptions const *options,
         PGSet const *dominion =
             player == PG_EVEN ? &previous_odd_region : &result[PG_EVEN].region;
         PGSet *wins = &known_won[opponent];
-        if (!pg_accumulate_wins(game, domain, dominion, opponent, wins)) {
-          pm_error(error, "failed to attract the opponent's dominion");
-          goto cleanup;
+        if (!pg_set_empty(dominion) && !pg_set_subset(dominion, wins)) {
+          release_predecessors(&order);
+          if (player == PG_EVEN) {
+            /* Both previous round results have released the vertex order. */
+            free(order.vertices);
+            order.vertices = nullptr;
+          }
+          if (!pg_accumulate_wins(game, domain, dominion, opponent, wins)) {
+            pm_error(error, "failed to attract the opponent's dominion");
+            goto cleanup;
+          }
         }
         seed = wins->bit_count == 0 ? nullptr : wins;
       }
@@ -174,21 +186,14 @@ bool pm_solve(PGGame const *game, PGSet const *active, PMOptions const *options,
                         &result[player], error)) {
         goto cleanup;
       }
-      /* Winning the whole residual game leaves only empty shaving passes. */
-      if (order.predecessors != nullptr &&
-          ((options->fixed && !options->repeat_fixed && player == PG_ODD) ||
-           (options->incremental &&
-            pg_set_equal(&result[player].region, domain)))) {
-        free(order.predecessors);
-        order.predecessors = nullptr;
-      }
       if (options->verify && !pm_verify(game, domain, &result[player], error)) {
         goto cleanup;
       }
       bool const found = !pg_set_empty(&result[player].region);
       empty_valid[player] = !found;
       empty_at[player] = parameters;
-      if (options->incremental) {
+      if (options->incremental && found) {
+        release_predecessors(&order);
         if (!pg_attractor(game, &remaining, &result[player].region,
                           (PGPlayer)player, &result[player].attracted)) {
           pm_error(error, "failed to remove a round's dominion");
@@ -199,27 +204,23 @@ bool pm_solve(PGGame const *game, PGSet const *active, PMOptions const *options,
         pg_set_subtract_into(&result[player].attracted, &result[player].region);
       }
     }
-    if (!pg_set_clone(&unresolved,
-                      options->incremental ? &remaining : active)) {
-      pm_error(error, "failed to allocate unresolved vertices");
-      goto cleanup;
+    if (!options->incremental) {
+      pg_set_union_into(&remaining, active);
+      pg_set_subtract_into(&remaining, &result[0].region);
+      pg_set_subtract_into(&remaining, &result[1].region);
     }
-    pg_set_subtract_into(&unresolved, &result[0].region);
-    pg_set_subtract_into(&unresolved, &result[1].region);
-    bool const complete = pg_set_empty(&unresolved);
+    bool const complete = pg_set_empty(&remaining);
     bool const last_round =
         complete || (options->fixed && (!options->repeat_fixed ||
                                         before == pg_set_count(&remaining)));
-    if (last_round) {
+    if (options->incremental || options->fixed || complete ||
+        options->visit_all) {
       /* The formatter only needs the shared vertex order. */
-      free(order.predecessors);
-      order.predecessors = nullptr;
-    }
-    if ((options->incremental || options->fixed || complete ||
-         options->visit_all) &&
-        !visit(result, &unresolved, round, context)) {
-      pm_error(error, "failed to write progress-measure output");
-      goto cleanup;
+      release_predecessors(&order);
+      if (!visit(result, &remaining, round, context)) {
+        pm_error(error, "failed to write progress-measure output");
+        goto cleanup;
+      }
     }
     if (last_round) {
       succeeded = true;
@@ -230,7 +231,6 @@ bool pm_solve(PGGame const *game, PGSet const *active, PMOptions const *options,
     }
     pm_result_destroy(&result[0]);
     pm_result_destroy(&result[1]);
-    pg_set_destroy(&unresolved);
     if (options->fixed) {
       continue;
     }
@@ -278,7 +278,6 @@ cleanup:
   free(order.predecessors);
   free(order.vertices);
   pg_set_destroy(&remaining);
-  pg_set_destroy(&unresolved);
   pg_set_destroy(&previous_odd_region);
   pg_set_destroy(&known_won[PG_EVEN]);
   pg_set_destroy(&known_won[PG_ODD]);
