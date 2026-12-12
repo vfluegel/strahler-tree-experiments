@@ -8,6 +8,78 @@ else:  # Standalone CLI trace tests.
     from gen_host_order import lexicographic_order, ratio_order, table_schedule
 
 
+def _trace_options(header):
+    """Resolve recorded CLI options, including defaults selected by the producing version."""
+    options = {}
+    for arg in header.get('options', ()):
+        if arg == '--':
+            break
+        key, equals, value = arg.partition('=')
+        if key in ('--iter-shave', '--no-iter-shave', '--prefix-floors', '--no-prefix-floors'):
+            assert not equals, arg
+            options[key.replace('--no-', '--')] = not key.startswith('--no-')
+        elif key.startswith('--'):
+            options[key] = value
+
+    algorithm = header.get('algorithm')
+    search = options.get('--search')
+    recorded_search = header.get('default_search')
+    assert options.get('--algorithm', algorithm) == algorithm, header
+    format_ = options.get('--format', 'dot')
+    assert format_ != 'stats' or '--no-verify' not in options, header
+    pm = algorithm == 'strahler'
+    allowed = {'--algorithm', '--format', '--player', '--labels', '--max-set-items',
+               '--priority-mode', '--stats', '--trace', '--compress', '--no-verify'}
+    allowed.update({'--prefix-floors'} if pm else {'--view', '--max-host-leaves', '--trace-limit'})
+    if 'default_search' in header:
+        # Only flags independent of the host, search and shaving choices can accompany a default.
+        assert algorithm in ('strahler', 'lifting', 'lifting-sym') and recorded_search, header
+    else:
+        allowed.update({'--search', '--start-k', '--start-t', '--iter-shave', '--initial-shave'})
+        allowed.update({'--k', '--t', '--repeat-fixed'} if pm else
+                       {'--adaptive-t', '--tree-k', '--tree-t', '--tree-file', '--kary'})
+    assert options.keys() <= allowed, header
+    mode = options.get('--search', recorded_search)
+    assert mode in (None, 'ratio', 'lexicographic', 'table', 'monotone-tab', 'skip-chain',
+                    'skip-chain-tab') or (mode == 'skip-chain-scc' and algorithm == 'lifting'), header
+    iterative = options.get('--iter-shave', False)
+    starts = {'--start-k', '--start-t'} & options.keys()
+    if search in ('skip-chain', 'skip-chain-tab', 'skip-chain-scc'):
+        assert iterative and not starts, header
+    if pm:
+        fixed = '--k' in options
+        assert fixed == ('--t' in options) and not (fixed and search), header
+        assert '--repeat-fixed' not in options or (fixed and iterative), header
+        assert not starts or search == 'lexicographic', header
+        assert options.get('--prefix-floors', recorded_search is not None), header
+        assert format_ in ('dot', 'json', 'leaves', 'stats'), header
+    else:
+        assert algorithm in ('lifting', 'lifting-sym', 'zielonka', 'zielonka-sym'), header
+        adaptive = '--adaptive-t' in options or search is not None
+        strahler_host = adaptive or '--tree-k' in options
+        assert sum((strahler_host, '--tree-file' in options, '--kary' in options)) <= 1, header
+        assert '--tree-t' not in options or ('--tree-k' in options and not adaptive), header
+        assert '--adaptive-t' not in options or (search is None and algorithm == 'lifting'), header
+        assert not starts or search == 'lexicographic' or (
+            starts == {'--start-t'} and '--adaptive-t' in options), header
+        if algorithm.startswith('zielonka'):
+            assert not (strahler_host or iterative or
+                        {'--tree-file', '--kary', '--max-host-leaves'} & options.keys()), header
+        assert format_ in ('dot', 'json', 'winners', 'stats'), header
+        if format_ in ('json', 'winners'):
+            assert not {'--view', '--labels', '--max-set-items'} & options.keys(), header
+        if format_ == 'winners':
+            assert algorithm == 'zielonka' and '--no-verify' not in options, header
+            assert options.get('--player', 'both') == 'both', header
+
+    if recorded_search is not None:
+        options['--search'] = recorded_search
+        options['--iter-shave'] = True
+        if pm:
+            options.setdefault('--prefix-floors', True)
+    return options
+
+
 def _pm_initial_pair(options, vertices):
     if '--k' in options:
         return int(options['--k']), int(options['--t'])
@@ -20,13 +92,8 @@ def _pm_initial_pair(options, vertices):
 def _pm_schedule(options, vertices, height, first):
     """Host trials in pm_solve order, before repeats on productive shaves."""
     search = options.get('--search')
-    iterative = '--iter-shave' in options
-    fixed = '--k' in options
-    assert fixed == ('--t' in options) and not (fixed and search), options
-    assert '--repeat-fixed' not in options or (fixed and iterative), options
-    assert search == 'lexicographic' or not {'--start-k', '--start-t'} & options.keys(), options
-    assert search not in ('skip-chain', 'skip-chain-tab') or iterative, options
-    if fixed:
+    iterative = options.get('--iter-shave', False)
+    if '--k' in options:
         return [first]
     t_max = max(0, vertices.bit_length() - 1)
     if search is None:
@@ -162,28 +229,17 @@ class Replay:
         kind = event['event']
         if kind == 'header':
             assert event['schema'] == 'strahler-trace/1'
-            options = {}
-            for arg in event.get('options', ()):
-                if arg == '--':
-                    break
-                key, _, value = arg.partition('=')
-                if key in ('--no-iter-shave', '--no-prefix-floors'):
-                    options.pop(key.replace('--no-', '--'), None)
-                else:
-                    options[key] = value
-            if 'default_search' in event:
-                options.update({'--search': event['default_search'], '--iter-shave': ''})
-                if event.get('algorithm') == 'strahler':
-                    options['--prefix-floors'] = ''
+            options = _trace_options(event)
+            self.compress = '--compress' in options
             self.scc_probe = options.get('--search') == 'skip-chain-scc'
             if event.get('algorithm') == 'strahler':
                 self.pm_floored_vertices = [0, 0]
                 self.pm_options = options
-                assert options.get('--prefix-floors') == '', event
                 self.pm_depths = []
                 self.pm_phases = 0
-                self.pm_iterative = '--iter-shave' in options
-                self.pm_repeat = self.pm_iterative and ('--search' in options or '--repeat-fixed' in options)
+                self.pm_iterative = options.get('--iter-shave', False)
+                self.pm_repeat = self.pm_iterative and (
+                    '--search' in options or '--repeat-fixed' in options)
             return
         assert event['step'] == self.step + 1, event
         self.step = event['step']

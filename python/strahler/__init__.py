@@ -282,7 +282,6 @@ class Trace:
 
     def __init__(self, game, events, result):
         self.game, self.events, self.result = game, tuple(events), result
-        self._compress = '--compress' in result.data['options']
         self._cursor, self._replay = -1, Replay()
         self._checkpoint_interval = max(256, (len(self) + 127) // 128)
         self._checkpoints = {-1: deepcopy(self._replay)}
@@ -320,7 +319,8 @@ class Trace:
         for state in self.steps('check'):
             event = state.event
             candidate = state.candidate(event['player'], event['path'], event['subgame'])
-            yield event, check(self.game, candidate, event['player'], event['subgame'], compress=self._compress)
+            yield event, check(self.game, candidate, event['player'], event['subgame'],
+                               compress=state._replay.compress)
 
 
 def trace(game, algorithm=None, *, args=None, **options):

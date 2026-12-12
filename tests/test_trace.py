@@ -192,6 +192,36 @@ def test_pm_prefix_floors_replay(tmp_path):
         replay.apply(result)
 
 
+def test_pm_rejects_tampered_default_options(tmp_path):
+    import pytest
+
+    build = Path(os.environ.get('STRAHLER_BUILD_DIR', ROOT / 'build'))
+    trace = tmp_path / 'default.jsonl'
+    command = [build / 'pg2pmdot', f'--trace={trace}']
+    game = ROOT / 'tests/games/shave_wcwc.pg'
+    subprocess.run([*command, game], capture_output=True, check=True)
+    header, *events = map(json.loads, trace.read_bytes().splitlines())
+    assert header['default_search'] == 'skip-chain-tab'
+    replay = Replay()
+    for event in [header, *events]:
+        replay.apply(event)
+
+    for flag in ('--no-prefix-floors', '--no-iter-shave', '--search=skip-chain-tab', '--repeat-fixed'):
+        assert subprocess.run([*command, flag, game], capture_output=True).returncode == 2
+        with pytest.raises(AssertionError):
+            Replay().apply(dict(header, options=[*header['options'], flag]))
+
+    for flags in (['--no-prefix-floors', '--prefix-floors'],
+                  ['--prefix-floors', '--no-iter-shave']):
+        subprocess.run([*command, *flags, game], capture_output=True, check=True)
+        replay = Replay()
+        for event in map(json.loads, trace.read_bytes().splitlines()):
+            replay.apply(event)
+        if '--no-iter-shave' in flags:
+            with pytest.raises(AssertionError):
+                Replay().apply(dict(header, options=[*header['options'], *flags]))
+
+
 def test_pm_rejects_tampered_result(tmp_path):
     import pytest
 

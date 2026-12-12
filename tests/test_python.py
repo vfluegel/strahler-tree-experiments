@@ -55,9 +55,12 @@ def test_default_search_matches_explicit(algorithm, search):
         else:
             implicit = strahler.trace(game, algorithm)
             explicit = strahler.trace(game, algorithm, **options)
-            assert implicit.events[0]['default_search'] == search
+            header = implicit.events[0]
+            assert header['default_search'] == search
             assert implicit.events[1:] == explicit.events[1:]
             assert implicit.state(-1).trees == explicit.result.trees
+            with pytest.raises(AssertionError):
+                Replay().apply(dict(header, options=[*header['options'], '--no-iter-shave']))
 
 
 @pytest.mark.parametrize('tool,algorithm,flags,fixture,golden', [
