@@ -15,7 +15,7 @@ def _trace_options(header):
         if arg == '--':
             break
         key, equals, value = arg.partition('=')
-        if key in ('--iter-shave', '--no-iter-shave', '--prefix-floors', '--no-prefix-floors'):
+        if key in ('--compress', '--iter-shave', '--no-iter-shave', '--prefix-floors', '--no-prefix-floors'):
             assert not equals, arg
             options[key.replace('--no-', '--')] = not key.startswith('--no-')
         elif key.startswith('--'):
@@ -230,7 +230,6 @@ class Replay:
         if kind == 'header':
             assert event['schema'] == 'strahler-trace/1'
             options = _trace_options(event)
-            self.compress = '--compress' in options
             self.scc_probe = options.get('--search') == 'skip-chain-scc'
             if event.get('algorithm') == 'strahler':
                 self.pm_floored_vertices = [0, 0]

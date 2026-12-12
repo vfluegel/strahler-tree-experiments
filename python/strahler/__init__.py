@@ -316,11 +316,12 @@ class Trace:
 
     def check_claims(self):
         """Yield (event, CheckResult) for independently rechecked trace claims."""
+        compress = '--compress' in self.result.data['options']
         for state in self.steps('check'):
             event = state.event
             candidate = state.candidate(event['player'], event['path'], event['subgame'])
             yield event, check(self.game, candidate, event['player'], event['subgame'],
-                               compress=state._replay.compress)
+                               compress=compress)
 
 
 def trace(game, algorithm=None, *, args=None, **options):

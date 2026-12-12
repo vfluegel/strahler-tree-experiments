@@ -310,6 +310,22 @@ def test_every_trace_state(algorithm, compress, tmp_path):
         assert events == list(traced.events)
 
 
+@pytest.mark.parametrize('compress', [False, True])
+def test_check_claims_uses_result_compression(compress):
+    with strahler.Game.from_file(ROOT / 'tests/games/compress.pg') as game:
+        run = strahler.trace(game, 'lifting-sym', compress=compress)
+        header, *events = run.events
+        options = header['options'].copy()
+        if compress:
+            options.remove('--compress')
+        else:
+            options.append('--compress')
+        tampered = strahler.Trace(game, [dict(header, options=options), *events], run.result)
+        claims = list(tampered.check_claims())
+        assert claims
+        assert all(actual.ok == event['is_attractor_decomposition'] for event, actual in claims)
+
+
 @pytest.mark.parametrize('algorithm,expected', [
     ('zielonka', [10, 50, 218, 898, 3626, 14546]),
     ('zielonka-sym', [7, 23, 47, 83, 131, 191])])

@@ -206,7 +206,8 @@ def test_pm_rejects_tampered_default_options(tmp_path):
     for event in [header, *events]:
         replay.apply(event)
 
-    for flag in ('--no-prefix-floors', '--no-iter-shave', '--search=skip-chain-tab', '--repeat-fixed'):
+    for flag in ('--no-prefix-floors', '--no-iter-shave', '--search=skip-chain-tab', '--repeat-fixed',
+                 '--compress=false', '--compress='):
         assert subprocess.run([*command, flag, game], capture_output=True).returncode == 2
         with pytest.raises(AssertionError):
             Replay().apply(dict(header, options=[*header['options'], flag]))
