@@ -272,6 +272,13 @@ def test_stepper_updates_automatic_layout():
         assert stepper.tree_views[0].mode == 'squares'
 
 
+def test_stepper_large_shallow_witness_summary():
+    from strahler.widgets import _event_summary
+    tree = dict(h=0, H=list(range(20_000)), T=[], S=[], children=[])
+    event = dict(event='result', step=1, result=dict(trees=[tree, None]))
+    assert 'witness node count 1' in _event_summary(event)
+
+
 @pytest.mark.parametrize('tree', [None, {'tree': None},
     {'schema': 'strahler-decomp/1', 'tree': None},
     {'schema': 'strahler-tree/1', 'tree': None},

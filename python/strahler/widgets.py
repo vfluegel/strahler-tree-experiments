@@ -209,14 +209,17 @@ function tree(model, el) {
     for (const v of root.game.vertices) vertex(model,v,svg,painters);
     if (!root.counts) svgElement('text',{x:5,y:height-8},svg).textContent = 'Square: Even · Pentagon: Odd';
   } else {
-    const stack = [root];
+    const stack = [[root, root.children.values()]];
     while (stack.length) {
-      const n = stack.pop();
+      const [n, children] = stack[stack.length-1];
       const [x,y] = n.xy;
-      for (const child of n.children) {
+      const {value:child, done} = children.next();
+      if (!done) {
         svgElement('line',{x1:x,y1:y,x2:child.xy[0],y2:child.xy[1],stroke:'#94a3b8'},svg);
+        stack.push([child, child.children.values()]);
+        continue;
       }
-      for (let i=n.children.length-1;i>=0;i--) stack.push(n.children[i]);
+      stack.pop();
       const g = svgElement('g',{},svg); hover(g,n);
       outline(g,n,{x:x-58,y:y-17,width:116,height:34,rx:5,fill:'#dbeafe'});
       svgElement('text',{x,y:y+4,'text-anchor':'middle','pointer-events':'none'},g).textContent = n.label;
@@ -253,7 +256,7 @@ function controls(model, el) {
   }
   svgElement('line',{x1:1000*d.index/Math.max(1,d.length-1),x2:1000*d.index/Math.max(1,d.length-1),y1:0,y2:32,stroke:'#dc2626','stroke-width':3},timeline);
   element('strong',`${d.index} / ${d.length-1}: ${d.event.event}`,el);
-  element('pre',JSON.stringify(d.event,null,2),el);
+  element('pre',d.event_summary ?? JSON.stringify(d.event,null,2),el);
   element('strong','Call stack',el);
   element('pre',d.stack.join('\n') || '(outside recursive calls)',el);
   element('p',d.note,el);
@@ -728,10 +731,10 @@ class TreeView(_View):
                      **{'data-node-outline': json.dumps(n['path'], separators=(',', ':')),
                         'stroke-width': 4 if hot or selected else 1}))
 
-            stack = [(data, svg)]
-            while stack:
-                n, parent = stack.pop()
-                if self.mode == 'squares':
+            if self.mode == 'squares':
+                stack = [(data, svg)]
+                while stack:
+                    n, parent = stack.pop()
                     group = _svg(parent, 'g', {'data-path': json.dumps(n['path'], separators=(',', ':'))})
                     for part in 'HTS':
                         x, y, w, h = n['regions'][part]
@@ -746,19 +749,6 @@ class TreeView(_View):
                     x, y, w, h = n['box']
                     outline(group, n, dict(x=x, y=y, width=w, height=h, fill='none', **{'pointer-events': 'none'}))
                     _svg(group, 'title', text=n['label'] + ''.join(' · ' + _violation_title(l, v) for l, v in _violations(self, 'path', n['path'])))
-                else:
-                    x, y = n['xy']
-                    for child in n['children']:
-                        u, v = child['xy']
-                        _svg(svg, 'line', dict(x1=x, y1=y, x2=u, y2=v, stroke='#94a3b8'))
-                    stack.extend((child, svg) for child in reversed(n['children']))
-                    group = _svg(svg, 'g', {'data-path': json.dumps(n['path'], separators=(',', ':'))})
-                    outline(group, n, dict(x=x-58, y=y-17, width=116, height=34, rx=5, fill='#dbeafe'))
-                    _svg(group, 'text', {'x': x, 'y': y+4, 'text-anchor': 'middle', 'pointer-events': 'none'}, n['label'])
-                    title = n['label'] if aggregate else f"{n['label']}: {', '.join(map(str, n['vertices']))}"
-                    _svg(group, 'title', text=title + ''.join(' · ' + _violation_title(l, v) for l, v in _violations(self, 'path', n['path'])))
-
-            if self.mode == 'squares':
                 graph = data['game']
                 if self.edges and len(graph['edges']) <= _EDGE_LIMIT:
                     _svg_edges(svg, graph['vertices'], graph['edges'], 'strahler-arrow-squares', '#94a3b8')
@@ -766,6 +756,23 @@ class TreeView(_View):
                     _svg_vertex(svg, vertex, self)
                 if not aggregate:
                     _svg(svg, 'text', dict(x=5, y=data['extent']['squares'][1]-8), 'Square: Even · Pentagon: Odd')
+            else:
+                stack = [(data, iter(data['children']))]
+                while stack:
+                    n, children = stack[-1]
+                    x, y = n['xy']
+                    child = next(children, None)
+                    if child is not None:
+                        u, v = child['xy']
+                        _svg(svg, 'line', dict(x1=x, y1=y, x2=u, y2=v, stroke='#94a3b8'))
+                        stack.append((child, iter(child['children'])))
+                        continue
+                    stack.pop()
+                    group = _svg(svg, 'g', {'data-path': json.dumps(n['path'], separators=(',', ':'))})
+                    outline(group, n, dict(x=x-58, y=y-17, width=116, height=34, rx=5, fill='#dbeafe'))
+                    _svg(group, 'text', {'x': x, 'y': y+4, 'text-anchor': 'middle', 'pointer-events': 'none'}, n['label'])
+                    title = n['label'] if aggregate else f"{n['label']}: {', '.join(map(str, n['vertices']))}"
+                    _svg(group, 'title', text=title + ''.join(' · ' + _violation_title(l, v) for l, v in _violations(self, 'path', n['path'])))
         return _ascii(_serialize_svg(svg))
 
 _PLAIN = [
@@ -814,11 +821,40 @@ _LIFTING = [
 ]
 
 
+def _event_summary(event):
+    if 'result' not in event:
+        return None
+    # Budget one per JSON value plus key/string lengths before the browser pretty-prints it.
+    stack = [iter((event,))]
+    depth = size = nodes = 0
+    while stack:
+        try:
+            value = next(stack[-1])
+        except StopIteration:
+            stack.pop()
+            continue
+        depth = max(depth, len(stack) - 1)
+        size += 1
+        if isinstance(value, dict):
+            nodes += 'children' in value
+            size += sum(map(len, value))
+            stack.append(iter(value.values()))
+        elif isinstance(value, list):
+            stack.append(iter(value))
+        elif isinstance(value, str):
+            size += len(value)
+    if depth > 64 or size > 16_384:
+        return f'Event details truncated (JSON depth {depth}, witness node count {nodes}).'
+    return None
+
+
 def _controls_html(data):
     data = _unpack_data(data)
     def paragraph(text):
         return '<p>' + escape(text) + '</p>'
     html = paragraph(f"{data['index']} / {data['length']-1}: {data['event']['event']}")
+    if data.get('event_summary'):
+        html += paragraph(data['event_summary'])
     for badge in data['badges']:
         claim = badge['claim']
         player = 'Even' if badge['player'] == 0 else 'Odd'
@@ -928,7 +964,9 @@ class Stepper(VBox):
         note = 'Yellow marks the current semantic block, not a one-to-one C source line.'
         if memory:
             note += ' Entry correction: allow the higher player’s S fibre (root S = TOP), and remove the escaping attractor before recursion; see docs/symmetric.md.'
-        self.controls.data = dict(index=self.index, length=len(self.run), event=event,
+        summary = _event_summary(event)
+        self.controls.data = dict(index=self.index, length=len(self.run), event_summary=summary,
+                                  event=dict(event=kind, step=event['step']) if summary else event,
                                   stack=frames, badges=self.badges, kinds=list(self.cursor.kinds),
                                   pseudocode=code, line=line, ticks=self.cursor.ticks, note=note)
         return self.state
