@@ -1611,7 +1611,7 @@ if python_option.enabled()
   python_module.install_sources(
     'python/strahler/__init__.py', 'python/strahler/_native.py',
     'python/strahler/_replay.py', 'python/strahler/_widget_state.py',
-    'python/strahler/widgets.py', subdir : 'strahler',
+    'python/strahler/widgets.py', 'scripts/gen_host_order.py', subdir : 'strahler',
     install_tag : 'python-runtime')
 endif
 strahler_sources = files('src/strahler.c', 'src/json_input.c',

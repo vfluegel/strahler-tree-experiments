@@ -125,7 +125,13 @@ def test_pm_prefix_floors_replay(tmp_path):
     build = Path(os.environ.get('STRAHLER_BUILD_DIR', ROOT / 'build'))
     game = ROOT / 'tests/games/shave_wcwc.pg'
     trace = tmp_path / 'floors.jsonl'
-    for search in ([], ['--iter-shave', '--search=skip-chain-tab']):
+    searches = [[], ['--iter-shave'], ['--k=1', '--t=0', '--iter-shave', '--repeat-fixed'],
+                ['--search=lexicographic', '--start-k=2', '--start-t=99']]
+    for mode in ('ratio', 'lexicographic', 'table', 'monotone-tab', 'skip-chain', 'skip-chain-tab'):
+        if not mode.startswith('skip-chain'):
+            searches.append([f'--search={mode}'])
+        searches.append([f'--search={mode}', '--iter-shave'])
+    for search in searches:
         run = subprocess.run([build / 'pg2pmdot', '--format=json', '--stats', '--prefix-floors',
                               f'--trace={trace}', *search, game], capture_output=True, check=True)
         events = [json.loads(line) for line in trace.read_bytes().splitlines()]
@@ -135,9 +141,17 @@ def test_pm_prefix_floors_replay(tmp_path):
         rows = json.loads(run.stdout)['rounds']
         assert events[-1]['result'] == {'rounds': rows[-1]['round'], 'complete': rows[-1]['complete']}
         phases = events[1:-1]
-        assert len(phases) == 2 * rows[-1]['round'] > 2
+        assert len(phases) == 2 * rows[-1]['round']
         if not search:
             assert rows[0]['round'] > 1 and phases[0]['round_pair'] == [1, 1]
+            for round_number, wrong in [(1, [1, 0]), (2, [1, 1])]:
+                assert phases[2 * (round_number - 1)]['scheduled_pair'] != wrong
+                replay = Replay()
+                with pytest.raises(AssertionError):
+                    for event in events:
+                        if event.get('round') == round_number:
+                            event = dict(event, scheduled_pair=wrong, round_pair=wrong)
+                        replay.apply(event)
             for player in (0, 1):
                 for wrong in ([0, -1], [2, 1], [1, 0]):
                     replay = Replay()

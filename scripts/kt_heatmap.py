@@ -259,7 +259,7 @@ def stats_summary(name, path, outcome, vertices, command=()):
                     parameters[side] = {key: int(values[key]) for key in fields}
                 if pm:
                     if '-floors' in name:
-                        # Sum both players across the rounds printed by --format=stats.
+                        extra['floor_stats_scope'] = kt_maps.FLOOR_STATS_SCOPE[name]
                         extra['floored_vertices'] = extra.get('floored_vertices', 0) + int(values['floored_vertices'])
                         extra['floor_seconds'] = extra.get('floor_seconds', 0.0) + float(values['floor_seconds'])
                     won[i] += int(values['non_top']) + int(values['attracted'])

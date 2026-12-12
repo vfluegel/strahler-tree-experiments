@@ -115,11 +115,26 @@ counters start after seeding.
 Add `--trace=FILE` for JSON Lines following the `strahler-trace/1` header
 and step numbering. Each completed host round emits a `prefix_floors` phase
 per player with the round number, `scheduled_pair`, player `depth`, effective
-`round_pair`, active count and the two floor measurements. Replay checks that
-each player uses the scheduled pair with `k` capped at `depth + 1`, including
-intermediate full-game hosts whose certificates the normal output omits.
+`round_pair`, active count and the two floor measurements. Replay derives the
+host order from the header options, initial active count and player depths.
+For iterative searches it uses the next round's active count to detect a
+productive shave. It checks each scheduled pair and each player's effective
+`k` capped at `depth + 1`, including intermediate full-game hosts. This check
+requires the player depths added after the initial prototype.
 The terminal PM result gives the round count and completion status. The trace
 has two phase records per round regardless of the number of lifts.
+
+The heat-map journal sums both players' `floored_vertices` and `floor_seconds`.
+Its `floor_stats_scope` field identifies which rounds contributed.
+
+| Backend | Scope | Rounds included by `--format=stats` |
+| --- | --- | --- |
+| `pm-strahler-floors` | `terminal_round` | The selected full-game round only |
+| `pm-strahler-skip-chain-tab-floors+iter` | `all_rounds` | Every round, including repeated hosts |
+
+On interrupted runs the totals include only complete player lines written
+before interruption. A vertex can contribute in more than one pass. Readers
+infer the scope from the backend for older journals that omit the field.
 
 ## Measurements
 

@@ -7,18 +7,18 @@ import csv
 import json
 import sys
 
-from family_pair_plan import host_size, table_schedule
-
 # In the notebook ZIP gen_host_order.py sits alongside this module.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
 try:
-    from gen_host_order import ratio_order
+    from gen_host_order import host_size, lexicographic_order, ratio_order, table_schedule
 finally:
     sys.path.pop(0)
 
 ITERATIVE = ('lifting-adaptive+iter', 'pm-strahler-adaptive+iter')
 BACKENDS = ('lifting', 'pm-strahler', *ITERATIVE)
 PLAIN_PM = ('pm-strahler', 'pm-strahler-floors')
+FLOOR_STATS_SCOPE = {'pm-strahler-floors': 'terminal_round',
+                     'pm-strahler-skip-chain-tab-floors+iter': 'all_rounds'}
 SKIP_CHAIN = {f'{backend}-{order}+iter': order for order in ('skip-chain', 'skip-chain-tab')
               for backend in ('lifting', 'pm-strahler')}
 SKIP_CHAIN['lifting-sym-skip-chain-tab+iter'] = 'skip-chain-tab'
@@ -80,10 +80,6 @@ def joint_pair(parameters, key):
     if even['t'] != odd['t']:
         raise ValueError('Players have different t')
     return [max(even[key], odd[key]), even['t']]
-
-
-def lexicographic_order(k, t, t_max):
-    return [(a, b) for a in range(1, k + 1) for b in range((t if a == k else t_max) + 1)]
 
 
 def ad_host_caps(command):
@@ -288,14 +284,17 @@ def apply_record(checkpoints, runs, row, command=()):
     measurement_fields = {'game', 'attempt', 'pg_sha256', 'backend', 'retry', 'outcome', 'seconds',
                           'detail', 'peak_rss_mib', 'returncode', 'final_pair', 'parameters',
                           'pairs_used', 'start_winner', 'won'}
-    if '-floors' in row['backend']:
-        floor_fields = {'floored_vertices', 'floor_seconds'}
+    if row['backend'] in FLOOR_STATS_SCOPE:
+        floor_fields = {'floored_vertices', 'floor_seconds', 'floor_stats_scope'}
         measurement_fields.update(floor_fields)
         if row['outcome'] in ('complete', 'partial') or floor_fields.intersection(row):
             count, seconds = row.get('floored_vertices'), row.get('floor_seconds')
+            scope = FLOOR_STATS_SCOPE[row['backend']]
             if (type(count) is not int or count < 0 or type(seconds) not in (int, float)
-                    or not 0 <= seconds < float('inf')):
+                    or not 0 <= seconds < float('inf') or row.get('floor_stats_scope', scope) != scope):
                 raise ValueError(f'Invalid prefix floor stats for {game}, {row["backend"]}')
+            # Earlier journals used the same backend-specific scopes implicitly.
+            row = row | {'floor_stats_scope': scope}
     scc = SKIP_CHAIN.get(row['backend']) == 'skip-chain-scc'
     if scc:
         measurement_fields.add('scc_probe')

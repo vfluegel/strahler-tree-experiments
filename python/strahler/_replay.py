@@ -2,6 +2,41 @@
 
 from collections import deque
 
+from .gen_host_order import lexicographic_order, ratio_order, table_schedule
+
+
+def _pm_initial_pair(options, vertices):
+    if '--k' in options:
+        return int(options['--k']), int(options['--t'])
+    if options.get('--search') in (None, 'ratio'):
+        return (1, 1)
+    t_max = max(0, vertices.bit_length() - 1)
+    return int(options.get('--start-k', 1)), min(int(options.get('--start-t', 0)), t_max)
+
+
+def _pm_schedule(options, vertices, height, first):
+    """Host trials in pm_solve order, before repeats on productive shaves."""
+    search = options.get('--search')
+    iterative = '--iter-shave' in options
+    fixed = '--k' in options
+    assert fixed == ('--t' in options) and not (fixed and search), options
+    assert '--repeat-fixed' not in options or (fixed and iterative), options
+    assert search == 'lexicographic' or not {'--start-k', '--start-t'} & options.keys(), options
+    assert search not in ('skip-chain', 'skip-chain-tab') or iterative, options
+    if fixed:
+        return [first]
+    t_max = max(0, vertices.bit_length() - 1)
+    if search is None:
+        return ratio_order(min(height - int(iterative), t_max + 2), t_max)
+    k_max = min(height, t_max + 1)
+    if search == 'ratio':
+        return ratio_order(k_max, t_max) if t_max or vertices == 0 else []
+    if search in ('table', 'monotone-tab', 'skip-chain-tab'):
+        return table_schedule(search, height, k_max, t_max)
+    assert search in ('lexicographic', 'skip-chain'), options
+    return [p for p in lexicographic_order(k_max, t_max, t_max)
+            if p >= first and (search != 'skip-chain' or p == (1, 0) or p >= (2, 1))]
+
 
 def vertices(node, side=True):
     if node is None:
@@ -74,17 +109,60 @@ class Replay:
                 return None
         return node
 
+    def _pm_phase(self, event, player):
+        assert event['phase'] == 'prefix_floors'
+        assert event['round'] == (self.step + 1) // 2 and player == (self.step - 1) % 2
+        assert 'depth' in event and 'scheduled_pair' in event, 'PM schedule replay requires player depths'
+        depth, active = event['depth'], event['active_count']
+        assert type(depth) is int and depth >= 0 and type(active) is int and active >= 0, event
+        host_k, host_t = event['scheduled_pair']
+        k, t = event['round_pair']
+        assert all(type(n) is int for n in (k, t, host_k, host_t)), event
+        assert (k, t) == (min(host_k, depth + 1), host_t) and k >= 1 and t >= 0, event
+        if self.step > 1:
+            assert active <= self.pm_active and (self.pm_iterative or active == self.pm_active), event
+        self.pm_active = active
+        if self.step <= 2:
+            self.pm_depths.append(depth)
+        else:
+            assert depth == self.pm_depths[player], event
+
+        if self.step == 1:
+            self.pm_pair = _pm_initial_pair(self.pm_options, active)
+        elif self.step == 2:
+            assert depth >= 1 and depth - self.pm_depths[0] in (0, 1), event
+            self.pm_order = iter(_pm_schedule(self.pm_options, self.pm_before, depth + 1, self.pm_pair))
+            self.pm_pair = next(self.pm_order, None)
+        elif player == 0:
+            assert active > 0, event
+            if active == self.pm_before or not self.pm_repeat:
+                self.pm_pair = next(self.pm_order, None)
+        if player == 0:
+            self.pm_before = active
+        assert (host_k, host_t) == self.pm_pair, event
+        count = event['floored_vertices']
+        assert type(count) is int and 0 <= count <= active
+        assert event['floor_seconds'] >= 0
+        self.pm_floored_vertices[player] += count
+
     def apply(self, event):
         kind = event['event']
         if kind == 'header':
             assert event['schema'] == 'strahler-trace/1'
+            options = {}
+            for arg in event.get('options', ()):
+                if arg == '--':
+                    break
+                key, _, value = arg.partition('=')
+                options[key] = value
+            self.scc_probe = options.get('--search') == 'skip-chain-scc'
             if event.get('algorithm') == 'strahler':
                 self.pm_floored_vertices = [0, 0]
-            for option in event.get('options', ()):
-                if option == '--':
-                    break
-                if option.startswith('--search='):
-                    self.scc_probe = option == '--search=skip-chain-scc'
+                self.pm_options = options
+                assert options.get('--prefix-floors') == '', event
+                self.pm_depths = []
+                self.pm_iterative = '--iter-shave' in options
+                self.pm_repeat = self.pm_iterative and ('--search' in options or '--repeat-fixed' in options)
             return
         assert event['step'] == self.step + 1, event
         self.step = event['step']
@@ -92,32 +170,7 @@ class Replay:
         path = tuple(event.get('path', ()))
         if self.pm_floored_vertices is not None:
             if kind == 'phase':
-                assert event['phase'] == 'prefix_floors'
-                assert event['round'] == (self.step + 1) // 2 and player == (self.step - 1) % 2
-                k, t = event['round_pair']
-                assert type(k) is int and k >= 1 and type(t) is int and t >= 0, event
-                scheduled = event.get('scheduled_pair')
-                # Legacy PM traces only have effective pairs.
-                if self.step == 1:
-                    self.pm_records_schedule = 'scheduled_pair' in event
-                assert ('scheduled_pair' in event) == self.pm_records_schedule, event
-                assert ('depth' in event) == self.pm_records_schedule, event
-                if self.pm_records_schedule:
-                    host_k, host_t = scheduled
-                    depth = event['depth']
-                    assert type(host_k) is int and type(host_t) is int, event
-                    assert type(depth) is int and depth >= 0, event
-                    assert (k, t) == (min(host_k, depth + 1), host_t), event
-                if player == 0:
-                    self.pm_even_host = k, t, scheduled
-                else:
-                    even_k, even_t, even_schedule = self.pm_even_host
-                    assert even_k <= k <= even_k + 1 and t == even_t, event
-                    assert scheduled == even_schedule, event
-                count = event['floored_vertices']
-                assert type(count) is int and 0 <= count <= event['active_count']
-                assert event['floor_seconds'] >= 0
-                self.pm_floored_vertices[player] += count
+                self._pm_phase(event, player)
             elif kind == 'result':
                 assert self.step == 2 * event['result']['rounds'] + 1
                 assert type(event['result']['complete']) is bool
