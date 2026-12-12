@@ -368,6 +368,65 @@ typedef struct {
   bool skipped[2];
 } PMReplay;
 
+static void assert_same_labels(PMResult const *actual, PMResult const *expected,
+                               PGSet const *active) {
+  assert(actual->active_count == expected->active_count);
+  assert(pg_set_equal(&actual->region, &expected->region));
+  for (size_t v = pg_set_next(active, 0); v != SIZE_MAX;
+       v = pg_set_next(active, v + 1)) {
+    PMMeasure const *a = &actual->measure[v];
+    PMMeasure const *b = &expected->measure[v];
+    assert(a->top == b->top);
+    if (!b->top) {
+      assert(a->length == b->length);
+      for (int i = 0; i < b->length; i++) {
+        assert(a->bits[i] == b->bits[i] && a->levels[i] == b->levels[i]);
+      }
+    }
+  }
+}
+
+static void test_tiny_prefix_floors(void) {
+  /* All total graphs on two named vertices, both owners and priorities 0..3. */
+  char const *const edges[] = {"0", "1", "0,1"};
+  PMParameters const hosts[] = {
+      {.k = 1, .t = 2}, {.k = 2, .t = 0}, {.k = 2, .t = 1}, {.k = 3, .t = 2}};
+  PGSet active = {0};
+  assert(pg_set_init(&active, 2));
+  pg_set_fill(&active);
+  for (size_t graph = 0; graph < 9; graph++) {
+    char text[64];
+    snprintf(text, sizeof(text), "0 0 0 %s;1 0 0 %s;", edges[graph / 3],
+             edges[graph % 3]);
+    PGGame game = parse(text);
+    for (unsigned assignment = 0; assignment < 64; assignment++) {
+      for (size_t v = 0; v < 2; v++) {
+        unsigned const code = (assignment >> (3 * v)) & 7U;
+        game.vertices[v].priority = code / 2;
+        game.vertices[v].owner = (PGPlayer)(code % 2);
+      }
+      game.max_priority = game.vertices[0].priority > game.vertices[1].priority
+                              ? game.vertices[0].priority
+                              : game.vertices[1].priority;
+      for (size_t h = 0; h < sizeof(hosts) / sizeof(hosts[0]); h++) {
+        for (PGPlayer p = PG_EVEN; p <= PG_ODD; p++) {
+          PMResult cold = {0}, floored = {0};
+          PMError error = {0};
+          assert(
+              pm_lift(&game, &active, PM_STRAHLER, hosts[h], p, &cold, &error));
+          assert(pm_lift_pass(&game, &active, PM_STRAHLER, hosts[h], p, nullptr,
+                              false, true, nullptr, &floored, &error));
+          assert_same_labels(&floored, &cold, &active);
+          pm_result_destroy(&floored);
+          pm_result_destroy(&cold);
+        }
+      }
+    }
+    pg_game_destroy(&game);
+  }
+  pg_set_destroy(&active);
+}
+
 static bool compare_lift_round(PMResult const result[static 2],
                                PGSet const *unresolved, size_t round,
                                void *context) {
@@ -382,20 +441,7 @@ static bool compare_lift_round(PMResult const result[static 2],
     PMResult const *actual = &result[player];
     assert(actual->parameters.k == expected.parameters.k &&
            actual->parameters.t == expected.parameters.t);
-    assert(actual->active_count == expected.active_count);
-    assert(pg_set_equal(&actual->region, &expected.region));
-    for (size_t v = pg_set_next(&replay->remaining, 0); v != SIZE_MAX;
-         v = pg_set_next(&replay->remaining, v + 1)) {
-      PMMeasure const *a = &actual->measure[v];
-      PMMeasure const *b = &expected.measure[v];
-      assert(a->top == b->top);
-      if (!b->top) {
-        assert(a->length == b->length);
-        for (int i = 0; i < b->length; i++) {
-          assert(a->bits[i] == b->bits[i] && a->levels[i] == b->levels[i]);
-        }
-      }
-    }
+    assert_same_labels(actual, &expected, &replay->remaining);
     if (expected.active_count > 0 && actual->attempts == 0) {
       assert(actual->lifts == 0 && expected.attempts > 0 && expected.lifts > 0);
       replay->skipped[player] = true;
@@ -580,6 +626,7 @@ static void test_priority_order(void) {
 }
 
 int main(void) {
+  test_tiny_prefix_floors();
   test_priority_order();
   test_nonstrict_tail();
   test_nonnested_hosts();

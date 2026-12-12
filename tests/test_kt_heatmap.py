@@ -155,6 +155,47 @@ def test_unequal_ad_ks(tmp_path):
     assert row['final_pair'] == [2, 1] and row['won'] == [2, 2]
 
 
+def check_journal_floor_stats(name, commands, stats, journal, replayed):
+    recorded = json.loads(journal.read_bytes().splitlines()[-1])
+    assert recorded.get('floor_stats_scope') == replayed.get('floor_stats_scope')
+    if '-floors' not in name:
+        assert not {'floor_stats_scope', 'floored_vertices', 'floor_seconds'} & replayed.keys()
+        return
+    base = commands[name.replace('-floors', '')]
+    assert commands[name] == [*base[:-1], '--prefix-floors', base[-1]]
+    report = stats.read_text()
+    passes = re.findall(r'floored_vertices=(\d+) floor_seconds=([\d.]+)', report)
+    last_round = int(re.findall(r'^strahler: round=(\d+)', report, re.MULTILINE)[-1])
+    iters = name.endswith('+iter')
+    assert replayed['floor_stats_scope'] == ('all_rounds' if iters else 'terminal_round')
+    assert last_round > 1 and len(passes) == 2 * (last_round if iters else 1)
+    assert passes and replayed['floored_vertices'] == sum(int(count) for count, _ in passes) > 0
+    assert replayed['floor_seconds'] == pytest.approx(sum(float(seconds) for _, seconds in passes))
+
+
+def test_interrupted_prefix_floor_stats(tmp_path):
+    name = 'pm-strahler-skip-chain-tab-floors+iter'
+    stats = tmp_path / 'stats'
+    stats.write_text('even: k=1 t=0 depth=1 non_top=0 attracted=0 floored_vertices=2 floor_seconds=0.125\n'
+                     'odd: k=1 t=0 depth=1 non_top=0 attracted=0 floored_vertices=1 floor_seconds=')
+    totals = kt.stats_summary(name, stats, 'timeout', 2)
+    assert totals == dict(floored_vertices=2, floor_seconds=0.125, floor_stats_scope='all_rounds')
+    common = dict(game=GAME, attempt=1, pg_sha256='a' * 64)
+    state, runs = {}, {name: {}}
+    maps.apply_record(state, runs, dict(common, type='game', preparation='ready', reference={'start_winner': 'even'}))
+    row = dict(common, backend=name, outcome='timeout', final_pair=None)
+    for bad in [dict(floor_seconds=0), dict(totals, floored_vertices=-1),
+                dict(totals, floor_seconds=float('nan')), dict(totals, floor_stats_scope='terminal_round')]:
+        with pytest.raises(ValueError, match='prefix floor stats'):
+            maps.apply_record(state, runs, row | bad)
+    maps.apply_record(state, runs, row | totals)
+
+    legacy = dict(totals)
+    del legacy['floor_stats_scope']
+    maps.apply_record(state, runs, dict(row, **legacy, retry=True))
+    assert runs[name][GAME]['floor_stats_scope'] == 'all_rounds'
+
+
 @native
 @pytest.mark.parametrize('name', kt.SKIP_CHAIN)
 def test_skip_chain_stats_round_trip(tmp_path, name):
@@ -200,6 +241,7 @@ def test_skip_chain_stats_round_trip(tmp_path, name):
         kt.record(stream, state, runs, dict(common, backend=name, outcome='complete', **row))
     _, runs = maps.read_recording(journal, 'keiren')
     assert tuple(runs) == (*kt.BACKENDS, name)
+    check_journal_floor_stats(name, commands, stats, journal, runs[name][GAME])
     assert maps.visited_maxima(runs[name]) == tuple(map(max, zip(*expected)))
     assert runs[name][GAME]['winner_check'] == 'reference'
     invalid = [expected[1:]]
@@ -310,6 +352,7 @@ def test_scc_timeout_checks_known_caps(tmp_path, vertices, command, probe):
 # Endpoints, recorded histories and visited maxima on shave_strahler_three.pg (17 vertices, t_max=4).
 EXTRA_EXPECTED = {
     'lifting-adaptive': ([3, 2], None, (3, 2)),
+    'pm-strahler-floors': ([3, 3], None, (3, 3)),
     'pm-strahler-lexicographic': ([3, 3], maps.lexicographic_order(3, 3, 4), (3, 4)),
     'lifting-sym-lexicographic': ([3, 2], None, (3, 4)),
     'lifting-sym-lexicographic+iter': ([3, 2], maps.lexicographic_order(3, 2, 4), (3, 4)),
@@ -317,7 +360,7 @@ EXTRA_EXPECTED = {
 
 
 @native
-@pytest.mark.parametrize('name', maps.EXTRA)
+@pytest.mark.parametrize('name', (*maps.EXTRA, 'pm-strahler-floors'))
 def test_extra_backend_stats_round_trip(tmp_path, name):
     assert name not in kt.commands()
     commands = kt.commands(kt.SUPPORTED_BACKENDS)
@@ -341,6 +384,7 @@ def test_extra_backend_stats_round_trip(tmp_path, name):
         kt.record(stream, state, runs, dict(common, backend=name, outcome='complete', **row))
     _, runs = maps.read_recording(journal, 'keiren')
     assert tuple(runs) == (*kt.BACKENDS, name)
+    check_journal_floor_stats(name, commands, stats, journal, runs[name][GAME])
     assert runs[name][GAME]['winner_check'] == 'reference'
     assert maps.visited_maxima(runs[name]) == maxima
 
@@ -813,8 +857,9 @@ def test_replay_checks_heights_against_compact_maximum(backend, endpoint, parame
         maps.apply_record(state, runs, row)
 
 
-def test_plain_pm_visited_maxima_include_earlier_trials():
-    row = dict(backend='pm-strahler', final_pair=[4, 2], winner_check='reference',
+@pytest.mark.parametrize('name', ['pm-strahler', 'pm-strahler-floors'])
+def test_plain_pm_visited_maxima_include_earlier_trials(name):
+    row = dict(backend=name, final_pair=[4, 2], winner_check='reference',
                won=[16, 0], parameters={'odd': {'depth': 3}})
     assert maps.visited_maxima({GAME: row}) == (4, 4)
 

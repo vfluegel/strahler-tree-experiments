@@ -30,6 +30,11 @@ typedef struct {
   bool stats;
   bool stats_only;
   bool incremental;
+  bool fixed;
+  FILE *trace;
+  size_t trace_step;
+  size_t rounds;
+  bool complete;
   char const *start_winner;
 } Output;
 
@@ -51,6 +56,10 @@ static void usage(FILE *out, char *argv[]) {
         "exponent; requires --k\n"
         "  --bits=B                                    Fixed succinct bit "
         "budget; may be partial\n"
+        "  --trace=FILE                                Trace each "
+        "--prefix-floors pass as JSON Lines\n"
+        "  --prefix-floors                             Seed bounded local "
+        "Strahler floors\n"
         "  --iter-shave                                Remove dominions "
         "between runs (default: off)\n"
         "  --repeat-fixed                              Repeat fixed STRPM "
@@ -91,6 +100,41 @@ static bool write_output(PMResult const result[static 2],
   Output *output = context;
   CLIIO *io = output->io;
   bool const partial = !pg_set_empty(unresolved);
+  if (output->trace != nullptr) {
+    JSONWriter const writer = {output->trace, output->game};
+    output->rounds = round;
+    output->complete = !partial;
+    for (size_t p = 0; p < 2; p++) {
+      PMResult const *r = &result[p];
+      if (c_fprintf(
+              output->trace,
+              "{\"event\":\"phase\",\"phase\":\"prefix_floors\",\"step\":%zu,"
+              "\"path\":[],\"round\":%zu,\"player\":%zu,"
+              "\"scheduled_pair\":[%zu,%zu],\"depth\":%d,"
+              "\"round_pair\":[%zu,%zu],\"active_count\":%zu,"
+              "\"floored_vertices\":%zu,\"floor_seconds\":%.9f",
+              ++output->trace_step, round, p, r->scheduled.k, r->scheduled.t,
+              r->depth, r->parameters.k, r->parameters.t, r->active_count,
+              r->floored_vertices, r->floor_seconds) < 0) {
+        return false;
+      }
+      if (round == 1 && p == 0) {
+        fputs(",\"initial_active\":", output->trace);
+        json_set(&writer, &output->preprocessed->active);
+      }
+      fputs(",\"non_top\":", output->trace);
+      json_set(&writer, &r->region);
+      fputs(",\"attracted\":", output->trace);
+      json_set(&writer, &r->attracted);
+      if (fputs("}\n", output->trace) == EOF || ferror(output->trace)) {
+        return false;
+      }
+    }
+    /* Full-game adaptive output contains only the selected round. */
+    if (!output->incremental && !output->fixed && partial) {
+      return true;
+    }
+  }
   if (output->stats) {
     if (output->incremental) {
       fprintf(io->err, "iter-shave: rounds=%zu shaved=%zu\n", round,
@@ -119,11 +163,17 @@ static bool write_output(PMResult const result[static 2],
       }
       fprintf(io->err,
               "depth=%d vertices=%zu lifts=%zu attempts=%zu non_top=%zu "
-              "top=%zu attracted=%zu\n",
+              "top=%zu attracted=%zu",
               current->depth, current->active_count, current->lifts,
               current->attempts, pg_set_count(&current->region),
               current->active_count - pg_set_count(&current->region),
               pg_set_count(&current->attracted));
+      if (current->prefix_floors &&
+          c_fprintf(io->err, " floored_vertices=%zu floor_seconds=%.9f",
+                    current->floored_vertices, current->floor_seconds) < 0) {
+        return false;
+      }
+      fputc('\n', io->err);
     }
   }
   if (output->stats_only) {
@@ -184,6 +234,8 @@ int pg2pmdot_command(int argc, char *argv[], CLIIO *io) {
     OPT_K,
     OPT_T,
     OPT_BITS,
+    OPT_TRACE,
+    OPT_PREFIX_FLOORS,
     OPT_INCREMENTAL,
     OPT_SEARCH,
     OPT_START_K,
@@ -206,6 +258,8 @@ int pg2pmdot_command(int argc, char *argv[], CLIIO *io) {
       {"k", required_argument, nullptr, OPT_K},
       {"t", required_argument, nullptr, OPT_T},
       {"bits", required_argument, nullptr, OPT_BITS},
+      {"trace", required_argument, nullptr, OPT_TRACE},
+      {"prefix-floors", no_argument, nullptr, OPT_PREFIX_FLOORS},
       {"iter-shave", no_argument, nullptr, OPT_INCREMENTAL},
       {"repeat-fixed", no_argument, nullptr, OPT_REPEAT_FIXED},
       {"search", required_argument, nullptr, OPT_SEARCH},
@@ -223,6 +277,7 @@ int pg2pmdot_command(int argc, char *argv[], CLIIO *io) {
                    .max_items = 32,
                    .original = true,
                    .start_winner = "unresolved"};
+  char const *trace_path = nullptr;
   bool k_given = false;
   bool t_given = false;
   bool start_t_given = false;
@@ -322,6 +377,12 @@ int pg2pmdot_command(int argc, char *argv[], CLIIO *io) {
         goto invalid;
       }
       break;
+    case OPT_TRACE:
+      trace_path = parser.argument;
+      break;
+    case OPT_PREFIX_FLOORS:
+      solve_options.prefix_floors = true;
+      break;
     case OPT_INCREMENTAL:
       solve_options.incremental = true;
       output.incremental = true;
@@ -374,12 +435,21 @@ int pg2pmdot_command(int argc, char *argv[], CLIIO *io) {
       (solve_options.algorithm == PM_SUCCINCT && (k_given || t_given))) {
     goto invalid;
   }
+  if (solve_options.prefix_floors && solve_options.algorithm != PM_STRAHLER) {
+    return cli_error_to(io->err, argv[0],
+                        "--prefix-floors requires Strahler PM");
+  }
+  if (trace_path != nullptr &&
+      (!solve_options.prefix_floors || *trace_path == '\0')) {
+    goto invalid;
+  }
   if (output.stats_only && !solve_options.verify) {
     return cli_error_to(io->err, argv[0],
                         "--format=stats requires verification");
   }
   output.stats = output.stats || output.stats_only;
   solve_options.fixed = k_given || bits_given;
+  output.fixed = solve_options.fixed;
   if (solve_options.repeat_fixed &&
       (!k_given || !t_given || !solve_options.incremental ||
        solve_options.algorithm != PM_STRAHLER)) {
@@ -407,6 +477,27 @@ int pg2pmdot_command(int argc, char *argv[], CLIIO *io) {
                         "--start-k/--start-t require lexicographic search");
   }
   PGGame game = {0};
+  PGPreprocessResult preprocessed = {0};
+  int status = EXIT_SOLVER;
+  if (trace_path != nullptr) {
+    char const *input_path =
+        parser.index < argc && strcmp(argv[parser.index], "-") != 0
+            ? argv[parser.index]
+            : nullptr;
+    output.trace = cli_open_trace(trace_path, input_path, nullptr);
+    if (output.trace == nullptr) {
+      fprintf(io->err, "Cannot open trace %s: %s\n", trace_path,
+              strerror(errno));
+      status = EXIT_IO;
+      goto cleanup;
+    }
+    fputs("{\"event\":\"header\",", output.trace);
+    json_header(output.trace, "strahler-trace/1",
+                STRAHLER_TREE_VERSION " (git " STRAHLER_TREE_GIT ")",
+                "strahler", argc, argv);
+    fputs("}\n", output.trace);
+    solve_options.visit_all = true;
+  }
   if (io->game == nullptr) {
     FILE *input = io->in;
     if (parser.index < argc && strcmp(argv[parser.index], "-") != 0) {
@@ -414,7 +505,8 @@ int pg2pmdot_command(int argc, char *argv[], CLIIO *io) {
       if (input == nullptr) {
         fprintf(io->err, "Cannot open %s: %s\n", argv[parser.index],
                 strerror(errno));
-        return EXIT_IO;
+        status = EXIT_IO;
+        goto cleanup;
       }
     }
     PGParseError parse_error = {0};
@@ -427,15 +519,13 @@ int pg2pmdot_command(int argc, char *argv[], CLIIO *io) {
       } else {
         fputs("Failed to close input\n", io->err);
       }
-      pg_game_destroy(&game);
-      return parsed ? EXIT_IO : EXIT_GAME;
+      status = parsed ? EXIT_IO : EXIT_GAME;
+      goto cleanup;
     }
   } else if (!cli_game_copy(io->game, &game)) {
-    return EXIT_SOLVER;
+    goto cleanup;
   }
 
-  int status = EXIT_SOLVER;
-  PGPreprocessResult preprocessed = {0};
   errno = 0;
   if (!pg_preprocess(&game, &preprocess_options, &preprocessed) ||
       (solve_options.verify && !pg_preprocess_verify(&game, &preprocessed))) {
@@ -490,6 +580,24 @@ int pg2pmdot_command(int argc, char *argv[], CLIIO *io) {
                ? EXIT_SUCCESS
                : EXIT_IO;
 cleanup:
+  if (output.trace != nullptr) {
+    if (status == EXIT_SUCCESS) {
+      fprintf(output.trace,
+              "{\"event\":\"result\",\"step\":%zu,\"result\":{\"rounds\":%zu,"
+              "\"complete\":%s}}\n",
+              ++output.trace_step, output.rounds,
+              output.complete ? "true" : "false");
+    } else {
+      fprintf(output.trace,
+              "{\"event\":\"incomplete\",\"step\":%zu,\"reason\":\"PM run "
+              "failed\",\"exit_status\":%d}\n",
+              ++output.trace_step, status);
+    }
+    bool const failed = ferror(output.trace);
+    if (fclose(output.trace) != 0 || failed) {
+      status = EXIT_IO;
+    }
+  }
   // Boolean solver/output APIs propagate allocation failure through errno.
   if (status != EXIT_SUCCESS && errno == ENOMEM) {
     fputs("Failed to allocate memory\n", io->err);

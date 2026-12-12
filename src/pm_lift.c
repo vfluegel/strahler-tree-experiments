@@ -22,11 +22,14 @@
  * Changes: ported to C23 and modified for tree output.
  */
 
+#define _POSIX_C_SOURCE 200809L
+
 #include <assert.h>
 #include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #include "pm_internal.h"
 #include "strpm_simd.h"
@@ -206,6 +209,59 @@ static int priority_index(PMResult const *result, uint64_t const priority) {
          (int)(counter == PG_EVEN ? (priority + 1) / 2 : priority / 2) - 1;
 }
 
+/* On a branching host the first two leaves differ at the root. */
+static bool inherits_floor(PGGame const *game, PGSet const *active, size_t v,
+                           PGPlayer player) {
+  bool const some = game->vertices[v].owner != player;
+  for (size_t edge = game->succ_offsets[v]; edge < game->succ_offsets[v + 1];
+       edge++) {
+    size_t const to = game->successors[edge];
+    if (pg_set_contains(active, to) &&
+        (game->vertices[to].priority % 2 != player) == some) {
+      return some;
+    }
+  }
+  return !some;
+}
+
+static bool apply_prefix_floors(PGGame const *game, PGSet const *active,
+                                PMResult *result) {
+  struct timespec begin, end;
+  if (clock_gettime(CLOCK_MONOTONIC, &begin) != 0) {
+    return false;
+  }
+  size_t const k = result->parameters.k, t = result->parameters.t;
+  bool const chain = k == 1 || t == 0;
+  for (size_t v = pg_set_next(active, 0); v != SIZE_MAX;
+       v = pg_set_next(active, v + 1)) {
+    PMMeasure *m = &result->measure[v];
+    if (m->top) {
+      continue;
+    }
+    uint64_t const q = game->vertices[v].priority;
+    if (q % 2 == result->player &&
+        ((!chain && priority_index(result, q) < 0) ||
+         !inherits_floor(game, active, v, result->player))) {
+      continue;
+    }
+    /* Advance bottom to the second leaf in place (docs/pm-prefix-floors.md). */
+    if (chain) {
+      m->top = true;
+    } else if (k == 2) {
+      m->length--;
+    } else {
+      m->levels[t] = 1;
+    }
+    result->floored_vertices++;
+  }
+  if (clock_gettime(CLOCK_MONOTONIC, &end) != 0) {
+    return false;
+  }
+  result->floor_seconds = (double)(end.tv_sec - begin.tv_sec) +
+                          (double)(end.tv_nsec - begin.tv_nsec) / 1e9;
+  return true;
+}
+
 static void progress(LiftWork *work, size_t const from, size_t const to,
                      int const pindex) {
   PMResult const *result = work->result;
@@ -282,10 +338,11 @@ static bool lift_vertex(LiftWork *work, size_t const vertex,
 bool pm_lift_pass(PGGame const *game, PGSet const *active,
                   PMAlgorithm const algorithm, PMParameters parameters,
                   PGPlayer const player, PGSet const *known_losing,
-                  bool const known_empty, PMLiftOrder *shared_order,
-                  PMResult *result, PMError *error) {
+                  bool const known_empty, bool const prefix_floors,
+                  PMLiftOrder *shared_order, PMResult *result, PMError *error) {
   if (game == nullptr || active == nullptr || result == nullptr ||
       (algorithm != PM_STRAHLER && algorithm != PM_SUCCINCT) ||
+      (prefix_floors && algorithm != PM_STRAHLER) ||
       (player != PG_EVEN && player != PG_ODD) ||
       active->bit_count != game->vertex_count ||
       (known_losing != nullptr && !pg_set_subset(known_losing, active)) ||
@@ -299,6 +356,7 @@ bool pm_lift_pass(PGGame const *game, PGSet const *active,
   }
   int const depth = (int)(player == PG_EVEN ? (game->max_priority + 1) / 2
                                             : game->max_priority / 2 + 1);
+  PMParameters const scheduled = parameters;
   if (algorithm == PM_STRAHLER && parameters.k > (size_t)depth + 1) {
     parameters.k = (size_t)depth + 1;
   }
@@ -316,6 +374,8 @@ bool pm_lift_pass(PGGame const *game, PGSet const *active,
     return false;
   }
   *result = (PMResult){.algorithm = algorithm,
+                       .prefix_floors = prefix_floors,
+                       .scheduled = scheduled,
                        .parameters = parameters,
                        .player = player,
                        .depth = depth,
@@ -420,6 +480,11 @@ bool pm_lift_pass(PGGame const *game, PGSet const *active,
       predecessors = order->predecessors;
     }
   }
+  if (prefix_floors && !all_seeded &&
+      !apply_prefix_floors(game, active, result)) {
+    pm_error(error, "failed to time prefix floors");
+    goto cleanup;
+  }
   char const *backend = getenv("STRAHLER_PM_BACKEND");
   if (algorithm == PM_STRAHLER &&
       (backend == nullptr || strcmp(backend, "scalar") != 0) &&
@@ -502,7 +567,7 @@ bool pm_lift(PGGame const *game, PGSet const *active,
              PMAlgorithm const algorithm, PMParameters const parameters,
              PGPlayer const player, PMResult *result, PMError *error) {
   return pm_lift_pass(game, active, algorithm, parameters, player, nullptr,
-                      false, nullptr, result, error);
+                      false, false, nullptr, result, error);
 }
 
 bool pm_lift_seeded(PGGame const *game, PGSet const *active,
@@ -510,7 +575,7 @@ bool pm_lift_seeded(PGGame const *game, PGSet const *active,
                     PGPlayer const player, PGSet const *known_losing,
                     PMResult *result, PMError *error) {
   return pm_lift_pass(game, active, algorithm, parameters, player, known_losing,
-                      false, nullptr, result, error);
+                      false, false, nullptr, result, error);
 }
 
 bool pm_lift_known_empty(PGGame const *game, PGSet const *active,
@@ -518,7 +583,7 @@ bool pm_lift_known_empty(PGGame const *game, PGSet const *active,
                          PMParameters const parameters, PGPlayer const player,
                          PMResult *result, PMError *error) {
   return pm_lift_pass(game, active, algorithm, parameters, player, nullptr,
-                      true, nullptr, result, error);
+                      true, false, nullptr, result, error);
 }
 
 bool pm_verify(PGGame const *game, PGSet const *active, PMResult const *result,

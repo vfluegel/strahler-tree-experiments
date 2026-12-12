@@ -7,25 +7,27 @@ import csv
 import json
 import sys
 
-from family_pair_plan import host_size, table_schedule
-
 # In the notebook ZIP gen_host_order.py sits alongside this module.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
 try:
-    from gen_host_order import ratio_order
+    from gen_host_order import host_size, lexicographic_order, ratio_order, table_schedule
 finally:
     sys.path.pop(0)
 
 ITERATIVE = ('lifting-adaptive+iter', 'pm-strahler-adaptive+iter')
 BACKENDS = ('lifting', 'pm-strahler', *ITERATIVE)
+PLAIN_PM = ('pm-strahler', 'pm-strahler-floors')
+FLOOR_STATS_SCOPE = {'pm-strahler-floors': 'terminal_round',
+                     'pm-strahler-skip-chain-tab-floors+iter': 'all_rounds'}
 SKIP_CHAIN = {f'{backend}-{order}+iter': order for order in ('skip-chain', 'skip-chain-tab')
               for backend in ('lifting', 'pm-strahler')}
 SKIP_CHAIN['lifting-sym-skip-chain-tab+iter'] = 'skip-chain-tab'
+SKIP_CHAIN['pm-strahler-skip-chain-tab-floors+iter'] = 'skip-chain-tab'
 SKIP_CHAIN['lifting-skip-chain-scc+iter'] = 'skip-chain-scc'
 # Lexicographic order runs one pass per pair: k-major, t from 0 up to t_max.
 LEXICOGRAPHIC = ('pm-strahler-lexicographic', 'lifting-sym-lexicographic', 'lifting-sym-lexicographic+iter')
 EXTRA = ('lifting-adaptive', *LEXICOGRAPHIC)
-OPTIONAL = (*SKIP_CHAIN, *EXTRA)
+OPTIONAL = (*SKIP_CHAIN, *EXTRA, 'pm-strahler-floors')
 ORDERS = SKIP_CHAIN | dict.fromkeys(LEXICOGRAPHIC, 'lexicographic')
 LABELS = {'lifting': 'AD', 'pm-strahler': 'PM', 'lifting-adaptive+iter': 'AD adaptive + iter',
           'pm-strahler-adaptive+iter': 'PM adaptive + iter',
@@ -33,6 +35,8 @@ LABELS = {'lifting': 'AD', 'pm-strahler': 'PM', 'lifting-adaptive+iter': 'AD ada
              for name, order in SKIP_CHAIN.items()},
           'lifting-adaptive': 'AD adaptive', 'pm-strahler-lexicographic': 'PM lexicographic',
           'lifting-sym-skip-chain-tab+iter': 'AD-sym skip-chain-tab + iter',
+          'pm-strahler-floors': 'PM prefix floors',
+          'pm-strahler-skip-chain-tab-floors+iter': 'PM skip-chain-tab prefix floors + iter',
           'lifting-sym-lexicographic': 'AD-sym lexicographic',
           'lifting-sym-lexicographic+iter': 'AD-sym lexicographic + iter'}
 SETS = {'keiren': 'Keiren', 'syntcomp': 'SYNTCOMP 2026'}
@@ -76,10 +80,6 @@ def joint_pair(parameters, key):
     if even['t'] != odd['t']:
         raise ValueError('Players have different t')
     return [max(even[key], odd[key]), even['t']]
-
-
-def lexicographic_order(k, t, t_max):
-    return [(a, b) for a in range(1, k + 1) for b in range((t if a == k else t_max) + 1)]
 
 
 def ad_host_caps(command):
@@ -179,7 +179,7 @@ def check_completion(row, vertices, compact_maximum=None, command=()):
     pair = joint_pair(parameters, k_field)
     k, t = pair
     t_max = sum(won).bit_length() - 1
-    plain_pm = name == 'pm-strahler'
+    plain_pm = name in PLAIN_PM
     if (row['final_pair'] != pair or not all(type(n) is int for n in row['final_pair'])
             or (name == 'lifting' and t != t_max)
             or not int(plain_pm) <= t <= max(t_max, int(plain_pm))
@@ -284,6 +284,17 @@ def apply_record(checkpoints, runs, row, command=()):
     measurement_fields = {'game', 'attempt', 'pg_sha256', 'backend', 'retry', 'outcome', 'seconds',
                           'detail', 'peak_rss_mib', 'returncode', 'final_pair', 'parameters',
                           'pairs_used', 'start_winner', 'won'}
+    if row['backend'] in FLOOR_STATS_SCOPE:
+        floor_fields = {'floored_vertices', 'floor_seconds', 'floor_stats_scope'}
+        measurement_fields.update(floor_fields)
+        if row['outcome'] in ('complete', 'partial') or floor_fields.intersection(row):
+            count, seconds = row.get('floored_vertices'), row.get('floor_seconds')
+            scope = FLOOR_STATS_SCOPE[row['backend']]
+            if (type(count) is not int or count < 0 or type(seconds) not in (int, float)
+                    or not 0 <= seconds < float('inf') or row.get('floor_stats_scope', scope) != scope):
+                raise ValueError(f'Invalid prefix floor stats for {game}, {row["backend"]}')
+            # Earlier journals used the same backend-specific scopes implicitly.
+            row = row | {'floor_stats_scope': scope}
     scc = SKIP_CHAIN.get(row['backend']) == 'skip-chain-scc'
     if scc:
         measurement_fields.add('scc_probe')
@@ -412,8 +423,8 @@ def visited_maxima(rows):
         if not row['final_pair'] or row['winner_check'] == 'contradiction':
             continue
         endpoint = tuple(row['final_pair'])
-        if row['backend'] == 'pm-strahler':
-            # The cold PM run emits only its endpoint. Replay its bounded integer-ratio heap.
+        if row['backend'] in PLAIN_PM:
+            # Ratio-ordered PM emits only its endpoint. Replay its bounded integer-ratio heap.
             t_cap = sum(row['won']).bit_length() - 1
             k_cap = min(t_cap + 2, row['parameters']['odd']['depth'] + 1)
             order = ratio_order(k_cap, max(1, t_cap))

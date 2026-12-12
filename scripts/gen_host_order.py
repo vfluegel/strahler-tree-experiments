@@ -4,6 +4,7 @@
 import argparse
 from collections import defaultdict
 import csv
+from functools import lru_cache
 import hashlib
 import io
 import json
@@ -71,6 +72,44 @@ def monotone_prefix(order, k_max, t_max):
         if old_k == 1 or (k == old_k and t > old_t) or (k > old_k and t >= old_t + old_k - 1):
             result.append((k, t))
     return result
+
+
+@lru_cache(maxsize=None)
+def host_size(k, t, height, nodes=True):
+    """Count nodes or leaves without materializing either U or its V forest."""
+    previous = {}
+    for h in range(1, height + 1):
+        current = {}
+        for a in range(1, min(h, k) + 1):
+            # Descendants in V are two copies of the previous forest and a middle U.
+            forest = h - 1 if nodes else 1
+            for b in range(t + 1):
+                if a == 1 or b == 0:
+                    current[a, b] = h if nodes else 1
+                else:
+                    forest = 2 * forest + previous[a - 1, b]
+                    current[a, b] = (forest + int(nodes) if a == h else
+                                     2 * forest + previous[a, b] + int(nodes))
+        previous = current
+    return previous[k, t]
+
+
+def lexicographic_order(k, t, t_max):
+    return [(a, b) for a in range(1, k + 1) for b in range((t if a == k else t_max) + 1)]
+
+
+@lru_cache(maxsize=None)
+def table_schedule(order, height, k_max, t_max):
+    table_k = min(6, height, k_max) if height <= 1000 else 0
+    cells = [(k, t) for k in range(1, table_k + 1)
+             for t in range(min(6, t_max) + 1)]
+    cells.sort(key=lambda p: (host_size(*p, height, nodes=False), *p))
+    prefix = (cells + [(k, 0) for k in range(table_k + 1, k_max + 1)] if order == 'table' else
+              monotone_prefix(cells, k_max, t_max))
+    tail = ratio_order(k_max, t_max) if t_max else []
+    if order == 'skip-chain-tab':
+        tail = [pair for pair in tail if pair[0] > 1]
+    return list(dict.fromkeys([*prefix, *tail]))
 
 
 def inversion_counts(order, leaves):

@@ -5,6 +5,7 @@
 #include <time.h>
 
 #include "ad_reach.h"
+#include "json_utils.h"
 
 typedef struct {
   size_t vertex, degree;
@@ -47,17 +48,17 @@ void ad_reach_destroy(ADReach *work) {
     return;
   }
   if (getenv("STRAHLER_BACKEND_REPORT") != nullptr) {
-    fprintf(stderr,
-            "AD reach %s: %zu snapshots, %zu sweeps, %zu queue switches, "
-            "%zu dirty visits, %zu byte snapshots, %zu byte fallbacks, %zu "
-            "symbols, "
-            "%zu real / %zu padded edges, %.6f layout s, %.6f dictionary s\n",
-            lift_isa_name(work->stats.isa), work->stats.snapshots,
-            work->stats.sweeps, work->stats.queue_switches,
-            work->stats.dirty_visits, work->stats.byte_snapshots,
-            work->stats.byte_fallbacks, work->stats.symbols,
-            work->stats.real_edges, work->stats.padded_edges,
-            work->stats.layout_seconds, work->stats.dictionary_seconds);
+    c_fprintf(stderr,
+              "AD reach %s: %zu snapshots, %zu sweeps, %zu queue switches, "
+              "%zu dirty visits, %zu byte snapshots, %zu byte fallbacks, %zu "
+              "symbols, "
+              "%zu real / %zu padded edges, %.6f layout s, %.6f dictionary s\n",
+              lift_isa_name(work->stats.isa), work->stats.snapshots,
+              work->stats.sweeps, work->stats.queue_switches,
+              work->stats.dirty_visits, work->stats.byte_snapshots,
+              work->stats.byte_fallbacks, work->stats.symbols,
+              work->stats.real_edges, work->stats.padded_edges,
+              work->stats.layout_seconds, work->stats.dictionary_seconds);
   }
   free(work->labels);
   free(work->good);

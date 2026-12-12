@@ -1409,11 +1409,12 @@ test_pm_lift_exe = executable('test_pm_lift', 'tests/test_pm_lift.c',
   dependencies : [pm_lift_dep, pg_preprocess_dep, zielonka_dep])
 test('test_pm_lift', test_pm_lift_exe, workdir : meson.project_source_root(), timeout : 120)
 test('test_bounded_strpm', python, args : [files('tests/test_bounded_strpm.py'), pg2pmdot],
-  depends : [pg2pmdot, genstree], timeout : 120)
+  depends : [pg2pmdot, genstree, pgfilt], timeout : 120)
 
 test('pg2pmdot_help', pg2pmdot, args : ['--help'])
 foreach bad : [
   ['--algorithm=bad'], ['--format=bad'], ['--player=bad'], ['--labels=bad'],
+  ['--algorithm=succinct', '--prefix-floors'],
   ['--priority-mode=bad'], ['--initial-shave=loops,'], ['--k=0', '--t=0'], ['--k=1'],
   ['--t=1'], ['--bits=1'], ['--algorithm=succinct', '--k=1', '--t=1'],
   ['--algorithm=succinct', '--bits=-1'], ['--k=999999999999999999999', '--t=1'],
@@ -1610,7 +1611,7 @@ if python_option.enabled()
   python_module.install_sources(
     'python/strahler/__init__.py', 'python/strahler/_native.py',
     'python/strahler/_replay.py', 'python/strahler/_widget_state.py',
-    'python/strahler/widgets.py', subdir : 'strahler',
+    'python/strahler/widgets.py', 'scripts/gen_host_order.py', subdir : 'strahler',
     install_tag : 'python-runtime')
 endif
 strahler_sources = files('src/strahler.c', 'src/json_input.c',
@@ -1693,7 +1694,7 @@ endforeach
 test_ad_batch_exe = executable('test_ad_batch', 'tests/test_ad_batch.c', dependencies : ad_lift_dep, c_args : ['-UNDEBUG', '-D_POSIX_C_SOURCE=200809L'])
 test('test_ad_batch', test_ad_batch_exe)
 
-test_ad_reach_alloc_exe = executable('test_ad_reach_alloc', ['tests/test_ad_reach_alloc.c', 'src/ad_reach.c'], dependencies : [pg_attractor_dep, lift_simd_dep], c_args : ['-UNDEBUG', '-D_POSIX_C_SOURCE=200809L', '-include', meson.project_source_root() / 'tests/trace_allocator.h'])
+test_ad_reach_alloc_exe = executable('test_ad_reach_alloc', ['tests/test_ad_reach_alloc.c', 'src/ad_reach.c'], dependencies : [pg_attractor_dep, lift_simd_dep, json_utils_dep], c_args : ['-UNDEBUG', '-D_POSIX_C_SOURCE=200809L', '-include', meson.project_source_root() / 'tests/trace_allocator.h'])
 test('test_ad_reach_alloc', test_ad_reach_alloc_exe)
 
 test('test_lift_backends', python, args : [files('tests/test_lift_backends.py'), meson.current_build_dir()], depends : [pg2adot, pg2pmdot], timeout : 120)

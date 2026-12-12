@@ -119,6 +119,123 @@ def test_seeded_search_replay(tmp_path):
                    ROOT / 'tests/games/strahler_two.pg', options, tmp_path) is not None
 
 
+def test_pm_prefix_floors_replay(tmp_path):
+    import pytest
+
+    build = Path(os.environ.get('STRAHLER_BUILD_DIR', ROOT / 'build'))
+    game = ROOT / 'tests/games/shave_wcwc.pg'
+    trace = tmp_path / 'floors.jsonl'
+    searches = [[], ['--iter-shave'], ['--initial-shave=all'], ['--k=1', '--t=0'],
+                ['--k=1', '--t=0', '--iter-shave', '--repeat-fixed'],
+                ['--search=lexicographic', '--start-k=2', '--start-t=99']]
+    for mode in ('ratio', 'lexicographic', 'table', 'monotone-tab', 'skip-chain', 'skip-chain-tab'):
+        if not mode.startswith('skip-chain'):
+            searches.append([f'--search={mode}'])
+        searches.append([f'--search={mode}', '--iter-shave'])
+    for search in searches:
+        run = subprocess.run([build / 'pg2pmdot', '--format=json', '--stats', '--prefix-floors',
+                              f'--trace={trace}', *search, game], capture_output=True, check=True)
+        events = [json.loads(line) for line in trace.read_bytes().splitlines()]
+        rows = json.loads(run.stdout)['rounds']
+        unresolved = {row['round']: set(row['unresolved']) for row in rows}
+        replay = Replay()
+        for event in events:
+            replay.apply(event)
+            if event.get('player') == 1 and event['round'] in unresolved:
+                assert replay.pm_remaining == unresolved[event['round']]
+        assert events[-1]['result'] == {'rounds': rows[-1]['round'], 'complete': rows[-1]['complete']}
+        phases = events[1:-1]
+        assert len(phases) == 2 * rows[-1]['round']
+        if not search:
+            assert rows[0]['round'] > 1 and phases[0]['round_pair'] == [1, 1]
+            for round_number, wrong in [(1, [1, 0]), (2, [1, 1])]:
+                assert phases[2 * (round_number - 1)]['scheduled_pair'] != wrong
+                replay = Replay()
+                with pytest.raises(AssertionError):
+                    for event in events:
+                        if event.get('round') == round_number:
+                            event = dict(event, scheduled_pair=wrong, round_pair=wrong)
+                        replay.apply(event)
+            for player in (0, 1):
+                for wrong in ([0, -1], [2, 1], [1, 0]):
+                    replay = Replay()
+                    for event in events[:1 + player]:
+                        replay.apply(event)
+                    with pytest.raises(AssertionError):
+                        replay.apply(dict(phases[player], round_pair=wrong))
+        emitted = []
+        for row in rows:
+            for p, tree in enumerate(row['trees']):
+                phase = phases[2 * (row['round'] - 1) + p]
+                assert phase['round_pair'] == [tree['parameters'][key] for key in ('k', 't')]
+                stats = tree['floored_vertices'], tree['floor_seconds']
+                assert stats == (phase['floored_vertices'], phase['floor_seconds'])
+                emitted.append(stats)
+        assert emitted == [(int(n), float(t)) for n, t in
+                           re.findall(rb'floored_vertices=(\d+) floor_seconds=([0-9.]+)', run.stderr)]
+
+    subprocess.run([build / 'pg2pmdot', '--k=5', '--t=1', '--prefix-floors',
+                    f'--trace={trace}', ROOT / 'tests/games/pm_cycle.pg'],
+                   capture_output=True, check=True)
+    header, even, odd, result = map(json.loads, trace.read_bytes().splitlines())
+    assert even['scheduled_pair'] == odd['scheduled_pair'] == [5, 1]
+    assert even['round_pair'] == [2, 1] and odd['round_pair'] == [3, 1]
+    replay = Replay()
+    for event in (header, even, odd, result):
+        replay.apply(event)
+    # Dropping one winning label leaves a residual even at the last fixed host.
+    replay = Replay()
+    assert even['non_top']
+    for event in (header, dict(even, non_top=even['non_top'][1:]), odd):
+        replay.apply(event)
+    with pytest.raises(AssertionError):
+        replay.apply(result)
+
+
+def test_pm_rejects_tampered_result(tmp_path):
+    import pytest
+
+    build = Path(os.environ.get('STRAHLER_BUILD_DIR', ROOT / 'build'))
+    trace = tmp_path / 'terminal.jsonl'
+    subprocess.run([build / 'pg2pmdot', '--prefix-floors', '--iter-shave',
+                    f'--trace={trace}', ROOT / 'tests/games/strahler_two.pg'],
+                   capture_output=True, check=True)
+    header, *phases, result = map(json.loads, trace.read_bytes().splitlines())
+    assert phases[-1]['player'] == 1 and phases[-1]['active_count'] == 0
+    assert result['result'] == {'rounds': 2, 'complete': True}
+    for phase_count, rounds, complete in [(0, 0, True), (2, 1, False), (2, 1, True),
+                                          (3, 2, True), (4, 2, False), (4, 1, True)]:
+        replay = Replay()
+        for event in [header, *phases[:phase_count]]:
+            replay.apply(event)
+        with pytest.raises(AssertionError):
+            replay.apply(dict(result, step=phase_count + 1,
+                              result={'rounds': rounds, 'complete': complete}))
+
+
+def test_pm_rejects_attraction_from_empty_non_top(tmp_path):
+    import pytest
+
+    build = Path(os.environ.get('STRAHLER_BUILD_DIR', ROOT / 'build'))
+    trace = tmp_path / 'partial.jsonl'
+    run = subprocess.run([build / 'pg2pmdot', '--format=json', '--prefix-floors', '--iter-shave',
+                          '--k=1', '--t=0', f'--trace={trace}', ROOT / 'tests/games/strahler_two.pg'],
+                         capture_output=True, check=True)
+    header, even, odd, result = map(json.loads, trace.read_bytes().splitlines())
+    remaining = json.loads(run.stdout)['rounds'][-1]['unresolved']
+    assert remaining and result['result']['complete'] is False
+    assert odd['player'] == 1 and odd['non_top'] == odd['attracted'] == []
+    odd['attracted'] = remaining
+    result['result']['complete'] = True
+
+    replay = Replay()
+    replay.apply(header)
+    replay.apply(even)
+    with pytest.raises(AssertionError):
+        replay.apply(odd)
+        replay.apply(result)
+
+
 def test_scc_probe_replay(tmp_path):
     build = Path(os.environ.get('STRAHLER_BUILD_DIR', ROOT / 'build'))
     for fixture, caps in [('disagree_lifting_strahler.pg', []),

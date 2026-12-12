@@ -17,18 +17,22 @@ typedef struct {
 
 typedef struct {
   PMAlgorithm algorithm;
-  PMParameters parameters;
   PGPlayer player; /* Certified winner; Oink's counter player is 1-player. */
   int depth;
+  bool borrows_order; /* Round results share the solver's vertex order. */
+  bool prefix_floors;
+  PMParameters scheduled; /* Before clamping k to this player's depth. */
+  PMParameters parameters;
   size_t vertex_count;
   size_t active_count;
   PMMeasure *measure;
   size_t *order;
-  bool borrows_order; /* Round results share the solver's vertex order. */
   PGSet region;
   PGSet attracted; /* Incremental removal outside the non-top set. */
   size_t lifts;
   size_t attempts;
+  size_t floored_vertices; /* Excludes vertices already seeded TOP. */
+  double floor_seconds;
 } PMResult;
 
 typedef struct {
@@ -53,9 +57,9 @@ typedef struct {
   /* Precomputed nested table prefix, then the ordinary ratio fallback. */
   bool monotone_table;
   bool verify;
-  /* Internal differential tests can start cold and observe unselected pairs. */
-  bool cold_passes;
-  bool visit_all;
+  bool cold_passes;   /* Differential tests can disable opponent TOP seeds. */
+  bool visit_all;     /* Visit unselected pairs for traces and comparisons. */
+  bool prefix_floors; /* Two local steps on the current Strahler host. */
 } PMOptions;
 
 typedef struct {

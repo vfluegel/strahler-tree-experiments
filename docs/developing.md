@@ -394,8 +394,10 @@ standard input. The default algorithm is attractor-decomposition lifting.
 - `--trace=FILE` writes algorithm events as JSON Lines, leaving DOT and statistics
   unchanged. `--trace-limit=N` sets the event budget (default 1,000,000; zero is
   allowed). Exceeding it stops the solver with status 1 and a final `truncated`
-  event. These options are supported with every `pg2adot` option combination;
-  `pg2pmdot` does not accept them. See [the schema](#algorithm-traces).
+  event. These options are supported with every `pg2adot` option combination.
+  See [the schema](#algorithm-traces). Strahler PM accepts `--trace=FILE` with
+  `--prefix-floors` to record a summary of each player pass. See
+  [bounded PM prefix floors](pm-prefix-floors.md).
 - `--initial-shave=LIST` solves and removes dominions before building either tree.
   Use a comma list of `single` (all remaining priorities have one parity),
   `loops` (winning self-loops, including forced losing-owner loops), and
@@ -921,6 +923,8 @@ is an ordered array, retaining **every** graph DOT would print under
 iterative shaving. `complete` is true exactly when `unresolved` is empty and
 has the same per-round meaning as DOT's complete/partial label. A selected
 player's entry is `{parameters: {k, t, bits, depth}, tree, shaved, attracted}`.
+With `--prefix-floors`, the entry also includes `floored_vertices` and
+`floor_seconds` for that player and round.
 The parameter tuple comes from the solver: `k`/`t` apply to Strahler, `bits`
 to succinct; ignore the other budget fields. `depth` counts measure components.
 `shaved` is the initial preprocessing summary;
