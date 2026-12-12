@@ -37,7 +37,7 @@ from family_benchmarks import pin_binary, pin_file, sha256
 import family_pair_plan
 import gen_host_order
 import kt_maps
-from kt_maps import (BACKENDS, COUNTS, OINK, OPTIONAL, ORDERS, SKIP_CHAIN, apply_record, joint_pair,
+from kt_maps import (BACKENDS, COUNTS, OINK, OPTIONAL, ORDERS, SKIP_CHAIN, ZIELONKA, apply_record, joint_pair,
                      lexicographic_order, retryable_outcome)
 
 DATA = NOTEBOOKS / 'data/kt-heatmap'
@@ -57,7 +57,7 @@ def commands(backends=BACKENDS, *, explicit_plain=()):
     """Expand journal commands. Older pinned binaries used implicit plain passes."""
     specs = {b.name: b for b in decomp.BACKENDS}
     result = {}
-    for name in (*backends, 'zielonka'):
+    for name in dict.fromkeys((*backends, 'zielonka')):
         order = ORDERS.get(name)
         base = name.replace('-floors', '')
         if order:
@@ -262,7 +262,7 @@ def stats_summary(name, path, outcome, vertices, command=()):
                     won[i] += int(values[p])
             elif side in PLAYERS:
                 i = PLAYERS.index(side)
-                if name != 'zielonka':
+                if name not in ZIELONKA:
                     parameters[side] = {key: int(values[key]) for key in fields}
                 if pm:
                     if '-floors' in name:
@@ -279,7 +279,7 @@ def stats_summary(name, path, outcome, vertices, command=()):
     if outcome == 'complete' and (start not in PLAYERS or
                                   (vertices is not None and sum(won) != vertices)):
         raise ValueError('Missing start winner or incomplete winner counts')
-    if name == 'zielonka':
+    if name in ZIELONKA:
         return dict(start_winner=start, won=won)
     if name == 'lifting-adaptive+iter' and len(parameters) == 2:
         height = max(p['H'] for p in parameters.values())
@@ -448,7 +448,7 @@ def skip_reason(info, backend=None):
             return 'PM priority index limit'
         if backend.startswith('lifting') and (maximum + 1) // 2 + 1 >= int_max:
             return 'Strahler host dimension limit'
-        if backend == 'zielonka' and maximum >= (1 << 64) - 1:
+        if backend in ZIELONKA and maximum >= (1 << 64) - 1:
             return 'Zielonka witness bound limit'
     return None
 
@@ -714,18 +714,22 @@ def collect(args, stream, work, check):
         help_result = subprocess.run([binaries[binary], '--help'], capture_output=True, timeout=args.seconds)
         if help_result.returncode == 0 and b'--no-iter-shave' in help_result.stdout:
             explicit_plain.add(binary)
-    # Pin every command so a later invocation can add backends to this journal.
-    flags = commands(SUPPORTED_BACKENDS, explicit_plain=explicit_plain)
-    commands_by_name = {name: [binaries[binary], *opts] for name, (binary, *opts) in flags.items()}
     active = (set(BACKENDS) | set(args.backends) if skipped is None else
               {b for game in selected for b in skipped[game]})
+    flags = commands(SUPPORTED_BACKENDS, explicit_plain=explicit_plain)
+    stream.seek(0)
+    first = stream.readline()
+    header = json.loads(first) if first.endswith(b'\n') else {}
+    if 'zielonka-sym' not in active and 'zielonka-sym' not in header.get('commands', {}):
+        del flags['zielonka-sym']
+    commands_by_name = {name: [binaries[binary], *opts] for name, (binary, *opts) in flags.items()}
     preflight({b: cmd for b, cmd in commands_by_name.items() if b == 'zielonka' or b in active},
               pins, args, check)
     config = dict(schema=2, set=args.set, seconds=args.seconds, jobs=args.jobs, memory_bytes=MEMORY,
                   scratch_bytes=args.scratch_bytes, reserve_bytes=RESERVE,
                   expected_games=COUNTS[args.set], commands=flags, binaries=stamps,
                   pm_backend='simd', machine=keiren.machine_info(), metadata_seconds=args.seconds,
-                  collector_sha256={path.name: collector_digest(path) for path in
+                  collector_sha256={path.name: collector_digest(path, commands=flags) for path in
                                     map(Path, (__file__, keiren.__file__, decomp.__file__, kt_maps.__file__,
                                                family_pair_plan.__file__, gen_host_order.__file__))})
     if args.set == 'syntcomp':
@@ -748,6 +752,10 @@ def collect(args, stream, work, check):
     if skipped is not None:
         config['priority_skip_targets'] = {g: list(skipped[g]) for g in sorted(selected)}
         config['only_skipped_in_sha256'] = source_digest
+    elif not first:
+        config['backends'] = list(args.backends)
+    elif 'backends' in header:
+        config['backends'] = header['backends']
     checkpoints, runs = resume(stream, config)
     failed_archives = []
 
@@ -794,7 +802,8 @@ def main():
     parser.add_argument('--set', required=True, choices=COUNTS)
     parser.add_argument('--validate', action='store_true', help='check and summarize the journal offline')
     parser.add_argument('--backends', nargs='+', choices=SUPPORTED_BACKENDS,
-                        help='default: the four standard backends, or all recorded backends for backfill and validation')
+                        help='default: the four standard backends for collection, all recorded backends for '
+                             'backfill, or the journal selection for validation')
     parser.add_argument('--seconds', type=int, default=60)
     parser.add_argument('--jobs', type=int, choices=(1, 2), default=1)
     parser.add_argument('--output', type=Path, help=f'JSONL file (default {DATA.relative_to(ROOT)}/SET.jsonl)')
@@ -819,11 +828,22 @@ def main():
     output = args.output or DATA / f'{args.set}.jsonl'
     if args.validate:
         catalog = kt_maps.release_games(args.set)
-        header, runs = kt_maps.read_recording(output, args.set, strict=True, catalog=catalog, backends=explicit)
+        header, runs = kt_maps.read_recording(output, args.set, strict=True, catalog=catalog,
+                                              backends=explicit, include_standard=False)
         if header is None:
             sys.exit(f'{output.name}: no data yet')
+        if not explicit:
+            if 'backends' in header:
+                runs = {b: runs.get(b, {}) for b in header['backends']}
+            else:
+                # Legacy command tables pinned optional solvers even when they were never selected.
+                standard = {b: {} for b in BACKENDS if b in header.get('commands', BACKENDS)}
+                runs = standard | runs
         if 'priority_skip_targets' in header:
             complete = supplement_complete(header['priority_skip_targets'], runs, explicit)
+        elif not runs:
+            print('No backend outcomes recorded.')
+            complete = False
         else:
             complete = print_summary(args.set, catalog, header['attempted_games'], runs)
         contradictions = sum(kt_maps.summary(rows)[3] for rows in runs.values())

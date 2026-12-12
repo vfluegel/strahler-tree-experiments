@@ -192,6 +192,47 @@ def test_kt_heatmap_empty_and_missing_journals(tmp_path, monkeypatch, capsys):
     assert namespace['sym_scc_recordings'] == {}
 
 
+def test_kt_heatmap_zielonka_timings(tmp_path, monkeypatch):
+    import kt_maps
+
+    data = tmp_path / 'data/kt-heatmap'
+    data.mkdir(parents=True)
+    header = dict(schema=2, set='keiren', jobs=1, seconds=5, memory_bytes=2 << 30,
+                  commands={b: ['pg2adot', '--algorithm=' + b, '--format=stats'] for b in kt_maps.ZIELONKA})
+    header['commands']['pm-strahler'] = ['pg2pmdot', '--algorithm=strahler', '--format=stats']
+    journal = [header]
+    for game, winner in [('agrees', 'even'), ('disagrees', 'odd')]:
+        common = dict(game=game, attempt=1, pg_sha256='a' * 64)
+        journal.append(dict(common, type='game', vertices=2, preparation='ready', reference={'start_winner': 'even'}))
+        solved = dict(common, outcome='complete', seconds=0.1, start_winner=winner, won=[1, 1])
+        for backend in kt_maps.ZIELONKA:
+            journal.append(dict(solved, backend=backend, final_pair=None))
+        if game == 'agrees':
+            side = dict(k=1, t=1, depth=1)
+            journal.append(dict(solved, backend='pm-strahler', parameters=dict(even=side, odd=side),
+                                pairs_used=None, final_pair=[1, 1]))
+    (data / 'keiren.jsonl').write_text(''.join(json.dumps(row) + '\n' for row in journal))
+    monkeypatch.chdir(tmp_path)
+    tables, displays = {}, []
+
+    def table(headers, rows):
+        tables[headers[0], headers[1]] = {row[0]: dict(zip(headers, row, strict=True)) for row in rows}
+
+    namespace = dict(vars(kt_maps), Path=Path, display=displays.append, Markdown=str, HTML=str, table=table,
+                     release_games=lambda _: {'agrees', 'disagrees'})
+    doc = json.loads((EXAMPLES / '12-kt-heatmap.ipynb').read_bytes())
+    for cell in doc['cells']:
+        if cell['id'] in ('coverage', 'maps'):
+            exec(''.join(cell['source']), namespace)
+    maps = ''.join(displays)
+    assert 'PM · search endpoint' in maps and 'Excluded completions' not in maps
+    for label in ('Zielonka', 'Symmetric Zielonka'):
+        row = tables['Backend', 'Recorded'][label]
+        assert (row['Recorded'], row['Solved'], row['Failed']) == (2, 1, 0)
+        assert tables['Backend', 'Contradictory complete'][label]['Contradictory complete'] == 1
+        assert label not in maps and label not in tables['Visited hosts on completed games', 'Max k visited']
+
+
 def saved_html(cell):
     from xml.etree import ElementTree
     return [ElementTree.fromstring(''.join(html)) for out in cell['outputs']

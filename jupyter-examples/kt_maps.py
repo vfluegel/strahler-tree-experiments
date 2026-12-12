@@ -29,9 +29,11 @@ SKIP_CHAIN['lifting-skip-chain-scc+iter'] = 'skip-chain-scc'
 # Lexicographic order runs one pass per pair: k-major, t from 0 up to t_max.
 LEXICOGRAPHIC = ('pm-strahler-lexicographic', 'lifting-sym-lexicographic', 'lifting-sym-lexicographic+iter')
 EXTRA = ('lifting-adaptive', *LEXICOGRAPHIC)
-OPTIONAL = (*SKIP_CHAIN, *EXTRA, 'pm-strahler-floors')
+ZIELONKA = ('zielonka', 'zielonka-sym')
+OPTIONAL = (*SKIP_CHAIN, *EXTRA, 'pm-strahler-floors', *ZIELONKA)
 ORDERS = SKIP_CHAIN | dict.fromkeys(LEXICOGRAPHIC, 'lexicographic')
 LABELS = {'lifting': 'AD', 'pm-strahler': 'PM', 'lifting-adaptive+iter': 'AD adaptive + iter',
+          'zielonka': 'Zielonka', 'zielonka-sym': 'Symmetric Zielonka',
           'pm-strahler-adaptive+iter': 'PM adaptive + iter',
           **{name: f'{"PM" if name.startswith("pm-") else "AD"} {order} + iter'
              for name, order in SKIP_CHAIN.items()},
@@ -163,6 +165,8 @@ def check_completion(row, vertices, compact_maximum=None, command=()):
             and winner in ('even', 'odd') and won[int(winner == 'odd')] > 0
             and (vertices is None or sum(won) == vertices)):
         raise ValueError(f'Invalid winner counts for {row["game"]}, {name}')
+    if name in ZIELONKA:
+        return
     if not isinstance(parameters, dict) or set(parameters) != {'even', 'odd'}:
         raise ValueError(f'Missing player parameters for {row["game"]}, {name}')
     for side in parameters.values():
@@ -215,6 +219,8 @@ def check_completion(row, vertices, compact_maximum=None, command=()):
 
 
 def check_measurement(row, vertices, maximum, command=()):
+    if row['backend'] in ZIELONKA and (row.get('parameters') is not None or row.get('pairs_used') is not None):
+        raise ValueError(f'Unexpected host parameters for {row["game"]}, {row["backend"]}')
     if row['outcome'] == 'complete':
         check_completion(row, vertices, maximum, command)
     elif SKIP_CHAIN.get(row['backend']) == 'skip-chain-scc':
@@ -306,9 +312,11 @@ def apply_record(checkpoints, runs, row, command=()):
     if extra := row.keys() - measurement_fields:
         raise ValueError(f'Unexpected backend fields for {game}: {sorted(extra)}')
     rows = runs[row['backend']]
-    if ((row['outcome'] == 'complete') != (row['final_pair'] is not None)
+    complete = row['outcome'] == 'complete'
+    needs_pair = complete and row['backend'] not in ZIELONKA
+    if (needs_pair != (row['final_pair'] is not None)
             or (previous['preparation'] == 'ready' and previous.get('reference') is None)
-            or (row['final_pair'] and (not row['pg_sha256'] or previous['preparation'] != 'ready'))):
+            or (complete and (not row['pg_sha256'] or previous['preparation'] != 'ready'))):
         raise ValueError(f'Invalid measurement for {game}, {row["backend"]}')
     check_measurement(row, previous.get('vertices'), previous.get('compact_maximum'), command)
     rows[game] = row | {key: value for key, value in previous.items() if key in CHECKPOINT_METADATA}
@@ -335,29 +343,29 @@ def adjudicate(runs):
                                  else 'backend agreement' if len(complete) > 1 else 'unchecked')
 
 
-def reported_backends(runs, selected=(), recorded=()):
-    # A retry clears a game's outcomes, so a backend can be recorded yet hold none right now.
+def reported_backends(runs, selected=(), included=BACKENDS):
     if selected:
         return {b: runs[b] for b in selected}
-    return {b: rows for b, rows in runs.items() if b in BACKENDS or b in recorded or rows}
+    return {b: rows for b, rows in runs.items() if rows or b in included}
 
 
-def read_recording(path, dataset, *, strict=False, catalog=None, backends=(), snapshot=None):
+def read_recording(path, dataset, *, strict=False, catalog=None, backends=(), snapshot=None, include_standard=True):
     """Replay committed rows. Include games with only a checkpoint in attempted_games."""
     runs = {backend: {} for backend in (*BACKENDS, *backends)}
+    included = set(BACKENDS if include_standard else ())
     if snapshot is None and not path.exists():
-        return None, reported_backends(runs, backends)
+        return None, reported_backends(runs, backends, included)
     with (path.open('rb') if snapshot is None else BytesIO(snapshot)) as stream:
         first = next((line for line in stream if line.strip()), None)
         if first is None:
-            return None, reported_backends(runs, backends)
+            return None, reported_backends(runs, backends, included)
         header = json.loads(first)
         runs.update({b: {} for b in OPTIONAL if b in header.get('commands', {})})
         if header['schema'] not in (1, 2) or header['set'] != dataset:
             raise ValueError(f'Unexpected recording header in {path.name}')
         if catalog is not None and header.get('expected_games', len(catalog)) != len(catalog):
             raise ValueError(f'{path.name}: expected_games differs from the {dataset} release catalog')
-        checkpoints, recorded = {}, set()
+        checkpoints = {}
         for line in stream:
             if not line.endswith(b'\n'):
                 if strict:
@@ -370,7 +378,8 @@ def read_recording(path, dataset, *, strict=False, catalog=None, backends=(), sn
             if header['schema'] == 2:
                 apply_record(checkpoints, runs, row, command)
                 if 'backend' in row:
-                    recorded.add(row['backend'])
+                    # Remember the backend even if a retry clears all its outcomes.
+                    included.add(row['backend'])
             else:  # Historical DOT-timed samples.
                 rows = runs[row['backend']]
                 if row['game'] in rows or (row['outcome'] == 'complete') != (row['final_pair'] is not None):
@@ -382,7 +391,7 @@ def read_recording(path, dataset, *, strict=False, catalog=None, backends=(), sn
                 rows[row['game']] = row
     adjudicate(runs)
     header['attempted_games'] = len(checkpoints) if header['schema'] == 2 else len(set().union(*runs.values()))
-    return header, reported_backends(runs, backends, recorded)
+    return header, reported_backends(runs, backends, included)
 
 
 def read_campaign(path, dataset, *, catalog, backends=(), strict=False):
@@ -423,7 +432,8 @@ def outcomes(rows, expected):
     conversion = sum(n for o, n in raw.items() if o.startswith('conversion ') or o == 'unsupported acceptance')
     memory = raw['out of memory'] + raw['input memory limit']
     return {'Recorded': len(rows), 'Solver runs': sum(r.get('seconds') is not None for r in rows.values()),
-            'Solved': solved, 'Partial': partial, 'Timeout': timeout, 'Failed': failed,
+            'Solved': solved - sum(r.get('winner_check') == 'contradiction' for r in rows.values()),
+            'Partial': partial, 'Timeout': timeout, 'Failed': failed,
             'Conversion': conversion, 'Memory': memory, 'Crash': raw['crash'],
             'Other failures': failed - conversion - memory - raw['crash'], 'Missing': expected - len(rows)}
 
