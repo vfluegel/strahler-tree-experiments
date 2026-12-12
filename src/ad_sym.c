@@ -33,19 +33,51 @@ typedef struct {
   PGSet checked;
   ADSymStats *stats;
   ADTrace *trace;
-  size_t (*trace_paths)[AD_PATH_CAPACITY];
 } Sym;
 
-static void rank_nodes(ADLiftTree const *tree, Ordinal *ordinals,
-                       size_t const node, size_t *rank) {
-  ordinals[node].regular = (*rank)++;
-  ordinals[node].minus = (*rank)++;
-  for (size_t child = tree->nodes[node].first_child; child != SIZE_MAX;
-       child = tree->nodes[child].next_sibling) {
-    rank_nodes(tree, ordinals, child, rank);
-    (*rank)++;
+/* Both rank checks and final labelling use the same depth-first order. */
+static size_t number_positions(ADLiftTree *tree, Ordinal *ordinals) {
+  size_t position = 0, index = 0;
+  for (;;) {
+    ADLiftNode *node = &tree->nodes[index];
+    if (ordinals) {
+      ordinals[index].regular = position++;
+      ordinals[index].minus = position++;
+    } else {
+      node->regular = position++;
+      node->minus_inf = position++;
+      tree->positions[node->regular] =
+          (ADPosition){AD_POS_REGULAR, true, node->level, index};
+      tree->positions[node->minus_inf] =
+          (ADPosition){AD_POS_MINUS_INF, node->level != 0,
+                       node->level ? node->level - 1 : 0, index};
+    }
+    if (node->first_child != SIZE_MAX) {
+      index = node->first_child;
+      continue;
+    }
+    for (;;) {
+      if (ordinals) {
+        ordinals[index].after = position;
+      } else {
+        node->after = position;
+      }
+      if (index == 0) {
+        return position;
+      }
+      if (!ordinals) {
+        tree->positions[position] =
+            (ADPosition){AD_POS_PLUS, true, node->level + 1, index};
+      }
+      position++;
+      if (node->next_sibling != SIZE_MAX) {
+        index = node->next_sibling;
+        break;
+      }
+      index = node->parent;
+      node = &tree->nodes[index];
+    }
   }
-  ordinals[node].after = *rank;
 }
 
 /* Rebuild on every host growth. In particular, appending a sibling changes
@@ -56,7 +88,7 @@ static ADReach *rank_view(Sym *state, PGSet const *domain,
       pg_set_count(domain) < 64 || !pg_subgame_is_total(state->game, domain)) {
     return nullptr;
   }
-  ADLiftTree const *tree = state->tree + player;
+  ADLiftTree *tree = state->tree + player;
   if (tree->node_count > SIZE_MAX / sizeof(Ordinal)) {
     return nullptr;
   }
@@ -65,8 +97,7 @@ static ADReach *rank_view(Sym *state, PGSet const *domain,
     if (ordinals == nullptr) {
       return nullptr;
     }
-    size_t rank = 0;
-    rank_nodes(tree, ordinals, 0, &rank);
+    (void)number_positions(tree, ordinals);
     free(state->ordinals[player]);
     state->ordinals[player] = ordinals;
     state->generation[player] = tree->node_count;
@@ -149,12 +180,14 @@ static void sym_error(ADLiftError *error, char const *message) {
   bool const success =
       pg_attractor(state->game, domain, target, player, result);
   if (success && state->trace != nullptr) {
-    size_t storage[AD_PATH_CAPACITY];
-    ADTracePath const path =
-        ad_trace_host_path(state->tree + player, node, storage);
-    AD_TRACE(state->trace, .kind = AD_TRACE_ATTRACTOR, .player = player,
-             .path = path, .name = kind, .target = target, .vertices = result,
-             .subgame = domain);
+    ad_trace_host_event(state->trace, state->tree + player, node,
+                        (ADTraceEvent){.kind = AD_TRACE_ATTRACTOR,
+                                       .player = player,
+                                       .name = kind,
+                                       .target = target,
+                                       .vertices = result,
+                                       .subgame = domain},
+                        nullptr, 0);
   }
   return success && (state->trace == nullptr || !state->trace->failed);
 }
@@ -217,12 +250,15 @@ static void sym_error(ADLiftError *error, char const *message) {
       return false;
     }
     if (state->trace != nullptr) {
-      size_t storage[AD_PATH_CAPACITY];
-      ADTracePath const path =
-          ad_trace_host_path(state->tree + player, label.node, storage);
-      AD_TRACE(state->trace, .kind = AD_TRACE_ATTRACTOR, .player = player,
-               .path = path, .name = "side", .target = &state->lower,
-               .vertices = &attracted, .subgame = domain, .safe = &state->safe);
+      ad_trace_host_event(state->trace, state->tree + player, label.node,
+                          (ADTraceEvent){.kind = AD_TRACE_ATTRACTOR,
+                                         .player = player,
+                                         .name = "side",
+                                         .target = &state->lower,
+                                         .vertices = &attracted,
+                                         .subgame = domain,
+                                         .safe = &state->safe},
+                          nullptr, 0);
       if (state->trace->failed) {
         pg_set_destroy(&attracted);
         return false;
@@ -306,13 +342,15 @@ done:
     return false;
   }
   if (state->trace != nullptr) {
-    size_t storage[AD_PATH_CAPACITY];
-    ADTracePath const path =
-        ad_trace_host_path(state->tree + player, node, storage);
-    AD_TRACE(state->trace, .kind = AD_TRACE_CHECK, .player = player,
-             .path = path, .subgame = domain, .valid = *valid,
-             .name = *valid ? "valid restricted labelling"
-                            : "restricted labelling condition fails");
+    ad_trace_host_event(
+        state->trace, state->tree + player, node,
+        (ADTraceEvent){.kind = AD_TRACE_CHECK,
+                       .player = player,
+                       .subgame = domain,
+                       .valid = *valid,
+                       .name = *valid ? "valid restricted labelling"
+                                      : "restricted labelling condition fails"},
+        nullptr, 0);
   }
   return state->trace == nullptr || !state->trace->failed;
 }
@@ -449,187 +487,229 @@ static void set_side(Sym *state, PGSet const *vertices, PGPlayer const player,
   }
 }
 
-[[nodiscard]] static bool solve(Sym *state, PGSet *domain, PGPlayer player,
-                                size_t node, size_t opponent_node);
+typedef struct SymFrame {
+  struct SymFrame *parent;
+  PGSet *domain;
+  PGPlayer player;
+  size_t node, opponent_node, child;
+  PGSet target, top, subgame, side;
+} SymFrame;
+typedef enum {
+  SYM_ENTER,
+  SYM_ITERATE,
+  SYM_DESCEND,
+  SYM_RETURN,
+  SYM_DONE,
+  SYM_ERROR
+} SymStep;
 
-/* Algorithms 8/9, with players exchanged on alternating levels. domain is
- * owned by the caller and becomes the returned separator for this player. */
-[[nodiscard]] static bool solve_impl(Sym *state, PGSet *domain,
-                                     PGPlayer const player, size_t const node,
-                                     size_t const opponent_node) {
+static SymStep sym_enter(Sym *state, SymFrame *frame) {
+  if (state->trace) {
+    ad_trace_host_event(
+        state->trace, state->tree + frame->player, frame->node,
+        (ADTraceEvent){.kind = AD_TRACE_CALL,
+                       .player = frame->player,
+                       .h = state->tree[frame->player].nodes[frame->node].level,
+                       .subgame = frame->domain},
+        state->tree + (1 - frame->player), frame->opponent_node);
+    if (state->trace->failed) {
+      return SYM_ERROR;
+    }
+  }
   state->stats->calls++;
-  PGPlayer const opponent = (PGPlayer)(1 - player);
-  assert(pg_subgame_is_total(state->game, domain));
+  PGPlayer const opponent = (PGPlayer)(1 - frame->player);
+  assert(pg_subgame_is_total(state->game, frame->domain));
   bool higher_side = false;
-  for (size_t vertex = pg_set_next(domain, 0); vertex != SIZE_MAX;
-       vertex = pg_set_next(domain, vertex + 1)) {
-    assert(in_core(state, player, node, vertex));
+  for (size_t vertex = pg_set_next(frame->domain, 0); vertex != SIZE_MAX;
+       vertex = pg_set_next(frame->domain, vertex + 1)) {
+    assert(in_core(state, frame->player, frame->node, vertex));
     Label const label = state->labels[opponent][vertex];
     int const order = compare(state->tree + opponent, label,
-                              (Label){opponent_node, AD_POS_PLUS});
+                              (Label){frame->opponent_node, AD_POS_PLUS});
     assert(compare(state->tree + opponent, label,
-                   (Label){opponent_node, AD_POS_REGULAR}) >= 0 &&
+                   (Label){frame->opponent_node, AD_POS_REGULAR}) >= 0 &&
            order <= 0);
     higher_side |= order == 0;
   }
   state->stats->higher_side_calls += higher_side;
   bool valid = false;
-  if (!is_ad(state, domain, player, node, &valid)) {
-    return false;
+  if (!is_ad(state, frame->domain, frame->player, frame->node, &valid)) {
+    return SYM_ERROR;
   }
   if (valid) {
-    set_side(state, domain, opponent, opponent_node);
-    return true;
+    set_side(state, frame->domain, opponent, frame->opponent_node);
+    return SYM_DONE;
   }
-  if (!is_ad(state, domain, opponent, opponent_node, &valid)) {
-    return false;
+  if (!is_ad(state, frame->domain, opponent, frame->opponent_node, &valid)) {
+    return SYM_ERROR;
   }
   if (valid) {
-    set_side(state, domain, player, node);
-    pg_set_clear(domain);
-    return true;
+    set_side(state, frame->domain, frame->player, frame->node);
+    pg_set_clear(frame->domain);
+    return SYM_DONE;
   }
-  size_t child = SIZE_MAX;
-  if (!first_child(state, opponent, opponent_node, &child)) {
-    return false;
+  if (!first_child(state, opponent, frame->opponent_node, &frame->child)) {
+    return SYM_ERROR;
   }
-  PGSet target = {0};
-  PGSet top = {0};
-  PGSet subgame = {0};
-  PGSet side = {0};
-  if (!pg_set_init(&target, state->game->vertex_count) ||
-      !pg_set_init(&subgame, state->game->vertex_count)) {
-    goto failure;
+  if (!pg_set_init(&frame->target, state->game->vertex_count) ||
+      !pg_set_init(&frame->subgame, state->game->vertex_count)) {
+    return SYM_ERROR;
   }
-  while (child != SIZE_MAX && !pg_set_empty(domain)) {
-    pg_set_clear(&target);
-    for (size_t vertex = pg_set_next(domain, 0); vertex != SIZE_MAX;
-         vertex = pg_set_next(domain, vertex + 1)) {
-      if (state->game->vertices[vertex].priority ==
-          state->tree[player].nodes[node].level) {
-        pg_set_add(&target, vertex);
-      }
+  return SYM_ITERATE;
+}
+
+static SymStep sym_iteration(Sym *state, SymFrame *frame) {
+  PGPlayer opponent = (PGPlayer)(1 - frame->player);
+  if (frame->child == SIZE_MAX || pg_set_empty(frame->domain)) {
+    return SYM_DONE;
+  }
+  pg_set_clear(&frame->target);
+  for (size_t vertex = pg_set_next(frame->domain, 0); vertex != SIZE_MAX;
+       vertex = pg_set_next(frame->domain, vertex + 1)) {
+    if (state->game->vertices[vertex].priority ==
+        state->tree[frame->player].nodes[frame->node].level) {
+      pg_set_add(&frame->target, vertex);
     }
-    if (!attract(state, domain, &target, player, &top, node, "top") ||
-        !move(state, domain, player, node, AD_POS_MINUS_INF, &top)) {
-      goto failure;
+  }
+  if (!attract(state, frame->domain, &frame->target, frame->player, &frame->top,
+               frame->node, "top") ||
+      !move(state, frame->domain, frame->player, frame->node, AD_POS_MINUS_INF,
+            &frame->top)) {
+    return SYM_ERROR;
+  }
+  pg_set_clear(&frame->target);
+  for (size_t vertex = pg_set_next(&frame->top, 0); vertex != SIZE_MAX;
+       vertex = pg_set_next(&frame->top, vertex + 1)) {
+    if (in_core(state, opponent, frame->child, vertex)) {
+      pg_set_add(&frame->target, vertex);
     }
-    pg_set_clear(&target);
-    for (size_t vertex = pg_set_next(&top, 0); vertex != SIZE_MAX;
-         vertex = pg_set_next(&top, vertex + 1)) {
-      if (in_core(state, opponent, child, vertex)) {
-        pg_set_add(&target, vertex);
-      }
+  }
+  set_side(state, &frame->target, opponent, frame->child);
+  pg_set_clear(&frame->subgame);
+  for (size_t vertex = pg_set_next(frame->domain, 0); vertex != SIZE_MAX;
+       vertex = pg_set_next(frame->domain, vertex + 1)) {
+    if (in_core(state, opponent, frame->child, vertex)) {
+      pg_set_add(&frame->subgame, vertex);
     }
-    set_side(state, &target, opponent, child);
-    pg_set_clear(&subgame);
-    for (size_t vertex = pg_set_next(domain, 0); vertex != SIZE_MAX;
-         vertex = pg_set_next(domain, vertex + 1)) {
-      if (in_core(state, opponent, child, vertex)) {
-        pg_set_add(&subgame, vertex);
-      }
-    }
-    /* Close stale children to total traps; see docs/symmetric.md for the
-     * corrected Lemma 8.2.1 entry invariant and the upper-bound argument. */
-    pg_set_clear(&target);
-    pg_set_union_into(&target, domain);
-    pg_set_subtract_into(&target, &subgame);
-    PGSet escaping = {0};
-    if (!attract(state, domain, &target, player, &escaping, node, "side")) {
-      goto failure;
-    }
-    pg_set_intersect_into(&escaping, &subgame);
-    set_side(state, &escaping, opponent, child);
-    pg_set_subtract_into(&subgame, &escaping);
+  }
+  /* Close stale children to total traps; see docs/symmetric.md for the
+   * corrected Lemma 8.2.1 entry invariant and the upper-bound argument. */
+  pg_set_clear(&frame->target);
+  pg_set_union_into(&frame->target, frame->domain);
+  pg_set_subtract_into(&frame->target, &frame->subgame);
+  PGSet escaping = {0};
+  if (!attract(state, frame->domain, &frame->target, frame->player, &escaping,
+               frame->node, "side")) {
     pg_set_destroy(&escaping);
-    if ((!pg_set_empty(&subgame) &&
-         !solve(state, &subgame, opponent, child, node)) ||
-        !attract(state, domain, &subgame, opponent, &side, child, "side") ||
-        !move(state, domain, opponent, child, AD_POS_PLUS, &side)) {
-      goto failure;
+    return SYM_ERROR;
+  }
+  pg_set_intersect_into(&escaping, &frame->subgame);
+  set_side(state, &escaping, opponent, frame->child);
+  pg_set_subtract_into(&frame->subgame, &escaping);
+  pg_set_destroy(&escaping);
+  return pg_set_empty(&frame->subgame) ? SYM_RETURN : SYM_DESCEND;
+}
+
+static SymStep sym_return(Sym *state, SymFrame *frame) {
+  PGPlayer opponent = (PGPlayer)(1 - frame->player);
+  bool valid = false;
+  if (!attract(state, frame->domain, &frame->subgame, opponent, &frame->side,
+               frame->child, "side") ||
+      !move(state, frame->domain, opponent, frame->child, AD_POS_PLUS,
+            &frame->side)) {
+    return SYM_ERROR;
+  }
+  pg_set_clear(&frame->target);
+  for (size_t vertex = pg_set_next(&frame->side, 0); vertex != SIZE_MAX;
+       vertex = pg_set_next(&frame->side, vertex + 1)) {
+    if (in_core(state, frame->player, frame->node, vertex)) {
+      pg_set_add(&frame->target, vertex);
     }
-    pg_set_clear(&target);
-    for (size_t vertex = pg_set_next(&side, 0); vertex != SIZE_MAX;
-         vertex = pg_set_next(&side, vertex + 1)) {
-      if (in_core(state, player, node, vertex)) {
-        pg_set_add(&target, vertex);
-      }
+  }
+  set_side(state, &frame->target, frame->player, frame->node);
+  pg_set_subtract_into(frame->domain, &frame->side);
+  /* Alg. 8 line 27 means G_{i+1}, as required by Lemma 8.2.1(c). */
+  if (state->memory) {
+    if (!is_ad(state, frame->domain, frame->player, frame->node, &valid)) {
+      return SYM_ERROR;
     }
-    set_side(state, &target, player, node);
-    pg_set_subtract_into(domain, &side);
-    /* Alg. 8 line 27 means G_{i+1}, as required by Lemma 8.2.1(c). */
-    if (state->memory) {
-      if (!is_ad(state, domain, player, node, &valid)) {
-        goto failure;
-      }
-      if (valid) {
-        set_side(state, domain, opponent, opponent_node);
+    if (valid) {
+      set_side(state, frame->domain, opponent, frame->opponent_node);
+      return SYM_DONE;
+    }
+  }
+  if (!next_sibling(state, opponent, frame->child, &frame->child)) {
+    return SYM_ERROR;
+  }
+  return SYM_ITERATE;
+}
+
+/* Algorithms 8/9 alternate players. The child modifies the suspended frame's
+ * subgame in place, returning its separator to the next smallMove. */
+static bool solve(Sym *state, PGSet *domain, PGPlayer player, size_t node,
+                  size_t opponent_node) {
+  SymFrame root = {.domain = domain,
+                   .player = player,
+                   .node = node,
+                   .opponent_node = opponent_node};
+  SymFrame *frame = &root;
+  SymStep step = SYM_ENTER;
+  for (;;) {
+    switch (step) {
+    case SYM_ENTER:
+      step = sym_enter(state, frame);
+      break;
+    case SYM_ITERATE:
+      step = sym_iteration(state, frame);
+      break;
+    case SYM_RETURN:
+      step = sym_return(state, frame);
+      break;
+    case SYM_DESCEND: {
+      SymFrame *child = calloc(1, sizeof(*child));
+      if (child == nullptr) {
+        step = SYM_ERROR;
         break;
       }
+      *child = (SymFrame){.parent = frame,
+                          .domain = &frame->subgame,
+                          .player = (PGPlayer)(1 - frame->player),
+                          .node = frame->child,
+                          .opponent_node = frame->node};
+      frame = child;
+      step = SYM_ENTER;
+      break;
     }
-    if (!next_sibling(state, opponent, child, &child)) {
-      goto failure;
+    case SYM_DONE:
+    case SYM_ERROR: {
+      if (step == SYM_DONE && state->trace) {
+        ad_trace_host_event(state->trace, state->tree + frame->player,
+                            frame->node,
+                            (ADTraceEvent){.kind = AD_TRACE_RETURN,
+                                           .player = frame->player,
+                                           .vertices = frame->domain},
+                            nullptr, 0);
+        if (state->trace->failed) {
+          step = SYM_ERROR;
+        }
+      }
+      SymFrame *parent = frame->parent;
+      pg_set_destroy(&frame->target);
+      pg_set_destroy(&frame->top);
+      pg_set_destroy(&frame->subgame);
+      pg_set_destroy(&frame->side);
+      if (parent == nullptr) {
+        return step == SYM_DONE;
+      }
+      free(frame);
+      frame = parent;
+      if (step == SYM_DONE) {
+        step = SYM_RETURN;
+      }
+      break;
+    }
     }
   }
-  pg_set_destroy(&target);
-  pg_set_destroy(&top);
-  pg_set_destroy(&subgame);
-  pg_set_destroy(&side);
-  return true;
-
-failure:
-  pg_set_destroy(&target);
-  pg_set_destroy(&top);
-  pg_set_destroy(&subgame);
-  pg_set_destroy(&side);
-  return false;
-}
-
-[[nodiscard]] static bool solve(Sym *state, PGSet *domain,
-                                PGPlayer const player, size_t const node,
-                                size_t const opponent_node) {
-  ADTracePath paths[2] = {0};
-  if (state->trace != nullptr) {
-    paths[player] = ad_trace_host_path(state->tree + player, node,
-                                       state->trace_paths[player]);
-    paths[1 - player] =
-        ad_trace_host_path(state->tree + (1 - player), opponent_node,
-                           state->trace_paths[1 - player]);
-    AD_TRACE(state->trace, .kind = AD_TRACE_CALL, .player = player,
-             .h = state->tree[player].nodes[node].level, .path = paths[player],
-             .paths = {paths[0], paths[1]}, .subgame = domain);
-    if (state->trace->failed) {
-      return false;
-    }
-  }
-  bool const success = solve_impl(state, domain, player, node, opponent_node);
-  if (success && state->trace != nullptr) {
-    paths[player] = ad_trace_host_path(state->tree + player, node,
-                                       state->trace_paths[player]);
-    AD_TRACE(state->trace, .kind = AD_TRACE_RETURN, .player = player,
-             .path = paths[player], .vertices = domain);
-  }
-  return success && (state->trace == nullptr || !state->trace->failed);
-}
-
-/* Flatten only the nodes actually visited by Algorithm 8, or the supplied
- * finite host, to reuse the labelling verifier and classic materializer. */
-static void flatten(ADLiftTree *tree, size_t const index, size_t *position) {
-  ADLiftNode *node = tree->nodes + index;
-  node->regular = (*position)++;
-  tree->positions[node->regular] =
-      (ADPosition){AD_POS_REGULAR, true, node->level, index};
-  node->minus_inf = (*position)++;
-  tree->positions[node->minus_inf] =
-      (ADPosition){AD_POS_MINUS_INF, node->level != 0,
-                   node->level == 0 ? 0 : node->level - 1, index};
-  for (size_t child = node->first_child; child != SIZE_MAX;
-       child = tree->nodes[child].next_sibling) {
-    flatten(tree, child, position);
-    tree->positions[(*position)++] =
-        (ADPosition){AD_POS_PLUS, true, node->level - 1, child};
-  }
-  node->after = *position;
 }
 
 [[nodiscard]] static bool
@@ -654,13 +734,11 @@ sym_solve_trace(PGGame const *game, PGSet const *domain,
     sym_error(error, "invalid symmetric solver input");
     return false;
   }
-  size_t trace_paths[2][AD_PATH_CAPACITY];
   Sym state = {.game = game,
                .memory = hosts == nullptr,
                .arity = pg_set_count(domain),
                .stats = stats,
-               .trace = trace,
-               .trace_paths = trace_paths};
+               .trace = trace};
   PGSet separator = {0};
   uint64_t maximum = 0;
   for (size_t vertex = pg_set_next(domain, 0); vertex != SIZE_MAX;
@@ -669,8 +747,8 @@ sym_solve_trace(PGGame const *game, PGSet const *domain,
       maximum = game->vertices[vertex].priority;
     }
   }
-  if (maximum > 1024) {
-    sym_error(error, "priority depth exceeds the safe recursion depth");
+  if (maximum == UINT64_MAX) {
+    sym_error(error, "opponent root level exceeds UINT64_MAX");
     return false;
   }
   if (!pg_set_clone(&separator, domain) ||
@@ -693,7 +771,7 @@ sym_solve_trace(PGGame const *game, PGSet const *domain,
       if (host->nodes == nullptr || host->node_count == 0 ||
           host->node_count > SIZE_MAX / (3 * sizeof(ADPosition)) ||
           host->player != player || host->nodes[0].level < maximum ||
-          host->nodes[0].level > 1025) {
+          host->nodes[0].level % 2 != player) {
         sym_error(error, "invalid symmetric host");
         goto failure;
       }
@@ -766,8 +844,7 @@ sym_solve_trace(PGGame const *game, PGSet const *domain,
       ad_lift_labelling_destroy(&labelling);
       goto failure;
     }
-    size_t position = 0;
-    flatten(tree, 0, &position);
+    size_t position = number_positions(tree, nullptr);
     tree->top = position;
     tree->positions[position] = (ADPosition){.kind = AD_POS_TOP};
     for (size_t vertex = 0; vertex < game->vertex_count; vertex++) {
@@ -821,6 +898,7 @@ sym_solve_trace(PGGame const *game, PGSet const *domain,
     ad_lift_labelling_destroy(&labelling);
     if (!success) {
       sym_error(error, verify_error.message);
+      free(verify_error.long_path);
       goto failure;
     }
     AD_TRACE(trace, .kind = AD_TRACE_PHASE, .player = (PGPlayer)player,
@@ -842,6 +920,7 @@ sym_solve_trace(PGGame const *game, PGSet const *domain,
     ADVerifyError verify_error = {0};
     if (!ad_result_verify_partial(game, domain, result, &verify_error)) {
       sym_error(error, verify_error.message);
+      free(verify_error.long_path);
       goto failure;
     }
   }

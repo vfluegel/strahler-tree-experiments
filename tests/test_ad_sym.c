@@ -238,7 +238,7 @@ static void invalid_inputs(void) {
       !ad_sym_solve(&game, &domain, nullptr, true, nullptr, nullptr, &error));
   ADLiftTree hosts[2] = {0};
   assert(!ad_sym_solve(&game, &domain, hosts, true, &result, nullptr, &error));
-  game.vertices[0].priority = 1025;
+  game.vertices[0].priority = UINT64_MAX;
   assert(
       !ad_sym_solve(&game, &domain, nullptr, true, &result, nullptr, &error));
   game.vertices[0].priority = 0;

@@ -140,11 +140,6 @@ static void test_literal_priority_gap(void) {
   assert(metrics.nodes == 4);
   assert(metrics.height == 4);
 
-  ADResult rejected = {0};
-  ZielonkaError error = {0};
-  assert(!zielonka_decompose(&game, &domain, 1025, &rejected, &error));
-  assert(error.message[0] != '\0');
-
   ad_result_destroy(&result);
   pg_set_destroy(&domain);
   pg_game_destroy(&game);
@@ -237,7 +232,6 @@ static void test_solver_errors(void) {
   PGSet wrong_size = {0};
   assert(!zielonka_decompose(&game, &wrong_size, 2, &result, &error));
   assert(!zielonka_decompose(&game, &domain, UINT64_MAX, &result, &error));
-  assert(!zielonka_decompose(&game, &domain, 1025, &result, nullptr));
   assert(!zielonka_decompose(&game, &domain, 1, &result, &error));
   assert(strstr(error.message, "bound or totality") != nullptr);
   assert(result.region[0].words == nullptr &&
@@ -277,10 +271,32 @@ static void test_solver_errors(void) {
   pg_game_destroy(&game);
 }
 
+/* A literal bound keeps the game tiny while forcing one live call per level
+ * and a unary witness on return. */
+static void test_deep_stack(void) {
+  PGGame game = parse("0 0 0 0;");
+  PGSet domain = {0};
+  assert(pg_set_init(&domain, 1));
+  pg_set_fill(&domain);
+  ADResult result = {0};
+  ZielonkaStats stats = {0};
+  assert(zielonka_decompose_stats(&game, &domain, 32768, &result, &stats,
+                                  nullptr));
+  assert(stats.calls == 32769);
+  assert(ad_result_verify_complete(&game, &domain, &result, nullptr));
+  assert(ad_tree_relative_verify(&game, &domain, result.decomposition[0],
+                                 nullptr));
+  assert(ad_tree_metrics(result.decomposition[0]).height == 16385);
+  ad_result_destroy(&result);
+  pg_set_destroy(&domain);
+  pg_game_destroy(&game);
+}
+
 int main(void) {
   test_basic_games();
   test_ordered_two_children();
   test_literal_priority_gap();
+  test_deep_stack();
   test_tree_relative_top_partition();
   test_random_reference_agreement();
   test_solver_errors();

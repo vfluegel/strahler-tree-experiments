@@ -1478,6 +1478,9 @@ if python3.found()
     args : [files('tests/test_gen_keiren.py'), meson.current_build_dir()],
     suite : 'python', timeout : 120,
     depends : [pg2adot, pg2pmdot, pms2dot])
+  test('priority-limits', python3,
+    args : [files('tests/test_priority_limits.py'), pg2adot, pg2pmdot],
+    suite : 'python')
   # Exit 77 skips this live oracle unless OINK_BIN is set at test time.
   test('oink-oracle', python3,
     args : [files('scripts/compare_oink.py'), pg2pmdot,
@@ -1487,6 +1490,11 @@ endif
 
 trace_check = executable('trace_check', 'tests/trace_check.c',
   dependencies : [ad_tree_dep, pg_preprocess_dep], c_args : ['-UNDEBUG'])
+test('trace_check_long_path', run_single_test,
+  args : [trace_check, files('tests/golden/trace_check_long_path.out'),
+    meson.current_build_dir() / 'trace_check_long_path.out',
+    '@' + meson.project_source_root() / 'tests/trees/rejected-chain.witness',
+    files('tests/games/even_loop.pg'), '0'])
 trace_count_pg2adot = executable('trace_count_pg2adot', ['src/pg2adot.c', 'src/pg2adot_command.c'],
   dependencies : [ad_lift_dep, zielonka_dep, ad_tree_dot_dep, cli_version_dep, pg_preprocess_dep],
   c_args : ['-UNDEBUG', '-DAD_TRACE_COUNT_ONLY'])
@@ -1601,7 +1609,7 @@ if python_option.enabled()
   python_module = import('python').find_installation(pure : true)
   python_module.install_sources(
     'python/strahler/__init__.py', 'python/strahler/_native.py',
-    'python/strahler/_replay.py', 'python/strahler/_widget_state.py',
+    'python/strahler/_replay.py', 'python/strahler/_tree_json.py', 'python/strahler/_widget_state.py',
     'python/strahler/widgets.py', 'scripts/gen_host_order.py', subdir : 'strahler',
     install_tag : 'python-runtime')
 endif

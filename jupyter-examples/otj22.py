@@ -46,9 +46,8 @@ def count_run(text, algorithm, kinds=("labels", "attractor", "call", "check"), *
     live H_16 table small without changing the solver.
     """
     import ctypes as C
-    import json
     import strahler
-    from strahler import _native
+    from strahler import _native, _tree_json
 
     # Reuse the package's ABI-checked loader and signatures for wheel/editable installs.
     library = _native.library()
@@ -67,7 +66,7 @@ def count_run(text, algorithm, kinds=("labels", "attractor", "call", "check"), *
             if prefix in prefixes:
                 counts[prefixes[prefix]] += 1
             if prefix == b'{"event":"phase",':
-                event = json.loads(C.string_at(line, length))
+                event = _tree_json.loads(C.string_at(line, length))
                 if event['phase'] == 't_raised':
                     phases['t'] = event['value']
             return 1
@@ -89,7 +88,7 @@ def count_run(text, algorithm, kinds=("labels", "attractor", "call", "check"), *
         require(library.strahler_game_parse(encoded, len(encoded), C.byref(game), C.byref(error)))
         flags = _native.options(['--trace-limit=10000000'], options, algorithm)
         require(library.strahler_decompose(game, flags, len(flags), observe, None, C.byref(result), C.byref(error)))
-        return counts, json.loads(C.string_at(result)), phases
+        return counts, _tree_json.loads(C.string_at(result)), phases
     finally:
         library.strahler_game_free(game)
         library.strahler_free(result)

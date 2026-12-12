@@ -184,15 +184,15 @@ static void test_shape_differs_from_zielonka(void) {
 }
 
 static void test_priority_bounds(void) {
-  /* Raw priorities above the recursion bound are rejected; compacting them
-   * first, as pg2adot does, makes the game solvable. */
+  /* Raw priorities beyond the signed host cache dimension are rejected;
+   * compacting them first, as pg2adot does, makes the game solvable. */
   PGGame game = parse("0 9 0 1,2,0;\n1 9 1 2,0,1;\n2 1000000000000 1 2,0,1;\n");
   PGSet domain = full_domain(&game);
   ADLiftOptions const options = options_for(AD_LIFT_HOST_FULL, 0);
   ADResult result = {0};
   ADLiftError error = {0};
   assert(!ad_lift_solve(&game, &domain, &options, &result, nullptr, &error));
-  assert(strstr(error.message, "recursion depth") != nullptr);
+  assert(strstr(error.message, "host height") != nullptr);
 
   PGPriorityMap map = {0};
   assert(pg_priority_map_build(&game, &map));

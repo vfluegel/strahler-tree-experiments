@@ -108,6 +108,7 @@ typedef struct {
                       &verify_error)) {
     solve_error(solver->error, "%s labelling verification failed: %s",
                 player_name(player), verify_error.message);
+    free(verify_error.long_path);
     goto failure;
   }
   if (!ad_lift_materialize(solver->game, host, &labelling, &root,
@@ -123,6 +124,7 @@ typedef struct {
                                 &verify_error))) {
     solve_error(solver->error, "%s materialized tree verification failed: %s",
                 player_name(player), verify_error.message);
+    free(verify_error.long_path);
     goto failure;
   }
 
@@ -169,7 +171,11 @@ check_strahler_budget(Solver *solver, PGPlayer const player, size_t const k,
                       size_t const t, bool const report) {
   ADLiftPlayerStats *shape = solver->stats->player + player;
   size_t const height = shape->height;
-  /* The priority bound keeps height small, and t < 64. */
+  if (height >= INT_MAX) {
+    solve_error(solver->error,
+                "Strahler host height exceeds the int cache dimension");
+    return HOST_FAILED;
+  }
   unsigned const leaves = stree_count_leaves((int)k, (int)t, (int)height);
   if (leaves == 0) {
     solve_error(solver->error, "failed to count the leaves of U^%zu_{%zu,%zu}",
@@ -638,8 +644,8 @@ solve_once(PGGame const *game, PGSet const *domain, PGSet const *host_domain,
       maximum = game->vertices[vertex].priority;
     }
   }
-  if (maximum > AD_LIFT_MAX_PRIORITY) {
-    solve_error(error, "priority depth exceeds the safe recursion depth");
+  if (maximum == UINT64_MAX || maximum / 2 + maximum % 2 + 1 > SIZE_MAX) {
+    solve_error(error, "host levels exceed their integer representation");
     ad_result_destroy(result);
     return false;
   }
@@ -880,6 +886,7 @@ parameter_scc_probe(ADSearch *search, PGGame const *game, PGSet const *domain) {
       if (!ad_result_verify_partial(game, &remaining, result, &verification)) {
         solve_error(error, "round verification failed: %s",
                     verification.message);
+        free(verification.long_path);
         goto cleanup;
       }
     }

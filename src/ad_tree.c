@@ -30,13 +30,56 @@ size_t ad_verify_dead_end(PGGame const *game, PGSet const *domain) {
   return SIZE_MAX;
 }
 
-static void child_error(ADVerifyError *error, size_t const index) {
-  if (error != nullptr && error->path_length < AD_PATH_CAPACITY) {
-    memmove(error->path + 1, error->path,
-            error->path_length * sizeof(error->path[0]));
-    error->path[0] = index;
-    error->path_length++;
+size_t *ad_verify_resize_path(ADVerifyError *error, size_t length) {
+  bool const was_inline = error->long_path == nullptr;
+  if (length == 0 ||
+      (was_inline && length <= sizeof(error->path) / sizeof(error->path[0]))) {
+    free(error->long_path);
+    error->long_path = nullptr;
+    error->path_length = length;
+    return error->path;
   }
+  size_t *indices = length <= SIZE_MAX / sizeof(*indices)
+                        ? realloc(error->long_path, length * sizeof(*indices))
+                        : nullptr;
+  if (!indices) {
+    /* A suffix on its own cannot identify a node from the root. */
+    error->path_length = 0;
+    error->condition = AD_VERIFY_MEMORY;
+    (void)snprintf(error->message, sizeof(error->message),
+                   "failed to allocate verifier path");
+    return nullptr;
+  }
+  if (was_inline) {
+    memcpy(indices, error->path, error->path_length * sizeof(*indices));
+  }
+  error->long_path = indices;
+  error->path_length = length;
+  return indices;
+}
+
+void ad_verify_prepend(ADVerifyError *error, size_t index) {
+  if (error) {
+    size_t length = error->path_length;
+    size_t *path = ad_verify_resize_path(error, length + 1);
+    if (path) {
+      memmove(path + 1, path, length * sizeof(*path));
+      path[0] = index;
+    }
+  }
+}
+
+bool ad_verify_push(ADVerifyErrors *errors, size_t index) {
+  PUSH_OR(errors->path, errors->path_length, errors->path_capacity, index,
+          return false);
+  return true;
+}
+
+void ad_verify_free_items(ADVerifyError *items, size_t count) {
+  for (size_t i = 0; i < count; i++) {
+    free(items[i].long_path);
+  }
+  free(items);
 }
 
 static size_t difference(PGSet const *left, PGSet const *right) {
@@ -61,23 +104,51 @@ ADNode *ad_node_create(PGPlayer const player, uint64_t const priority_bound,
     free(node);
     return nullptr;
   }
+  node->strahler = 1;
   node->player = player;
   node->priority_bound = priority_bound;
   return node;
 }
 
-void ad_node_destroy(ADNode *node) {
-  if (node == nullptr) {
-    return;
+void ad_walk_next(ADWalk *walk, ADNode const *root) {
+  ADNode const *node = walk->node;
+  if (!walk->exiting) {
+    if (node->child_count) {
+      walk->node = node->children[0].subtree;
+      walk->depth++;
+    } else {
+      walk->exiting = true;
+    }
+  } else if (node == root) {
+    walk->node = nullptr;
+  } else if (node->sibling_index + 1 < node->parent->child_count) {
+    walk->node = node->parent->children[node->sibling_index + 1].subtree;
+    walk->exiting = false;
+  } else {
+    walk->node = node->parent;
+    walk->depth--;
   }
-  pg_set_destroy(&node->top_attractor);
-  for (size_t index = 0; index < node->child_count; index++) {
-    pg_set_destroy(&node->children[index].trap);
-    pg_set_destroy(&node->children[index].attractor);
-    ad_node_destroy(node->children[index].subtree);
+}
+
+void ad_node_destroy(ADNode *root) {
+  ADNode *node = root;
+  while (node != nullptr) {
+    if (node->child_count != 0) {
+      ADChild *child = &node->children[--node->child_count];
+      pg_set_destroy(&child->trap);
+      pg_set_destroy(&child->attractor);
+      if (child->subtree != nullptr) {
+        child->subtree->parent = node;
+        node = child->subtree;
+      }
+    } else {
+      ADNode *parent = node == root ? nullptr : node->parent;
+      pg_set_destroy(&node->top_attractor);
+      free(node->children);
+      free(node);
+      node = parent;
+    }
   }
-  free(node->children);
-  free(node);
 }
 
 bool ad_node_append_child(ADNode *parent, ADChild *child) {
@@ -93,7 +164,22 @@ bool ad_node_append_child(ADNode *parent, ADChild *child) {
     parent->children = growth.data;
     parent->child_capacity = growth.capacity;
   }
+  child->subtree->parent = parent;
+  child->subtree->sibling_index = parent->child_count;
   parent->children[parent->child_count++] = *child;
+  /* Only a growing child can change an ancestor's Strahler number. */
+  for (ADNode *node = child->subtree; node->parent; node = node->parent) {
+    ADNode *ancestor = node->parent;
+    size_t old = ancestor->strahler;
+    if (node->strahler > ancestor->max_child_strahler) {
+      ancestor->max_child_strahler = ancestor->strahler = node->strahler;
+    } else if (node->strahler == ancestor->max_child_strahler) {
+      ancestor->strahler = node->strahler + 1;
+    }
+    if (ancestor->strahler == old) {
+      break;
+    }
+  }
   *child = (ADChild){0};
   return true;
 }
@@ -118,38 +204,16 @@ void ad_result_destroy(ADResult *result) {
 }
 
 ADTreeMetrics ad_tree_metrics(ADNode const *root) {
-  if (root == nullptr) {
-    return (ADTreeMetrics){0};
-  }
-  ADTreeMetrics result = {.nodes = 1, .height = 1};
-  if (root->child_count == 0) {
-    result.leaves = 1;
-    result.strahler = 1;
-    return result;
-  }
-
-  size_t maximum_strahler = 0;
-  size_t maximum_count = 0;
-  for (size_t index = 0; index < root->child_count; index++) {
-    ADTreeMetrics const child = ad_tree_metrics(root->children[index].subtree);
-    if (SIZE_MAX - result.nodes < child.nodes ||
-        SIZE_MAX - result.leaves < child.leaves) {
-      return (ADTreeMetrics){0};
-    }
-    result.nodes += child.nodes;
-    result.leaves += child.leaves;
-    if (child.height >= result.height) {
-      result.height = child.height + 1;
-    }
-    if (child.strahler > maximum_strahler) {
-      maximum_strahler = child.strahler;
-      maximum_count = 1;
-    } else if (child.strahler == maximum_strahler) {
-      maximum_count++;
+  ADTreeMetrics result = {.strahler = root ? root->strahler : 0};
+  for (ADWalk walk = {.node = root}; walk.node; ad_walk_next(&walk, root)) {
+    if (!walk.exiting) {
+      result.nodes++;
+      if (walk.depth + 1 > result.height) {
+        result.height = walk.depth + 1;
+      }
+      result.leaves += walk.node->child_count == 0;
     }
   }
-  result.strahler =
-      maximum_count >= 2 ? maximum_strahler + 1 : maximum_strahler;
   return result;
 }
 
@@ -243,8 +307,13 @@ bool ad_verify_collect(ADVerifyErrors *errors, ADVerifyError *error,
     return false;
   }
   errors->edges = edges;
-  error->path_length = errors->path_length;
-  memcpy(error->path, errors->path, errors->path_length * sizeof(*error->path));
+  size_t *path = ad_verify_resize_path(error, errors->path_length);
+  if (!path) {
+    return false;
+  }
+  if (errors->path_length) {
+    memcpy(path, errors->path, errors->path_length * sizeof(*path));
+  }
   items[count] = *error;
   edges[count][0] = from;
   edges[count][1] = to;
@@ -285,9 +354,10 @@ static size_t attractor_witness(PGGame const *game, PGSet const *domain,
   return SIZE_MAX;
 }
 
-[[nodiscard]] static bool verify_node(PGGame const *game, PGSet const *domain,
-                                      ADNode const *root, ADVerifyError *error,
-                                      ADVerifyErrors *errors) {
+[[nodiscard]] static bool verify_top(PGGame const *game, PGSet const *domain,
+                                     ADNode const *root, ADVerifyError *error,
+                                     ADVerifyErrors *errors, PGSet *residual,
+                                     bool *skip) {
   /* A valid alpha/d node stores Attr_alpha^W(priority d) as its top
    * attractor. In the remaining domain, every child is a nonempty opponent
    * trap with priorities at most d-2 and a verified alpha/(d-2) subtree. Its
@@ -298,6 +368,7 @@ static size_t attractor_witness(PGGame const *game, PGSet const *domain,
       root->top_attractor.bit_count != game->vertex_count) {
     ad_verify_error(error, AD_VERIFY_NODE, SIZE_MAX,
                     "invalid decomposition node metadata");
+    *skip = true;
     return ad_verify_collect(errors, error, SIZE_MAX, SIZE_MAX);
   }
   if (!priorities_at_most(game, domain, root->priority_bound)) {
@@ -311,9 +382,8 @@ static size_t attractor_witness(PGGame const *game, PGSet const *domain,
 
   PGSet target = {0};
   PGSet expected = {0};
-  PGSet residual = {0};
   if (!pg_set_init(&target, game->vertex_count) ||
-      !pg_set_clone(&residual, domain)) {
+      !pg_set_clone(residual, domain)) {
     ad_verify_error(error, AD_VERIFY_MEMORY, SIZE_MAX,
                     "failed to allocate verifier sets");
     goto failure;
@@ -340,7 +410,7 @@ static size_t attractor_witness(PGGame const *game, PGSet const *domain,
                            to))
       goto failure;
   }
-  pg_set_subtract_into(&residual, &root->top_attractor);
+  pg_set_subtract_into(residual, &root->top_attractor);
 
   if (root->priority_bound < 2 && root->child_count != 0) {
     ad_verify_error(error, AD_VERIFY_CHILD_BOUND, SIZE_MAX,
@@ -348,111 +418,181 @@ static size_t attractor_witness(PGGame const *game, PGSet const *domain,
     if (!ad_verify_collect(errors, error, SIZE_MAX, SIZE_MAX)) {
       goto failure;
     }
-    goto done;
+    *skip = true;
   }
-  for (size_t index = 0; index < root->child_count; index++) {
-    if (errors != nullptr) {
-      errors->path[errors->path_length++] = index;
-    }
-    ADChild const *child = root->children + index;
-    if (pg_set_empty(&child->trap) || !pg_set_subset(&child->trap, &residual) ||
-        !trap_conditions(game, &residual, &child->trap, root->player)) {
-      ad_verify_error(error, AD_VERIFY_TRAP,
-                      trap_witness(game, &residual, &child->trap, root->player),
-                      "a child is not a nonempty opponent trap");
-      if (errors == nullptr) {
-        child_error(error, index);
-      }
-      size_t vertex = error == nullptr ? SIZE_MAX : error->vertex;
-      size_t to = witness_edge(game, &residual, &child->trap, vertex, false);
-      if (!ad_verify_collect(errors, error, to == SIZE_MAX ? SIZE_MAX : vertex,
-                             to))
-        goto failure;
-    }
-    uint64_t const child_bound = root->priority_bound - 2;
-    if (!priorities_at_most(game, &child->trap, child_bound)) {
-      ad_verify_error(error, AD_VERIFY_PRIORITY,
-                      priority_violation(game, &child->trap, child_bound),
-                      "a child priority exceeds its bound");
-      if (errors == nullptr) {
-        child_error(error, index);
-      }
-      if (!ad_verify_collect(errors, error, SIZE_MAX, SIZE_MAX)) {
-        goto failure;
-      }
-    }
-    if (child->subtree == nullptr || child->subtree->player != root->player ||
-        child->subtree->priority_bound != child_bound) {
-      ad_verify_error(error, AD_VERIFY_CHILD, SIZE_MAX,
-                      "invalid recursive child decomposition");
-      if (errors == nullptr) {
-        child_error(error, index);
-      }
-      if (!ad_verify_collect(errors, error, SIZE_MAX, SIZE_MAX)) {
-        goto failure;
-      }
-    } else if ((errors == nullptr || pg_subgame_is_total(game, &child->trap)) &&
-               !verify_node(game, &child->trap, child->subtree, error,
-                            errors)) {
-      if (errors == nullptr) {
-        child_error(error, index);
-      }
-      goto failure;
-    }
-    if (errors != nullptr && (!pg_subgame_is_total(game, &residual) ||
-                              !pg_set_subset(&child->trap, &residual))) {
-      errors->path_length--;
-      continue;
-    }
-    PGSet child_attractor = {0};
-    if (!pg_attractor(game, &residual, &child->trap, root->player,
-                      &child_attractor)) {
-      ad_verify_error(error, AD_VERIFY_MEMORY, SIZE_MAX,
-                      "failed to allocate the child attractor");
-      child_error(error, index);
-      goto failure;
-    }
-    if (!pg_set_equal(&child_attractor, &child->attractor)) {
-      ad_verify_error(error, AD_VERIFY_ATTRACTOR,
-                      difference(&child_attractor, &child->attractor),
-                      "a stored child attractor is incorrect");
-      size_t vertex = error == nullptr ? SIZE_MAX : error->vertex;
-      size_t to =
-          attractor_witness(game, &residual, &child->trap, &child_attractor,
-                            &child->attractor, vertex, root->player);
-      if (errors == nullptr) {
-        child_error(error, index);
-      }
-      if (!ad_verify_collect(errors, error, to == SIZE_MAX ? SIZE_MAX : vertex,
-                             to)) {
-        pg_set_destroy(&child_attractor);
-        goto failure;
-      }
-    }
-    pg_set_subtract_into(&residual, &child_attractor);
-    pg_set_destroy(&child_attractor);
-    if (errors != nullptr) {
-      errors->path_length--;
-    }
-  }
-  if (!pg_set_empty(&residual)) {
-    ad_verify_error(error, AD_VERIFY_PARTITION, pg_set_next(&residual, 0),
-                    "child attractors do not cover the subgame Gᵢ");
-    if (!ad_verify_collect(errors, error, SIZE_MAX, SIZE_MAX)) {
-      goto failure;
-    }
-  }
-
-done:
   pg_set_destroy(&target);
   pg_set_destroy(&expected);
-  pg_set_destroy(&residual);
   return true;
-
 failure:
   pg_set_destroy(&target);
   pg_set_destroy(&expected);
-  pg_set_destroy(&residual);
+  return false;
+}
+
+static bool verify_child(PGGame const *game, PGSet *residual,
+                         ADNode const *root, size_t index, ADVerifyError *error,
+                         ADVerifyErrors *errors, bool *descend) {
+  if (errors && !ad_verify_push(errors, index)) {
+    ad_verify_error(error, AD_VERIFY_MEMORY, SIZE_MAX,
+                    "failed to allocate verifier path");
+    return false;
+  }
+  ADChild const *child = root->children + index;
+  if (pg_set_empty(&child->trap) || !pg_set_subset(&child->trap, residual) ||
+      !trap_conditions(game, residual, &child->trap, root->player)) {
+    ad_verify_error(error, AD_VERIFY_TRAP,
+                    trap_witness(game, residual, &child->trap, root->player),
+                    "a child is not a nonempty opponent trap");
+    if (errors == nullptr) {
+      ad_verify_prepend(error, index);
+    }
+    size_t vertex = error == nullptr ? SIZE_MAX : error->vertex;
+    size_t to = witness_edge(game, residual, &child->trap, vertex, false);
+    if (!ad_verify_collect(errors, error, to == SIZE_MAX ? SIZE_MAX : vertex,
+                           to))
+      return false;
+  }
+  uint64_t const child_bound = root->priority_bound - 2;
+  if (!priorities_at_most(game, &child->trap, child_bound)) {
+    ad_verify_error(error, AD_VERIFY_PRIORITY,
+                    priority_violation(game, &child->trap, child_bound),
+                    "a child priority exceeds its bound");
+    if (errors == nullptr) {
+      ad_verify_prepend(error, index);
+    }
+    if (!ad_verify_collect(errors, error, SIZE_MAX, SIZE_MAX)) {
+      return false;
+    }
+  }
+  if (child->subtree == nullptr || child->subtree->player != root->player ||
+      child->subtree->priority_bound != child_bound) {
+    ad_verify_error(error, AD_VERIFY_CHILD, SIZE_MAX,
+                    "invalid recursive child decomposition");
+    if (errors == nullptr) {
+      ad_verify_prepend(error, index);
+    }
+    if (!ad_verify_collect(errors, error, SIZE_MAX, SIZE_MAX)) {
+      return false;
+    }
+  } else {
+    *descend = errors == nullptr || pg_subgame_is_total(game, &child->trap);
+  }
+  return true;
+}
+
+static bool verify_child_attractor(PGGame const *game, PGSet *residual,
+                                   ADNode const *root, size_t index,
+                                   ADVerifyError *error,
+                                   ADVerifyErrors *errors) {
+  ADChild const *child = root->children + index;
+  if (errors != nullptr && (!pg_subgame_is_total(game, residual) ||
+                            !pg_set_subset(&child->trap, residual))) {
+    errors->path_length--;
+    return true;
+  }
+  PGSet child_attractor = {0};
+  if (!pg_attractor(game, residual, &child->trap, root->player,
+                    &child_attractor)) {
+    ad_verify_error(error, AD_VERIFY_MEMORY, SIZE_MAX,
+                    "failed to allocate the child attractor");
+    ad_verify_prepend(error, index);
+    return false;
+  }
+  if (!pg_set_equal(&child_attractor, &child->attractor)) {
+    ad_verify_error(error, AD_VERIFY_ATTRACTOR,
+                    difference(&child_attractor, &child->attractor),
+                    "a stored child attractor is incorrect");
+    size_t vertex = error == nullptr ? SIZE_MAX : error->vertex;
+    size_t to =
+        attractor_witness(game, residual, &child->trap, &child_attractor,
+                          &child->attractor, vertex, root->player);
+    if (errors == nullptr) {
+      ad_verify_prepend(error, index);
+    }
+    if (!ad_verify_collect(errors, error, to == SIZE_MAX ? SIZE_MAX : vertex,
+                           to)) {
+      pg_set_destroy(&child_attractor);
+      return false;
+    }
+  }
+  pg_set_subtract_into(residual, &child_attractor);
+  pg_set_destroy(&child_attractor);
+  if (errors != nullptr) {
+    errors->path_length--;
+  }
+  return true;
+}
+
+static bool verify_node(PGGame const *game, PGSet const *domain,
+                        ADNode const *root, ADVerifyError *error,
+                        ADVerifyErrors *errors) {
+  typedef struct {
+    ADNode const *node;
+    size_t index;
+    PGSet residual;
+  } Frame;
+  Frame frame = {.node = root};
+  Frame *stack = nullptr;
+  size_t depth = 0, capacity = 0;
+  bool entering = true, returning = false;
+  for (;;) {
+    bool skip = false;
+    if (entering && !verify_top(game, domain, frame.node, error, errors,
+                                &frame.residual, &skip)) {
+      goto failure;
+    }
+    entering = false;
+    if (skip || frame.index == frame.node->child_count) {
+      if (!skip && !pg_set_empty(&frame.residual)) {
+        ad_verify_error(error, AD_VERIFY_PARTITION,
+                        pg_set_next(&frame.residual, 0),
+                        "child attractors do not cover the subgame Gᵢ");
+        if (!ad_verify_collect(errors, error, SIZE_MAX, SIZE_MAX)) {
+          goto failure;
+        }
+      }
+      pg_set_destroy(&frame.residual);
+      if (depth == 0) {
+        free(stack);
+        return true;
+      }
+      frame = stack[--depth];
+      returning = true;
+    }
+    if (!returning) {
+      bool descend = false;
+      if (!verify_child(game, &frame.residual, frame.node, frame.index, error,
+                        errors, &descend)) {
+        goto failure;
+      }
+      if (descend) {
+        ADChild const *child = &frame.node->children[frame.index];
+        PUSH_OR(stack, depth, capacity, frame, goto memory_failure);
+        domain = &child->trap;
+        frame = (Frame){.node = child->subtree};
+        entering = true;
+        continue;
+      }
+    }
+    returning = false;
+    if (!verify_child_attractor(game, &frame.residual, frame.node,
+                                frame.index++, error, errors)) {
+      goto failure;
+    }
+  }
+memory_failure:
+  ad_verify_error(error, AD_VERIFY_MEMORY, SIZE_MAX,
+                  "failed to allocate verifier stack");
+failure:
+  pg_set_destroy(&frame.residual);
+  while (depth) {
+    frame = stack[--depth];
+    if (errors == nullptr) {
+      ad_verify_prepend(error, frame.index);
+    }
+    pg_set_destroy(&frame.residual);
+  }
+  free(stack);
   return false;
 }
 
@@ -515,11 +655,10 @@ bool ad_tree_relative_parts(PGGame const *game, PGSet const *outer,
   return true;
 }
 
-[[nodiscard]] static bool verify_tree_relative_node(PGGame const *game,
-                                                    PGSet const *outer,
-                                                    PGSet const *core,
-                                                    ADNode const *root,
-                                                    ADVerifyError *error) {
+[[nodiscard]] static bool
+verify_relative_top(PGGame const *game, PGSet const *outer, PGSet const *core,
+                    ADNode const *root, ADVerifyError *error, PGSet *residual,
+                    PGSet *side) {
   if (root == nullptr || root->player > PG_ODD ||
       root->priority_bound % 2 != (uint64_t)root->player ||
       root->top_attractor.bit_count != game->vertex_count ||
@@ -555,7 +694,6 @@ bool ad_tree_relative_parts(PGGame const *game, PGSet const *outer,
 
   ADTreeRelativeParts parts = {0};
   PGSet expected = {0};
-  PGSet residual = {0};
   if (!ad_tree_relative_parts(game, outer, core, root, &parts) ||
       !pg_attractor(game, core, &parts.highest, root->player, &expected)) {
     ad_verify_error(error, AD_VERIFY_MEMORY, SIZE_MAX,
@@ -582,70 +720,124 @@ bool ad_tree_relative_parts(PGGame const *game, PGSet const *outer,
   }
   pg_set_destroy(&expected);
 
-  if (!pg_set_clone(&residual, outer)) {
+  if (!pg_set_clone(residual, outer)) {
     ad_verify_error(error, AD_VERIFY_MEMORY, SIZE_MAX,
                     "failed to allocate tree-relative verifier sets");
     goto failure;
   }
-  pg_set_subtract_into(&residual, &parts.highest);
-  pg_set_subtract_into(&residual, &parts.top);
+  pg_set_subtract_into(residual, &parts.highest);
+  pg_set_subtract_into(residual, &parts.top);
 
   if (root->priority_bound < 2 && root->child_count != 0) {
     ad_verify_error(error, AD_VERIFY_CHILD_BOUND, SIZE_MAX,
                     "a tree-relative bound below two cannot have children");
     goto failure;
   }
-  for (size_t index = 0; index < root->child_count; index++) {
-    ADChild const *child = root->children + index;
-    uint64_t const child_bound = root->priority_bound - 2;
-    if (pg_set_empty(&child->attractor) ||
-        !pg_set_subset(&child->attractor, &residual) ||
-        !trap_conditions(game, &residual, &child->attractor, root->player)) {
-      ad_verify_error(
-          error, AD_VERIFY_TRAP,
-          trap_witness(game, &residual, &child->attractor, root->player),
-          "a tree-relative child region is not an opponent trap");
-      child_error(error, index);
-      goto failure;
-    }
-    if (pg_set_empty(&child->trap) ||
-        !pg_set_subset(&child->trap, &child->attractor)) {
-      ad_verify_error(
-          error, AD_VERIFY_TRAP,
-          trap_witness(game, &child->attractor, &child->trap, root->player),
-          "a tree-relative child core leaves its region or is empty");
-      child_error(error, index);
-      goto failure;
-    }
-    if (child->subtree == nullptr || child->subtree->player != root->player ||
-        child->subtree->priority_bound != child_bound ||
-        !verify_tree_relative_node(game, &child->attractor, &child->trap,
-                                   child->subtree, error)) {
-      if (error == nullptr || error->message[0] == '\0') {
-        ad_verify_error(error, AD_VERIFY_CHILD, SIZE_MAX,
-                        "invalid recursive tree-relative child");
-      }
-      child_error(error, index);
-      goto failure;
-    }
-    pg_set_subtract_into(&residual, &child->attractor);
-  }
-  if (!pg_set_equal(&residual, &parts.side)) {
-    ad_verify_error(error, AD_VERIFY_PARTITION,
-                    difference(&residual, &parts.side),
-                    "tree-relative regions do not partition the outer domain");
-    goto failure;
-  }
-
+  pg_set_move(side, &parts.side);
   ad_tree_relative_parts_destroy(&parts);
   pg_set_destroy(&expected);
-  pg_set_destroy(&residual);
   return true;
-
 failure:
   ad_tree_relative_parts_destroy(&parts);
   pg_set_destroy(&expected);
-  pg_set_destroy(&residual);
+  return false;
+}
+
+static bool verify_relative_child(PGGame const *game, PGSet const *residual,
+                                  ADNode const *root, size_t index,
+                                  ADVerifyError *error) {
+  ADChild const *child = root->children + index;
+  uint64_t const child_bound = root->priority_bound - 2;
+  if (pg_set_empty(&child->attractor) ||
+      !pg_set_subset(&child->attractor, residual) ||
+      !trap_conditions(game, residual, &child->attractor, root->player)) {
+    ad_verify_error(
+        error, AD_VERIFY_TRAP,
+        trap_witness(game, residual, &child->attractor, root->player),
+        "a tree-relative child region is not an opponent trap");
+    ad_verify_prepend(error, index);
+    return false;
+  }
+  if (pg_set_empty(&child->trap) ||
+      !pg_set_subset(&child->trap, &child->attractor)) {
+    ad_verify_error(
+        error, AD_VERIFY_TRAP,
+        trap_witness(game, &child->attractor, &child->trap, root->player),
+        "a tree-relative child core leaves its region or is empty");
+    ad_verify_prepend(error, index);
+    return false;
+  }
+  if (child->subtree == nullptr || child->subtree->player != root->player ||
+      child->subtree->priority_bound != child_bound) {
+    if (error == nullptr || error->message[0] == '\0') {
+      ad_verify_error(error, AD_VERIFY_CHILD, SIZE_MAX,
+                      "invalid recursive tree-relative child");
+    }
+    ad_verify_prepend(error, index);
+    return false;
+  }
+  return true;
+}
+
+static bool verify_tree_relative_node(PGGame const *game, PGSet const *outer,
+                                      PGSet const *core, ADNode const *root,
+                                      ADVerifyError *error) {
+  typedef struct {
+    ADNode const *node;
+    size_t index;
+    PGSet residual, side;
+  } Frame;
+  Frame *stack = nullptr;
+  Frame frame = {.node = root};
+  size_t depth = 0, capacity = 0;
+  for (;;) {
+    if (frame.index == 0 &&
+        !verify_relative_top(game, outer, core, frame.node, error,
+                             &frame.residual, &frame.side)) {
+      goto failure;
+    }
+    if (frame.index < frame.node->child_count) {
+      size_t index = frame.index++;
+      if (!verify_relative_child(game, &frame.residual, frame.node, index,
+                                 error)) {
+        goto failure;
+      }
+      ADChild const *child = &frame.node->children[index];
+      pg_set_subtract_into(&frame.residual, &child->attractor);
+      PUSH_OR(stack, depth, capacity, frame, goto memory_failure);
+      frame = (Frame){.node = child->subtree};
+      outer = &child->attractor;
+      core = &child->trap;
+      continue;
+    }
+    if (!pg_set_equal(&frame.residual, &frame.side)) {
+      ad_verify_error(
+          error, AD_VERIFY_PARTITION, difference(&frame.residual, &frame.side),
+          "tree-relative regions do not partition the outer domain");
+      goto failure;
+    }
+    pg_set_destroy(&frame.residual);
+    pg_set_destroy(&frame.side);
+    if (depth == 0) {
+      free(stack);
+      return true;
+    }
+    frame = stack[--depth];
+  }
+memory_failure:
+  ad_verify_error(error, AD_VERIFY_MEMORY, SIZE_MAX,
+                  "failed to allocate tree-relative verifier stack");
+failure:
+  for (;;) {
+    pg_set_destroy(&frame.residual);
+    pg_set_destroy(&frame.side);
+    if (!depth) {
+      break;
+    }
+    frame = stack[--depth];
+    ad_verify_prepend(error, frame.index - 1);
+  }
+  free(stack);
   return false;
 }
 
@@ -832,9 +1024,9 @@ bool ad_result_verify_complete(PGGame const *game, PGSet const *domain,
 /* The strict verifier compares stored sets exactly. Restrict once, then reuse
  * its conditions, keeping empty-core/nonempty-side children as actual errors.
  */
-[[nodiscard]] static ADNode *restrict_node(PGSet const *subgame,
-                                           ADNode const *root,
-                                           ADVerifyError *error, bool collect) {
+[[nodiscard]] static ADNode *restrict_top(PGSet const *subgame,
+                                          ADNode const *root,
+                                          ADVerifyError *error, bool collect) {
   if (root == nullptr || root->player > PG_ODD ||
       (!collect && root->priority_bound % 2 != (uint64_t)root->player) ||
       root->top_attractor.bit_count != subgame->bit_count ||
@@ -852,30 +1044,52 @@ bool ad_result_verify_complete(PGGame const *game, PGSet const *domain,
   }
   pg_set_union_into(&copy->top_attractor, &root->top_attractor);
   pg_set_intersect_into(&copy->top_attractor, subgame);
-  for (size_t index = 0; index < root->child_count; index++) {
-    ADChild const *source = root->children + index;
+  return copy;
+}
+
+static ADNode *restrict_node(PGSet const *subgame, ADNode const *root,
+                             ADVerifyError *error, bool collect) {
+  ADNode *result = restrict_top(subgame, root, error, collect);
+  if (!result) {
+    return nullptr;
+  }
+  ADNode *copy = result;
+  ADNode const *node = root;
+  size_t index = 0;
+  for (;;) {
+    if (index == node->child_count) {
+      if (node == root) {
+        return result;
+      }
+      index = node->sibling_index + 1;
+      node = node->parent;
+      copy = copy->parent;
+      continue;
+    }
+    ADChild const *source = node->children + index;
     if (source->trap.bit_count != subgame->bit_count ||
         source->attractor.bit_count != subgame->bit_count) {
       ad_verify_error(error, AD_VERIFY_NODE, SIZE_MAX,
                       "invalid child set dimensions");
-      child_error(error, index);
+      ad_verify_prepend(error, index);
       goto failure;
     }
     if (!child_in_subgame(source, subgame)) {
+      index++;
       continue;
     }
-    if (!collect && root->priority_bound < 2) {
+    if (!collect && node->priority_bound < 2) {
       ad_verify_error(error, AD_VERIFY_CHILD_BOUND, SIZE_MAX,
                       "a bound below two cannot have child traps");
       goto failure;
     }
     if (!collect &&
         (source->subtree == nullptr ||
-         source->subtree->player != root->player ||
-         source->subtree->priority_bound != root->priority_bound - 2)) {
+         source->subtree->player != node->player ||
+         source->subtree->priority_bound != node->priority_bound - 2)) {
       ad_verify_error(error, AD_VERIFY_CHILD, SIZE_MAX,
                       "invalid recursive child decomposition");
-      child_error(error, index);
+      ad_verify_prepend(error, index);
       goto failure;
     }
     ADChild child = {0};
@@ -887,7 +1101,7 @@ bool ad_result_verify_complete(PGGame const *game, PGSet const *domain,
     }
     pg_set_intersect_into(&child.trap, subgame);
     pg_set_intersect_into(&child.attractor, subgame);
-    child.subtree = restrict_node(subgame, source->subtree, error, collect);
+    child.subtree = restrict_top(subgame, source->subtree, error, collect);
     if (child.subtree == nullptr) {
       goto child_failure;
     }
@@ -896,17 +1110,23 @@ bool ad_result_verify_complete(PGGame const *game, PGSet const *domain,
                       "failed to append restricted child");
       goto child_failure;
     }
+    copy = copy->children[copy->child_count - 1].subtree;
+    node = source->subtree;
+    index = 0;
     continue;
   child_failure:
     pg_set_destroy(&child.trap);
     pg_set_destroy(&child.attractor);
     ad_node_destroy(child.subtree);
-    child_error(error, index);
+    ad_verify_prepend(error, index);
     goto failure;
   }
-  return copy;
 failure:
-  ad_node_destroy(copy);
+  while (node != root) {
+    ad_verify_prepend(error, node->sibling_index);
+    node = node->parent;
+  }
+  ad_node_destroy(result);
   return nullptr;
 }
 
@@ -915,8 +1135,9 @@ static void restore_check_path(PGSet const *subgame, ADNode const *original,
   if (error == nullptr) {
     return;
   }
+  size_t *path = error->long_path ? error->long_path : error->path;
   for (size_t level = 0; level < error->path_length; level++) {
-    size_t const selected = error->path[level];
+    size_t const selected = path[level];
     size_t index = 0;
     size_t kept = 0;
     while (index < original->child_count) {
@@ -928,7 +1149,7 @@ static void restore_check_path(PGSet const *subgame, ADNode const *original,
       }
       index++;
     }
-    error->path[level] = index;
+    path[level] = index;
     original = original->children[index].subtree;
   }
 }
@@ -986,20 +1207,22 @@ bool ad_tree_check_all(PGGame const *game, PGSet const *subgame,
   if (root == nullptr || root->player != player ||
       !pg_subgame_is_total(game, subgame)) {
     bool const valid = ad_tree_check(game, subgame, player, root, &error);
-    return valid || ad_verify_collect(errors, &error, SIZE_MAX, SIZE_MAX);
+    bool ok = valid || ad_verify_collect(errors, &error, SIZE_MAX, SIZE_MAX);
+    free(error.long_path);
+    return ok;
   }
   ADNode *restricted = restrict_node(subgame, root, &error, true);
   if (restricted == nullptr) {
-    if (error.condition == AD_VERIFY_MEMORY) {
-      return false;
-    }
-    return ad_verify_collect(errors, &error, SIZE_MAX, SIZE_MAX);
+    bool ok = ad_verify_collect(errors, &error, SIZE_MAX, SIZE_MAX);
+    free(error.long_path);
+    return ok;
   }
   size_t start = errors->count;
   bool ok = verify_node(game, subgame, restricted, &error, errors);
   for (size_t i = start; i < errors->count; i++) {
     restore_check_path(subgame, root, errors->items + i);
   }
+  free(error.long_path);
   ad_node_destroy(restricted);
   return ok;
 }

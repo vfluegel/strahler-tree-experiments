@@ -61,8 +61,12 @@ bool pm_solve(PGGame const *game, PGSet const *active, PMOptions const *options,
        !options->lexicographic) ||
       (options->repeat_fixed && (!options->fixed || !options->incremental ||
                                  options->algorithm != PM_STRAHLER)) ||
-      game->max_priority >= INT_MAX || !pg_subgame_is_total(game, active)) {
+      !pg_subgame_is_total(game, active)) {
     pm_error(error, "invalid solver arguments");
+    return false;
+  }
+  if (game->max_priority >= INT_MAX) {
+    pm_error(error, "compact maximum priority must fit below INT_MAX");
     return false;
   }
   size_t const vertices = pg_set_count(active);

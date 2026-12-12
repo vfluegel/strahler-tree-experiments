@@ -940,6 +940,7 @@ int pg2adot_command(int argc, char *argv[], CLIIO *io) {
             : ad_result_verify_partial(&game, domain, &result, &verify_error);
     if (!verified) {
       fprintf(io->err, "Verification failed: %s\n", verify_error.message);
+      free(verify_error.long_path);
       status = EXIT_SOLVER;
       goto cleanup;
     }
@@ -951,6 +952,7 @@ int pg2adot_command(int argc, char *argv[], CLIIO *io) {
                                      &verify_error)) {
           fprintf(io->err, "Tree-relative verification failed: %s\n",
                   verify_error.message);
+          free(verify_error.long_path);
           status = EXIT_SOLVER;
           goto cleanup;
         }

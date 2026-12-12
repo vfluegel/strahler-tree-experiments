@@ -93,8 +93,13 @@ static char *string(char const **text) {
 
 void json_input_destroy(JSONValue *value) {
   while (value != nullptr) {
-    JSONValue *next = value->next;
-    json_input_destroy(value->child);
+    if (value->child != nullptr) {
+      JSONValue *child = value->child;
+      value->child = nullptr;
+      value = child;
+      continue;
+    }
+    JSONValue *next = value->next ? value->next : value->parent;
     free(value->string);
     free(value->key);
     free(value);
@@ -115,96 +120,92 @@ JSONValue const *json_member(JSONValue const *object, char const *key) {
   return nullptr;
 }
 
-static JSONValue *parse(char const **text, size_t const depth) {
-  if (depth > 1026) {
-    return nullptr;
-  }
-  space(text);
-  JSONValue *value = calloc(1, sizeof(*value));
-  if (value == nullptr) {
-    return nullptr;
-  }
+static bool scalar(char const **text, JSONValue *value) {
   if (**text == '"') {
     value->kind = J_STRING;
     value->string = string(text);
     if (value->string == nullptr) {
-      goto invalid;
+      return false;
     }
-  } else if (**text == '[' || **text == '{') {
-    bool const object = **text == '{';
-    value->kind = object ? J_OBJECT : J_ARRAY;
-    char const close = object ? '}' : ']';
-    ++*text;
-    space(text);
-    JSONValue **tail = &value->child;
-    if (**text != close) {
-      while (true) {
-        char *key = nullptr;
-        if (object) {
-          key = string(text);
-          if (key == nullptr) {
-            goto invalid;
-          }
-          space(text);
-          if (**text != ':' || json_member(value, key) != nullptr) {
-            free(key);
-            goto invalid;
-          }
-          ++*text;
-        }
-        *tail = parse(text, depth + 1);
-        if (*tail == nullptr) {
-          free(key);
-          goto invalid;
-        }
-        (*tail)->key = key;
-        tail = &(*tail)->next;
-        space(text);
-        if (**text != ',') {
-          break;
-        }
-        ++*text;
-        space(text);
-      }
-    }
-    if (**text != close) {
-      goto invalid;
-    }
-    ++*text;
   } else if (strncmp(*text, "null", 4) == 0) {
     *text += 4;
     value->kind = J_NULL;
   } else if (**text >= '0' && **text <= '9') {
     value->kind = J_NUMBER;
     if (**text == '0' && isdigit((unsigned char)(*text)[1])) {
-      goto invalid;
+      return false;
     }
     while (**text >= '0' && **text <= '9') {
       unsigned const digit = (unsigned)(**text - '0');
       if (value->number > (UINT64_MAX - digit) / 10) {
-        goto invalid;
+        return false;
       }
       value->number = value->number * 10 + digit;
       ++*text;
     }
   } else {
-    goto invalid;
+    return false;
   }
-  return value;
-invalid:
-  json_input_destroy(value);
-  return nullptr;
+  return true;
+}
+
+static char closing(JSONValue const *container) {
+  return container->kind == J_OBJECT ? '}' : ']';
 }
 
 JSONValue *json_parse_input(char const *text) {
   if (text == nullptr) {
     return nullptr;
   }
-  JSONValue *value = parse(&text, 0);
-  space(&text);
-  if (*text != '\0') {
-    json_input_destroy(value);
-    return nullptr;
+  JSONValue *root = nullptr, *parent = nullptr;
+  JSONValue **tail = &root;
+  for (;;) {
+    space(&text);
+    JSONValue *value = calloc(1, sizeof(*value));
+    if (value == nullptr) {
+      break;
+    }
+    value->parent = parent;
+    if (parent && parent->kind == J_OBJECT) {
+      value->key = string(&text);
+      space(&text);
+      if (!value->key || *text != ':' || json_member(parent, value->key)) {
+        free(value->key);
+        free(value);
+        break;
+      }
+      ++text;
+      space(&text);
+    }
+    *tail = value;
+    if (*text == '[' || *text == '{') {
+      value->kind = *text++ == '{' ? J_OBJECT : J_ARRAY;
+      space(&text);
+      if (*text != closing(value)) {
+        parent = value;
+        tail = &value->child;
+        continue;
+      }
+      ++text;
+    } else if (!scalar(&text, value)) {
+      break;
+    }
+    space(&text);
+    while (parent && *text == closing(parent)) {
+      ++text;
+      space(&text);
+      value = parent;
+      parent = parent->parent;
+    }
+    if (!parent && *text == '\0') {
+      return root;
+    }
+    if (!parent || *text != ',') {
+      break;
+    }
+    ++text;
+    tail = &value->next;
   }
-  return value;
+  json_input_destroy(root);
+  return nullptr;
 }

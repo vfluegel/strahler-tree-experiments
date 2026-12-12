@@ -19,7 +19,7 @@ from strahler import _native
 from trace_replay import Replay
 from otj22 import hk
 from test_json import SLOW
-from game_cases import EXAMPLES as EXAMPLE_NAMES
+from game_cases import EXAMPLES as EXAMPLE_NAMES, even_self_loops
 from gen_decomp import BACKENDS, player_stats
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -522,6 +522,133 @@ def test_trace_requires_both_players(options):
             run = strahler.trace(game, 'zielonka', **both)
             assert all(tree is not None for tree in run.result.trees)
             assert run.state(-1).trees == run.result.trees
+
+
+@pytest.fixture
+def deep_zielonka():
+    text = even_self_loops(600)
+    with strahler.Game.from_text(text) as game:
+        yield text, game, strahler.decompose(game, 'zielonka')
+
+
+@pytest.fixture
+def deep_zielonka_trace(deep_zielonka):
+    _, game, result = deep_zielonka
+    # Replay the final set updates without retaining repeated intermediate subtrees.
+    events = [dict(event='header', schema='strahler-trace/1', algorithm='zielonka')]
+    for depth, v in enumerate(reversed(game.vertices)):
+        for part in 'HTS':
+            events.append(dict(event='set', step=len(events), player=0, h=2 * v, path=[0] * depth,
+                               children=int(v > 0), part=part, vertices=[v] if part == 'H' else []))
+    events.append(dict(event='result', step=len(events), result=result.data))
+    return strahler.Trace(game, events, result)
+
+
+def test_deep_zielonka_witness_round_trip(deep_zielonka, deep_zielonka_trace, tmp_path):
+    from trace_replay import check_input
+    text, game, result = deep_zielonka
+    n = len(game.vertices)
+    output = cli('pg2adot', ['--format=json', '--algorithm=zielonka'], text)
+    assert output.returncode == 0, output.stderr
+    assert result.to_json() == output.stdout
+    node, other = result.trees
+    assert other is None and result.regions[0] == frozenset(range(n))
+    for v in reversed(range(n)):
+        assert node.h == 2 * v and node.H == {v}
+        if v:
+            node, = node.children
+    assert not node.children and node.path == (0,) * (n - 1)
+    assert strahler.check(game, result.trees[0], 0).ok
+    assert strahler.check(game, result.data['trees'][0], 0).ok
+    run = deep_zielonka_trace
+    state = run.state(-1)
+    assert state.trees == result.trees and state.materialized(0) == state.candidate(0)
+    assert run.state(-2).trees == state.trees
+
+    pg = tmp_path / 'deep.pg'
+    pg.write_text(text)
+    encoded = check_input(dict(player=0, subgame=game.vertices), state.trees[0].to_dict())
+    assert subprocess.run([BUILD / 'trace_check', pg, '0'], input=encoded, text=True,
+                          capture_output=True, check=True).stdout == '1 0\n'
+
+    tree = result.trees[0].to_dict()
+    leaf = tree
+    while leaf['children']:
+        leaf, = leaf['children']
+    leaf['T'], leaf['H'] = leaf['H'], []
+    rejected = strahler.check(game, tree, 0)
+    assert not rejected.ok and rejected.condition == strahler.Condition.TOP
+    assert rejected.path == node.path == rejected.violations[0].path
+
+
+def test_deep_label_replay(deep_zielonka):
+    from strahler._widget_state import TraceCursor
+    _, game, result = deep_zielonka
+    events = [dict(event='header', schema='strahler-trace/1', algorithm='lifting'),
+              dict(event='phase', step=1, phase='labels_reset', player=0)]
+    for depth, v in enumerate(reversed(game.vertices)):
+        events.append(dict(event='labels', step=len(events), player=0, vertex=v,
+                           path=[0] * depth, part='H', h=2 * v))
+    run = strahler.Trace(game, events, result)
+    cursor = TraceCursor(run)
+    state = cursor.seek(-1)
+    assert state.trees == result.trees and state.materialized(0) == state.candidate(0)
+    candidate, domain, problems = cursor.candidate(0)
+    assert candidate == result.trees[0] and domain == list(game.vertices) and not problems
+
+    events.append(dict(event='phase', phase='shave_applied', step=len(events), result=result.data))
+    shaved = strahler.Trace(game, events, result).state(-1)
+    assert strahler.Node.from_dict(shaved.shaves[0][0]) == candidate
+
+
+def test_deep_notebook_witness(deep_zielonka, monkeypatch):
+    from runpy import run_path
+    monkeypatch.syspath_prepend(str(ROOT / 'jupyter-examples'))
+    from family_benchmarks import shape_html, small_shape
+    from lexicographic_nester import label_priorities, tree_strahler, tree_vertices
+    text, game, result = deep_zielonka
+    tree, _ = result.data['trees']
+    n = len(game.vertices)
+    with pytest.raises(ValueError, match='more than 64'):
+        small_shape(tree)
+    shape = small_shape(tree, [n])
+    assert shape_html([shape, None]).count('H=1, T=0, S=0') == n
+    labeled = label_priorities(tree)
+    for _ in range(n - 1):
+        labeled, = labeled['children']
+    assert labeled['label'] == 'ε' + '1' * (n - 1) + ': bound 0'
+    pm = strahler.progress_measures(game, k=1, t=0)['rounds'][-1]['trees'][0]['tree']
+    assert tree_strahler(pm) == 1 and tree_vertices(pm) == set(game.vertices)
+    count_run = run_path(str(ROOT / 'jupyter-examples/otj22.py'))['count_run']
+    _, report, _ = count_run(text, 'lifting', kary=1, iter_shave=False)
+    assert strahler.Node.from_dict(report['trees'][0]) == result.trees[0]
+
+
+def test_deep_witness_widget(deep_zielonka):
+    pytest.importorskip('anywidget')
+    from strahler.widgets import TreeView
+    _, game, result = deep_zielonka
+    view = TreeView(result.trees[0], aggregate=True)
+    try:
+        assert view.data['vertices'] == list(game.vertices)
+        for mode in ('squares', 'tree'):
+            view.mode = mode
+            assert view._static_svg().count('data-node-outline=') == len(game.vertices)
+    finally:
+        view.close()
+
+
+def test_deep_stepper_event(deep_zielonka_trace):
+    pytest.importorskip('anywidget')
+    from strahler.widgets import Stepper
+    stepper = Stepper(deep_zielonka_trace)
+    stepper.end()
+    controls = stepper.controls.get_state()['data']
+    assert controls['event'] == dict(event='result', step=stepper.index)
+    summary = controls['event_summary']
+    assert 'witness node count 600' in summary and len(summary) < 100
+    assert summary in stepper._repr_mimebundle_()['text/html']
+    assert stepper.state.event['result'] is deep_zielonka_trace.result.data
 
 
 def test_deep_prefix_rejected_without_crashing():

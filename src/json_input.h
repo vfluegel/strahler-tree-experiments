@@ -12,10 +12,11 @@ struct JSONValue {
   char *key;
   JSONValue *child;
   JSONValue *next;
+  JSONValue *parent;
 };
 
 /* Strict JSON for the API's integer/ASCII tree and label input vocabulary.
- * Nesting is bounded; duplicate object keys are rejected. */
+ * Duplicate object keys are rejected. */
 JSONValue *json_parse_input(char const *text);
 void json_input_destroy(JSONValue *value);
 JSONValue const *json_member(JSONValue const *object, char const *key);

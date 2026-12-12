@@ -542,7 +542,7 @@ exceeds the leaf limit, and `pg2adot` stops with an error. Use `--adaptive-t`,
 `--tree-k`, `--kary`, or `--algorithm=zielonka` for such games.
 
 `pg2adot` removes priority gaps internally before solving, so large numeric
-gaps do not add empty levels or exhaust the recursion limit. It still shows
+gaps do not add empty levels. It still shows
 bounds on the original priority scale by default. Use
 `--priority-mode=compact` to show the internal bounds instead.
 
@@ -576,6 +576,57 @@ Small sample games are in `tests/games/`:
 ```sh
 ./build/pg2adot tests/games/ordered_two_children.pg
 ```
+
+#### Priority depth and heat-map backfills
+
+Both CLIs compact priorities before solving. Without `--compress`, successive
+distinct source priorities differ by one or two on the compact scale to
+preserve parity. The following bounds refer to the compact maximum `d`.
+
+- **Zielonka** descends one priority at a time. Its former 1024 guard protected
+  C call frames and fixed trace-path arrays. Calls now suspend on the heap,
+  retaining their residual subgames, attractors and partial witnesses. There
+  can be `d + 1` live calls, each with bitsets sized for the original game.
+  The C API also accepts literal bounds, so a sparse, uncompacted input can
+  require many more frames than it has vertices. `UINT64_MAX` is reserved
+  because the opponent witness can need bound `d + 1`.
+- **AD and AD-sym** place one regular host level per two priorities. For player
+  `p`, round `d` up to parity `p` to obtain the root level `r`. The Strahler
+  host `U(k,t,H)` has `H = floor(r/2) + 1` levels. Even a one-leaf chain
+  needs `H` nodes, and a flattened host has three positions per node. The
+  old guards protected recursive construction, symmetric solving and witness
+  traversal. These now use heap storage or parent links, including verification,
+  trace paths and serialization. Strahler host generation uses signed `int`
+  dimensions and needs `H < INT_MAX` for its `H + 1` cache dimension.
+  The leaf budget and allocation checks still apply. In particular,
+  `--no-iter-shave` alone requests the full universal host, which can exceed
+  the leaf budget even for an easily solved game.
+- **PM** lifts iteratively using heap-allocated measures. A Strahler measure
+  reserves `k - 1 + t` bit/level entries and a succinct measure reserves its
+  bit budget. The priority index in each entry is a signed `int`. The solver
+  requires `d < INT_MAX` and has never needed the 1024 guard. When the
+  depth or parameters exceed the packed SIMD format, scalar lifting handles
+  the same measures. The library limits leaf stream inputs to 1025 components
+  per path.
+
+To supplement a journal, point the collector at a provenance-stamped build
+of the updated solvers. By default it checks every backend recorded in the source
+journal. Use `--backends` to narrow the selection.
+
+```sh
+python scripts/build_family_tools.py local --revision HEAD
+python scripts/kt_heatmap.py --set keiren --build-dir .cache/family-tools/local \
+  --only-skipped-in jupyter-examples/data/kt-heatmap/keiren.jsonl \
+  --backends lifting lifting-adaptive+iter --output keiren-priority-backfill.jsonl
+```
+
+The collector selects game/backend pairs with the historical outcome
+`priority depth limit` that pass the current admission checks. The supplement
+pins the selected pairs and source journal digest. Repeating the command resumes
+the supplement. Use `--validate` to check its coverage offline.
+
+Resuming an ordinary journal retains its committed skips. Its collector
+fingerprint excludes the skip policy.
 
 ### `pg2pmdot`
 
@@ -1280,7 +1331,7 @@ is necessary because result documents intentionally contain only counts:
 
 Tree checking accepts `null` or `{h,H,T,S,children}`, with integer external
 vertex IDs in each set; `subgame_json` is an ID array, or NULL for all vertices.
-The decoder bounds nesting and rejects malformed JSON, duplicate keys, unknown
+The iterative decoder rejects malformed JSON, duplicate keys, unknown
 IDs, duplicate IDs within a set, negative/fractional/overflowing integers,
 and invalid input shapes. Its string vocabulary is ASCII (including escaped
 ASCII); tree keys, part names, and host leaf streams need nothing else.

@@ -91,21 +91,47 @@ def build_manifest():
     return games
 
 
+def occupied_vertices(tree):
+    stack = [tree]
+    while stack:
+        node = stack.pop()
+        if node is not None:
+            yield from node.get('vertices') or ()
+            stack.extend(c.get('node', c) for c in reversed(node.get('children', ())))
+
+
 def tree_vertices(tree):
-    if tree is None:
-        return set()
-    vertices = set(tree.get('vertices') or [])
-    for child in tree.get('children', []):
-        vertices.update(tree_vertices(child.get('node', child)))
-    return vertices
+    return set(occupied_vertices(tree))
 
 
 def tree_strahler(tree):
     if tree is None:
         return 0
-    children = [tree_strahler(c.get('node', c)) for c in tree.get('children', [])]
-    largest = max(children, default=1)
-    return largest + (children.count(largest) > 1)
+    order = [tree]
+    for node in order:
+        order.extend(c.get('node', c) for c in node.get('children', ()))
+    numbers = {}
+    for node in reversed(order):
+        children = [numbers[id(c.get('node', c))] for c in node.get('children', ())]
+        largest = max(children, default=1)
+        numbers[id(node)] = largest + (children.count(largest) > 1)
+    return numbers[id(tree)]
+
+
+def label_priorities(node, path=()):
+    roots = []
+    stack = [(node, path, roots)]
+    while stack:
+        node, path, siblings = stack.pop()
+        if node is None:
+            siblings.append(None)
+            continue
+        name = 'ε' + ''.join(str(i + 1) for i in path)
+        children = []
+        siblings.append(dict(node, label=f"{name}: bound {node['h']}", children=children))
+        stack.extend((node['children'][i], path + (i,), children)
+                     for i in reversed(range(len(node['children']))))
+    return roots[0]
 
 
 def host_svg(k, t, height, title):

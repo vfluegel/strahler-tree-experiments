@@ -2,6 +2,11 @@
 
 EXAMPLES = ("Button.tlsf.ehoa.pg",)
 
+
+def even_self_loops(n):
+    return f'parity {n - 1};\n' + ''.join(f'{v} {2 * v} 0 {v};\n' for v in range(n))
+
+
 REGRESSIONS = (
     'compress.pg',
     'disagree_lifting_leaves.pg',

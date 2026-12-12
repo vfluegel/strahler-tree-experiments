@@ -1,6 +1,7 @@
 #include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 #include "ad_lift_tree.h"
 #include "stree.h"
@@ -219,6 +220,11 @@ static void test_full_hosts(void) {
   assert(!ad_lift_full_tree_size(SIZE_MAX, 3, &nodes, &leaves));
   assert(!ad_lift_full_tree_size(0, 3, &nodes, &leaves));
   assert(!ad_lift_full_tree_size(2, 0, &nodes, &leaves));
+
+  uint64_t const bound = UINT64_MAX - 1;
+  assert(!ad_lift_tree_build_full(1, SIZE_MAX / 2 + 1, PG_EVEN, bound, &tree,
+                                  &error));
+  assert(strstr(error.message, "too large") != nullptr);
 
   assert(!ad_lift_tree_build_full(0, 3, PG_EVEN, 4, &tree, &error));
   assert(!ad_lift_tree_build_full(2, 4, PG_EVEN, 4, &tree, &error));

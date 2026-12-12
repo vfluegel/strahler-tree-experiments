@@ -272,6 +272,13 @@ def test_stepper_updates_automatic_layout():
         assert stepper.tree_views[0].mode == 'squares'
 
 
+def test_stepper_large_shallow_witness_summary():
+    from strahler.widgets import _event_summary
+    tree = dict(h=0, H=list(range(20_000)), T=[], S=[], children=[])
+    event = dict(event='result', step=1, result=dict(trees=[tree, None]))
+    assert 'witness node count 1' in _event_summary(event)
+
+
 @pytest.mark.parametrize('tree', [None, {'tree': None},
     {'schema': 'strahler-decomp/1', 'tree': None},
     {'schema': 'strahler-tree/1', 'tree': None},
@@ -284,6 +291,19 @@ def test_empty_tree_documents(tree):
     assert view.data is not None  # An empty node still has a tree shape.
     view.tree = tree
     assert view.data is None
+
+
+def test_tree_view_rejects_cycles_but_accepts_shared_children():
+    child = dict(h=0, H=[1], children=[])
+    tree = dict(children=[child, child])
+    view = TreeView(tree)
+    try:
+        assert [node['path'] for node in view.data['children']] == [[0], [1]]
+        child['children'].append(tree)
+        with pytest.raises(ValueError, match='Circular tree'):
+            view.tree = tree
+    finally:
+        view.close()
 
 
 @pytest.mark.parametrize('algorithm', ['zielonka', 'zielonka-sym'])

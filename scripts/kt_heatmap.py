@@ -27,6 +27,7 @@ import zlib
 
 import gen_decomp as decomp
 import gen_keiren as keiren
+from kt_provenance import collector_digest, recording_provenance
 
 ROOT = decomp.ROOT
 sys.path.insert(0, str(ROOT / 'jupyter-examples'))
@@ -419,7 +420,7 @@ def resume(stream, config):
         row = json.loads(line)
         if header_seen:
             apply_record(checkpoints, runs, row, config.get('commands', {}).get(row.get('backend'), ()))
-        elif row != config:
+        elif recording_provenance(row) != recording_provenance(config):
             raise ValueError('Recording provenance or limits differ. Choose a separate --output.')
         header_seen = True
     if not header_seen:
@@ -427,19 +428,53 @@ def resume(stream, config):
     return checkpoints, runs
 
 
-def skip_reason(info, backend):
+def skip_reason(info, backend=None):
     # Both adjacency arrays and the vertex/offset tables must coexist in PGGame.
     word = struct.calcsize('P')
     n, m = info.get('vertices') or 0, info.get('edges') or 0
     if 2 * word * (m + n + 1) + struct.calcsize('@QQiP') * n >= MEMORY:
         return 'input memory limit'
-    # Without compression, compact priorities are strictly increasing and retain parity.
-    lower = (info.get('distinct_priorities') or 1) - 1
-    if info.get('maximum_priority') is not None:
-        lower += (info['maximum_priority'] - lower) % 2
-    if info.get('compact_maximum', lower) > 1024 and (backend.startswith('lifting') or backend == 'zielonka'):
-        return 'priority depth limit'
+    if backend:
+        # Without --compress, each distinct priority keeps its parity and a separate level.
+        lower = (info.get('distinct_priorities') or 1) - 1
+        if info.get('maximum_priority') is not None:
+            lower += (info['maximum_priority'] - lower) % 2
+        maximum = info.get('compact_maximum')
+        maximum = lower if maximum is None else maximum
+        int_max = (1 << (8 * struct.calcsize('i') - 1)) - 1
+        if backend.startswith('pm-') and maximum >= int_max:
+            return 'PM priority index limit'
+        if backend.startswith('lifting') and (maximum + 1) // 2 + 1 >= int_max:
+            return 'Strahler host dimension limit'
+        if backend == 'zielonka' and maximum >= (1 << 64) - 1:
+            return 'Zielonka witness bound limit'
     return None
+
+
+def previously_skipped(path, dataset, backends):
+    snapshot = path.read_bytes()
+    header, runs = kt_maps.read_recording(path, dataset, strict=True, backends=backends, snapshot=snapshot)
+    if header is None:
+        raise ValueError(f'No recording in {path}')
+    selected = {}
+    for backend in backends or header.get('commands', runs):
+        for game, row in runs.get(backend, {}).items():
+            if row['outcome'] == 'priority depth limit' and not skip_reason(row, backend):
+                selected.setdefault(game, {})[backend] = row['pg_sha256']
+    return selected, hashlib.sha256(snapshot).hexdigest()
+
+
+def supplement_complete(targets, runs, selected=()):
+    expected = {(game, backend) for game, backends in targets.items()
+                for backend in backends if not selected or backend in selected}
+    recorded = {(game, backend) for backend, rows in runs.items() for game in rows}
+    if recorded - expected:
+        raise ValueError('Supplement contains outcomes outside the selected priority skips')
+    if not expected:
+        print('No priority skip targets match the selected backends.')
+        return False
+    print(f'{len(recorded)} of {len(expected)} selected game/backend outcomes recorded.')
+    return recorded == expected
 
 
 def extract(archive, member, path, limit, knor, check):
@@ -489,7 +524,7 @@ def prepare(state, archive, member, directory, knor, args, check):
     def space():
         return allowance(directory.parent, args.scratch_bytes)
 
-    if skip_reason(state, 'pm-strahler'):
+    if skip_reason(state):
         return 'input memory limit'
     if pg.exists() and state.get('pg_sha256'):
         check_hash(state, 'pg_sha256', pg, check)
@@ -529,7 +564,7 @@ def prepare(state, archive, member, directory, knor, args, check):
             return failure
     check_hash(state, 'pg_sha256', temp, check)
     temp.replace(pg)
-    return skip_reason(state, 'pm-strahler') or 'ready'
+    return skip_reason(state) or 'ready'
 
 
 def reference(state, commands_by_name, directory, args, check):
@@ -547,17 +582,18 @@ def reference(state, commands_by_name, directory, args, check):
 
 
 def measure_game(args, archive, member, game, part, work, knor, index, commands_by_name,
-                 checkpoints, runs, stream, check):
+                 checkpoints, runs, stream, check, skipped=None):
+    backends = args.backends if skipped is None else skipped
     old = checkpoints.get(game)
     ready = old is not None and old['preparation'] == 'ready'
     retry_ready = args.retry_failed and ready
     retry_prep = args.retry_failed and old and not ready and retryable_outcome(old['preparation'])
     ref = (old or {}).get('reference') or {}
     retry_ref = retry_ready and retryable_outcome(ref.get('outcome', 'complete'), reference=True)
-    requested = set(args.backends) | set((old or {}).get('replaces_backends', []))
+    requested = set(backends) | set((old or {}).get('replaces_backends', []))
     pending = [b for b in runs if b in requested and game not in runs[b]]
     if retry_ready:
-        pending.extend(b for b in args.backends if game in runs[b] and retryable_outcome(runs[b][game]['outcome']))
+        pending.extend(b for b in backends if game in runs[b] and retryable_outcome(runs[b][game]['outcome']))
     if not pending and not retry_prep and not retry_ref:
         return
     directory = work / ('game-' + hashlib.sha256(game.encode()).hexdigest())
@@ -581,6 +617,10 @@ def measure_game(args, archive, member, game, part, work, knor, index, commands_
         except (*keiren.NETWORK_ERRORS, ValueError, zlib.error, NotImplementedError) as error:
             state.update(preparation='scratch limit' if isinstance(error, ScratchLimit) else 'member error',
                          detail=str(error)[:500])
+
+    if skipped and state['preparation'] == 'ready' and any(
+            digest and digest != state['pg_sha256'] for digest in skipped.values()):
+        raise ValueError(f'{game}: input digest differs from the source journal')
 
     if ready and state['preparation'] != 'ready':
         detail = state.get('detail') or state.get('conversion', {}).get('detail', '')
@@ -651,6 +691,12 @@ def preflight(commands_by_name, directory, args, check):
 
 
 def collect(args, stream, work, check):
+    skipped = None
+    if args.only_skipped_in:
+        skipped, source_digest = previously_skipped(args.only_skipped_in, args.set, args.backends)
+        selected = select_games(skipped, args.games, args.max_games)
+        if not selected:
+            raise ValueError('No matching priority depth skips in the source journal')
     binaries, stamps = {}, {}
     pins = work / 'tools'
     if pins.exists():
@@ -669,16 +715,17 @@ def collect(args, stream, work, check):
     # Pin every command so a later invocation can add backends to this journal.
     flags = commands(SUPPORTED_BACKENDS, explicit_plain=explicit_plain)
     commands_by_name = {name: [binaries[binary], *opts] for name, (binary, *opts) in flags.items()}
-    preflight({b: cmd for b, cmd in commands_by_name.items() if b not in OPTIONAL or b in args.backends},
+    active = (set(BACKENDS) | set(args.backends) if skipped is None else
+              {b for game in selected for b in skipped[game]})
+    preflight({b: cmd for b, cmd in commands_by_name.items() if b == 'zielonka' or b in active},
               pins, args, check)
     config = dict(schema=2, set=args.set, seconds=args.seconds, jobs=args.jobs, memory_bytes=MEMORY,
                   scratch_bytes=args.scratch_bytes, reserve_bytes=RESERVE,
                   expected_games=COUNTS[args.set], commands=flags, binaries=stamps,
                   pm_backend='simd', machine=keiren.machine_info(), metadata_seconds=args.seconds,
-                  collector_sha256={p.name: sha256(p) for p in (Path(__file__), Path(keiren.__file__),
-                                                               Path(decomp.__file__), Path(kt_maps.__file__),
-                                                               Path(family_pair_plan.__file__),
-                                                               Path(gen_host_order.__file__))})
+                  collector_sha256={path.name: collector_digest(path) for path in
+                                    map(Path, (__file__, keiren.__file__, decomp.__file__, kt_maps.__file__,
+                                               family_pair_plan.__file__, gen_host_order.__file__))})
     if args.set == 'syntcomp':
         manifest = json.loads((ROOT / 'jupyter-examples/cabp/manifest.json').read_bytes())
         digest = args.knor_sha256 or manifest['reference_knor_sha256']
@@ -696,6 +743,9 @@ def collect(args, stream, work, check):
         config.update(release='10.6084/m9.figshare.6004130.v1', archives=keiren.ARCHIVES,
                       reference_column='keiren/results.csv:reference_solution', reference_csv_sha256=sha256(path))
         index = keiren_index(path)
+    if skipped is not None:
+        config['priority_skip_targets'] = {g: list(skipped[g]) for g in sorted(selected)}
+        config['only_skipped_in_sha256'] = source_digest
     checkpoints, runs = resume(stream, config)
     failed_archives = []
 
@@ -704,8 +754,11 @@ def collect(args, stream, work, check):
         failed_archives.append(part)
 
     with ExitStack() as stack:
-        stack.callback(lambda: print_summary(args.set, kt_maps.release_games(args.set), len(checkpoints),
-                                             kt_maps.reported_backends(runs, args.backends)))
+        if skipped is None:
+            stack.callback(lambda: print_summary(args.set, kt_maps.release_games(args.set), len(checkpoints),
+                                                 kt_maps.reported_backends(runs, args.backends)))
+        else:
+            stack.callback(supplement_complete, config['priority_skip_targets'], runs)
         if args.set == 'syntcomp':
             release = stack.enter_context(syntcomp_zip(CACHE, check))
             entries = sorted((m for m in release.infolist() if m.filename.endswith('.ehoa')),
@@ -717,17 +770,20 @@ def collect(args, stream, work, check):
         else:
             paths = index
             members = keiren_members(archive_error, check)
-        selected = select_games(paths, args.games, args.max_games)
+        if skipped is None:
+            selected = select_games(paths, args.games, args.max_games)
         for archive, member, game, part in members:
             check()
             if game in selected:
                 measure_game(args, archive, member, game, part, work, knor, index, commands_by_name,
-                             checkpoints, runs, stream, check)
+                             checkpoints, runs, stream, check, None if skipped is None else skipped[game])
     if failed_archives:
         raise ValueError(f'Incomplete campaign: could not list {", ".join(failed_archives)}')
-    if not selected or (not args.max_games and args.games.pattern == '' and len(selected) != COUNTS[args.set]):
+    full_catalog = skipped is None and not args.max_games and not args.games.pattern
+    if not selected or (full_catalog and len(selected) != COUNTS[args.set]):
         raise ValueError(f'Unexpected selection size: {len(selected)}')
-    if any(selected.difference(runs[b]) for b in args.backends):
+    if any(game not in runs[b] for game in selected
+           for b in (args.backends if skipped is None else skipped[game])):
         raise ValueError('Incomplete campaign: missing outcomes for selected games')
 
 
@@ -736,7 +792,7 @@ def main():
     parser.add_argument('--set', required=True, choices=COUNTS)
     parser.add_argument('--validate', action='store_true', help='check and summarize the journal offline')
     parser.add_argument('--backends', nargs='+', choices=SUPPORTED_BACKENDS,
-                        help='default: the four standard backends; --validate defaults to every recorded backend')
+                        help='default: the four standard backends, or all recorded backends for backfill and validation')
     parser.add_argument('--seconds', type=int, default=60)
     parser.add_argument('--jobs', type=int, choices=(1, 2), default=1)
     parser.add_argument('--output', type=Path, help='JSONL file (default jupyter-examples/data/kt-heatmap/SET.jsonl)')
@@ -747,6 +803,8 @@ def main():
     parser.add_argument('--scratch-mib', type=int, default=4096, help='maximum scratch MiB per recording')
     parser.add_argument('--retry-failed', action='store_true',
                         help='retry failed preparations, references and selected backend measurements')
+    parser.add_argument('--only-skipped-in', type=Path, metavar='OLD_JOURNAL',
+                        help='collect only game/backend pairs with a historical priority depth limit into a new --output')
     parser.add_argument('--games', default='', help='regular expression on member paths')
     parser.add_argument('--max-games', type=int, help='take N matching paths ranked by SHA-256')
     args = parser.parse_args()
@@ -755,17 +813,31 @@ def main():
     args.scratch_bytes = args.scratch_mib << 20
     args.games = re.compile(args.games)
     explicit = tuple(dict.fromkeys(args.backends or ()))
-    args.backends = list(explicit or BACKENDS)
+    args.backends = explicit or (() if args.only_skipped_in else BACKENDS)
     output = args.output or DATA / f'{args.set}.jsonl'
     if args.validate:
         catalog = kt_maps.release_games(args.set)
         header, runs = kt_maps.read_recording(output, args.set, strict=True, catalog=catalog, backends=explicit)
         if header is None:
             sys.exit(f'{output.name}: no data yet')
-        complete = print_summary(args.set, catalog, header['attempted_games'], runs)
+        if 'priority_skip_targets' in header:
+            complete = supplement_complete(header['priority_skip_targets'], runs, explicit)
+        else:
+            complete = print_summary(args.set, catalog, header['attempted_games'], runs)
         contradictions = sum(kt_maps.summary(rows)[3] for rows in runs.values())
         print(f'{contradictions} completions excluded by winner checks.')
         sys.exit(0 if complete and not contradictions else 1)
+    if args.only_skipped_in and not args.output:
+        parser.error('--only-skipped-in requires an explicit new --output')
+    if args.only_skipped_in and not args.only_skipped_in.is_file():
+        parser.error('the source journal must exist')
+    key = hashlib.sha256(os.fsencode(output.resolve())).hexdigest()
+    work = args.scratch_dir.resolve() / ('kt-' + key)
+    if work.is_symlink():
+        parser.error('the scratch work directory must not be a symlink')
+    for journal in (output, args.only_skipped_in):
+        if journal and any(p.resolve().is_relative_to(work) for p in (journal, *journal.parents)):
+            parser.error('journals must be outside the scratch work directory')
     output.parent.mkdir(parents=True, exist_ok=True)
     CACHE.mkdir(parents=True, exist_ok=True)
     cancelled = threading.Event()
@@ -784,9 +856,9 @@ def main():
         for key in ('STRAHLER_AD_BACKEND', 'STRAHLER_BACKEND_REPORT'):
             os.environ.pop(key, None)
         with output.open('a+b') as stream:
+            if args.only_skipped_in and os.path.samestat(os.fstat(stream.fileno()), args.only_skipped_in.stat()):
+                parser.error('the source journal and --output must be different files')
             fcntl.flock(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            key = hashlib.sha256(os.fsencode(output.resolve())).hexdigest()
-            work = args.scratch_dir.resolve() / ('kt-' + key)
             work.mkdir(parents=True, exist_ok=True, mode=0o700)
             collect(args, stream, work, check)
             shutil.rmtree(work)

@@ -37,7 +37,7 @@ def test_published_backend_commands():
 
 def args(*backends):
     return SimpleNamespace(seconds=5, jobs=1, scratch_bytes=16 << 20, set='keiren',
-                           backends=backends, retry_failed=False)
+                           backends=backends, retry_failed=False, only_skipped_in=None)
 
 
 def test_sample_survives_resume_and_catalog_reordering():
@@ -552,11 +552,18 @@ def test_failed_conversion_resume_and_retry(tmp_path):
 
 def test_skip_proofs_and_known_reference():
     index = kt.keiren_index(ROOT / 'keiren/results.csv')
-    assert sum(kt.skip_reason(i, 'lifting') == 'priority depth limit' for i in index.values()) == 115
+    for b in (*kt.SUPPORTED_BACKENDS, 'zielonka'):
+        assert kt.skip_reason({'vertices': 1500, 'compact_maximum': 1499}, b) is None
     largest = max(index.values(), key=lambda i: i.get('edges', 0))
     assert all(kt.skip_reason(largest, b) == 'input memory limit' for b in (*kt.BACKENDS, 'zielonka'))
     assert kt.skip_reason({'distinct_priorities': 1025, 'maximum_priority': 1024}, 'lifting') is None
     assert kt.skip_reason({'distinct_priorities': 2000}, 'pm-strahler') is None
+    int_max = (1 << (8 * kt.struct.calcsize('i') - 1)) - 1
+    assert kt.skip_reason({'compact_maximum': int_max}, 'pm-strahler') == 'PM priority index limit'
+    assert kt.skip_reason({'compact_maximum': int_max}, 'lifting') is None
+    assert kt.skip_reason({'compact_maximum': 2 * int_max - 3}, 'lifting-sym+iter') == 'Strahler host dimension limit'
+    assert kt.skip_reason({'compact_maximum': 2 * int_max}, 'zielonka') is None
+    assert kt.skip_reason({'compact_maximum': 2**64 - 1}, 'zielonka') == 'Zielonka witness bound limit'
     for game, won in maps.OINK.items():
         ref = kt.reference(dict(game=game, **index[game]), {}, None, args(), lambda: None)
         assert ref['published_start'] == 'odd' and (ref['start_winner'], ref['won']) == ('even', won)
@@ -890,3 +897,177 @@ def test_historical_completion_consistency(tmp_path):
         kt.append(stream, dict(row, game='other', final_pair=[6, 23]))
     with pytest.raises(ValueError, match='Invalid final pair'):
         maps.read_recording(path, 'keiren')
+
+
+@native
+def test_collect_only_previous_priority_skips(tmp_path, monkeypatch):
+    optional = ('lifting-sym-lexicographic', 'lifting-adaptive')
+    cfg = args(*optional)
+    cfg.only_skipped_in = tmp_path / 'old.jsonl'
+    cfg.build_dir = tmp_path
+    catalog = {name: {} for name in ('games/a.gm', 'games/b.gm', 'games/c.gm')}
+    monkeypatch.setattr(kt, 'COUNTS', {cfg.set: len(catalog)})
+    monkeypatch.setattr(kt, 'keiren_index', lambda _: catalog)
+    monkeypatch.setattr(maps, 'release_games', lambda _: set(catalog))
+    monkeypatch.setattr(kt.keiren, 'ARCHIVES', {'part': 'part'})
+    monkeypatch.setattr(kt.keiren, 'remote_zip', lambda part, check: zipfile.ZipFile(tmp_path / part))
+    for name in ('pg2adot', 'pg2pmdot'):
+        binary = tmp_path / name
+        binary.symlink_to(BUILD / name)
+        stamp(binary)
+    pg = (ROOT / 'tests/games/even_loop.pg').read_bytes()
+    with zipfile.ZipFile(tmp_path / 'part', 'w') as archive, cfg.only_skipped_in.open('wb') as stream:
+        kt.append(stream, HEADER | dict(commands=kt.commands((*kt.BACKENDS, *optional))))
+        for game in catalog:
+            archive.writestr(game + '.bz2', bz2.compress(pg))
+            row = dict(game=game, attempt=1, pg_sha256=sha256(pg).hexdigest())
+            kt.append(stream, row | dict(type='game', preparation='ready',
+                                         compact_maximum=2**63 if game == 'games/c.gm' else 1500,
+                                         reference={'source': 'zielonka', 'outcome': 'priority depth limit'}))
+            for backend in (*kt.BACKENDS, *optional):
+                skip = (game, backend) in [('games/a.gm', optional[0]), ('games/b.gm', optional[1]),
+                                           ('games/c.gm', optional[0])]
+                kt.append(stream, row | dict(backend=backend, final_pair=None,
+                                             outcome='priority depth limit' if skip else 'timeout'))
+    source = cfg.only_skipped_in.read_bytes()
+    selected, digest = kt.previously_skipped(cfg.only_skipped_in, cfg.set, [optional[0]])
+    assert set(selected) == {'games/a.gm'} and digest == sha256(source).hexdigest()
+    output = tmp_path / 'supplement.jsonl'
+    monkeypatch.setattr(kt, 'CACHE', tmp_path)
+    monkeypatch.setattr(kt, 'DEFAULT_BUILD', cfg.build_dir)
+    monkeypatch.setattr(sys, 'argv', ['kt_heatmap.py', '--set', cfg.set, '--only-skipped-in',
+                                      str(cfg.only_skipped_in), '--output', str(output)])
+    kt.main()
+    first = output.read_bytes()
+    kt.main()
+    header, runs = maps.read_recording(output, cfg.set, strict=True)
+    assert header['only_skipped_in_sha256'] == sha256(source).hexdigest()
+    assert {b: list(runs[b]) for b in cfg.backends} == {optional[0]: ['games/a.gm'], optional[1]: ['games/b.gm']}
+    assert all(r['outcome'] == 'complete' for rows in runs.values() for r in rows.values())
+    assert output.read_bytes() == first and cfg.only_skipped_in.read_bytes() == source
+    monkeypatch.setattr(sys, 'argv', ['kt_heatmap.py', '--set', cfg.set, '--validate', '--output', str(output)])
+    with pytest.raises(SystemExit) as exc:
+        kt.main()
+    assert exc.value.code == 0
+    sys.argv.extend(['--backends', 'pm-strahler'])
+    with pytest.raises(SystemExit) as exc:
+        kt.main()
+    assert exc.value.code == 1
+    alias = tmp_path / 'same-journal'
+    os.link(cfg.only_skipped_in, alias)
+    monkeypatch.setattr(kt, 'CACHE', tmp_path)
+    monkeypatch.setattr(sys, 'argv', ['kt_heatmap.py', '--set', cfg.set, '--only-skipped-in',
+                                      str(cfg.only_skipped_in), '--output', str(alias)])
+    with pytest.raises(SystemExit) as exc:
+        kt.main()
+    assert exc.value.code == 2 and cfg.only_skipped_in.read_bytes() == source
+
+
+@pytest.mark.parametrize('which', ['source', 'output'])
+def test_journal_inside_work_dir(tmp_path, monkeypatch, which):
+    output = tmp_path / 'supplement.jsonl'
+    key = sha256(os.fsencode(output)).hexdigest()
+    work = tmp_path / ('kt-' + key)
+    work.mkdir()
+    source = (work if which == 'source' else tmp_path) / 'old.jsonl'
+    source.write_bytes(b'old journal\n')
+    if which == 'output':
+        alias = work / 'journal'
+        alias.symlink_to(output)
+        output = alias
+    monkeypatch.setattr(sys, 'argv', ['kt_heatmap.py', '--set', 'keiren', '--only-skipped-in',
+                                      str(source), '--output', str(output), '--scratch-dir', str(tmp_path)])
+    with pytest.raises(SystemExit) as exc:
+        kt.main()
+    assert exc.value.code == 2 and source.read_bytes() == b'old journal\n'
+    assert not output.exists()
+
+
+@native
+def test_resume_78d336b_recording(tmp_path, monkeypatch):
+    cfg = args('lifting')
+    cfg.build_dir, cfg.games, cfg.max_games = tmp_path, re.compile(''), None
+    stamps = {}
+    for name in ('pg2adot', 'pg2pmdot'):
+        binary = tmp_path / name
+        binary.symlink_to(BUILD / name)
+        stamp(binary)
+        stamps[name] = json.loads(binary.with_suffix('.provenance.json').read_text())
+    # Reconstruct the schema-2 Keiren header, including the whole-file SHA-256s
+    # of 78d336b. This fixture also works in a source archive without Git.
+    header = dict(schema=2, set='keiren', seconds=cfg.seconds, jobs=1, memory_bytes=2 << 30,
+                  scratch_bytes=cfg.scratch_bytes, reserve_bytes=64 << 20, expected_games=1,
+                  commands=live_commands(kt.SUPPORTED_BACKENDS), binaries=stamps, pm_backend='simd',
+                  machine=kt.keiren.machine_info(), metadata_seconds=cfg.seconds,
+                  release='10.6084/m9.figshare.6004130.v1', archives=kt.keiren.ARCHIVES,
+                  reference_column='keiren/results.csv:reference_solution',
+                  reference_csv_sha256=kt.sha256(ROOT / 'keiren/results.csv'), collector_sha256={
+                      'kt_heatmap.py': '471f86634debcc067b61bcec0ff8ab1ff9434d58049598e9e96385be7067ecd9',
+                      'kt_maps.py': '24ae8dc7cd09f25a62c4708fcf2ddc3cd761a8aeaadc158841b9b16265703edf',
+                      'gen_decomp.py': 'b2f8362453f0c90d1aef2e06d0bb71d67e33dc17d22ddaf95cf29fd9b99c0ee2',
+                      'gen_keiren.py': '3ab917928e9bc11f541d9dcfd6cd34ec1d17b6fb4fe20f5c75601adb01ef84f4',
+                      'family_pair_plan.py': '20ba27f3f9eeab22803d29f455f40f5360195666785849807de2107d1ab9d843',
+                      'gen_host_order.py': '8835ae97904dacaf06f30620b5dceb567490099a676ec923d9f04120b0005070',
+                  })
+    catalog = {GAME: {}}
+    monkeypatch.setattr(kt, 'COUNTS', {'keiren': 1})
+    monkeypatch.setattr(kt, 'keiren_index', lambda _: catalog)
+    monkeypatch.setattr(maps, 'release_games', lambda _: set(catalog))
+    monkeypatch.setattr(kt, 'keiren_members', lambda *_: [(None, None, GAME, 'part')])
+    common = dict(game=GAME, attempt=1, pg_sha256='a' * 64)
+    with (tmp_path / 'journal').open('w+b') as stream:
+        kt.append(stream, header)
+        kt.append(stream, dict(common, type='game', preparation='ready', compact_maximum=1500,
+                               reference={'outcome': 'priority depth limit'}))
+        kt.append(stream, dict(common, backend='lifting', outcome='priority depth limit', final_pair=None))
+        stream.seek(0)
+        old = stream.read()
+        work = tmp_path / 'work'
+        work.mkdir()
+        kt.collect(cfg, stream, work, lambda: None)
+        stream.seek(0)
+        assert stream.read() == old
+        cfg.seconds += 1
+        with pytest.raises(ValueError, match='provenance or limits differ'):
+            kt.collect(cfg, stream, work, lambda: None)
+
+
+def test_skip_policy_is_outside_measurement_fingerprint(tmp_path):
+    collector = tmp_path / 'kt_heatmap.py'
+
+    def digest(policy, measurement):
+        collector.write_text(f'def skip_reason(row):\n    return {policy!r}\n'
+                             f'def solve(game):\n    return {measurement!r}\n')
+        return kt.collector_digest(collector)
+
+    assert digest(None, 1) == digest('priority depth limit', 1)
+    assert digest(None, 1) != digest(None, 2)
+
+
+def test_published_keiren_extra_backfill_selection():
+    targets, _ = kt.previously_skipped(kt.DATA / 'keiren-extra.jsonl', 'keiren', ())
+    assert sum(map(len, targets.values())) == 345
+
+
+def test_backfill_append_during_selection(tmp_path, monkeypatch):
+    source = tmp_path / 'old.jsonl'
+    row = dict(game=GAME, attempt=1, pg_sha256='a' * 64)
+    with source.open('wb') as stream:
+        kt.append(stream, HEADER)
+        kt.append(stream, row | dict(type='game', preparation='ready', compact_maximum=1500,
+                                     reference={'outcome': 'priority depth limit'}))
+        kt.append(stream, row | dict(backend='lifting', outcome='priority depth limit', final_pair=None))
+    before = source.read_bytes()
+    read_recording = maps.read_recording
+
+    def append_then_read(*args, **kwargs):
+        with source.open('ab') as stream:
+            kt.append(stream, row | dict(backend='pm-strahler', outcome='priority depth limit', final_pair=None))
+        return read_recording(*args, **kwargs)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(maps, 'read_recording', append_then_read)
+        targets, digest = kt.previously_skipped(source, 'keiren', ())
+    assert targets == {GAME: {'lifting': row['pg_sha256']}} and digest == sha256(before).hexdigest()
+    targets, digest = kt.previously_skipped(source, 'keiren', ())
+    assert set(targets[GAME]) == {'lifting', 'pm-strahler'} and digest == sha256(source.read_bytes()).hexdigest()

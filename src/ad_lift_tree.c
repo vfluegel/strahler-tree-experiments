@@ -9,20 +9,6 @@ static void tree_error(ADLiftError *error, char const *message) {
   }
 }
 
-[[nodiscard]] static bool count_nodes(OrderedTreeNode const *node,
-                                      size_t *count) {
-  if (*count == SIZE_MAX) {
-    return false;
-  }
-  (*count)++;
-  for (size_t index = 0; index < node->child_count; index++) {
-    if (!count_nodes(node->children[index].child, count)) {
-      return false;
-    }
-  }
-  return true;
-}
-
 /* A base tree is either an ordered tree or a full tree in which every node
  * above the bottom level has arity children. */
 typedef struct {
@@ -59,47 +45,53 @@ static size_t add_position(TreeBuilder *builder, ADPosition const position) {
   return index;
 }
 
-/* The caller has checked that every level stays nonnegative, so only the
- * MINUS_INF child of a level-zero node lacks a level. */
-static size_t build_node(TreeBuilder *builder, BaseShape const base,
-                         uint64_t const level, size_t const parent) {
-  size_t const index = builder->next_node++;
-  size_t const child_count = shape_child_count(base);
-  ADLiftNode *node = builder->tree->nodes + index;
-  *node = (ADLiftNode){
-      .level = level,
-      .parent = parent,
-      .first_child = SIZE_MAX,
-      .next_sibling = SIZE_MAX,
-      .child_count = child_count,
-  };
-  node->regular = add_position(builder, (ADPosition){.kind = AD_POS_REGULAR,
-                                                     .has_level = true,
-                                                     .level = level,
-                                                     .node = index});
-  node->minus_inf =
-      add_position(builder, (ADPosition){.kind = AD_POS_MINUS_INF,
-                                         .has_level = level != 0,
-                                         .level = level == 0 ? 0 : level - 1,
-                                         .node = index});
+/* Build in preorder, then close each child's interval on the way back up. */
+typedef struct {
+  BaseShape base;
+  size_t index, next_child;
+} BuildFrame;
 
-  size_t previous = SIZE_MAX;
-  for (size_t child_index = 0; child_index < child_count; child_index++) {
-    size_t const child =
-        build_node(builder, shape_child(base, child_index), level - 2, index);
-    ADLiftNode *nodes = builder->tree->nodes;
-    nodes[child].after = add_position(builder, (ADPosition){.kind = AD_POS_PLUS,
-                                                            .has_level = true,
-                                                            .level = level - 1,
-                                                            .node = child});
-    if (previous == SIZE_MAX) {
-      nodes[index].first_child = child;
-    } else {
-      nodes[previous].next_sibling = child;
+static void build_nodes(TreeBuilder *builder, BaseShape base, uint64_t level,
+                        BuildFrame *stack) {
+  ADLiftNode *nodes = builder->tree->nodes;
+  size_t depth = 0;
+  for (;;) {
+    size_t index = builder->next_node++;
+    ADLiftNode *node = &nodes[index];
+    *node = (ADLiftNode){.level = level,
+                         .parent = depth ? stack[depth - 1].index : SIZE_MAX,
+                         .first_child = SIZE_MAX,
+                         .next_sibling = SIZE_MAX,
+                         .child_count = shape_child_count(base)};
+    node->regular =
+        add_position(builder, (ADPosition){AD_POS_REGULAR, true, level, index});
+    node->minus_inf =
+        add_position(builder, (ADPosition){AD_POS_MINUS_INF, level != 0,
+                                           level ? level - 1 : 0, index});
+    if (node->child_count) {
+      node->first_child = builder->next_node;
+      stack[depth++] = (BuildFrame){base, index, 1};
+      base = shape_child(base, 0);
+      level -= 2;
+      continue;
     }
-    previous = child;
+    while (depth) {
+      BuildFrame *parent = &stack[depth - 1];
+      nodes[index].after = add_position(
+          builder, (ADPosition){AD_POS_PLUS, true, level + 1, index});
+      if (parent->next_child < nodes[parent->index].child_count) {
+        nodes[index].next_sibling = builder->next_node;
+        base = shape_child(parent->base, parent->next_child++);
+        break;
+      }
+      index = parent->index;
+      level += 2;
+      depth--;
+    }
+    if (depth == 0) {
+      return;
+    }
   }
-  return index;
 }
 
 [[nodiscard]] static bool build_shape(BaseShape const base, size_t const height,
@@ -129,14 +121,18 @@ static size_t build_node(TreeBuilder *builder, BaseShape const base,
   size_t const position_count = 3 * node_count;
   tree->nodes = malloc(node_count * sizeof(tree->nodes[0]));
   tree->positions = malloc(position_count * sizeof(tree->positions[0]));
-  if (tree->nodes == nullptr || tree->positions == nullptr) {
+  BuildFrame *stack = height ? calloc(height, sizeof(*stack)) : nullptr;
+  if ((height && stack == nullptr) || tree->nodes == nullptr ||
+      tree->positions == nullptr) {
+    free(stack);
     ad_lift_tree_destroy(tree);
     tree_error(error, "failed to allocate the host tree");
     return false;
   }
 
   TreeBuilder builder = {.tree = tree};
-  (void)build_node(&builder, base, root_level, SIZE_MAX);
+  build_nodes(&builder, base, root_level, stack);
+  free(stack);
   tree->top = add_position(
       &builder,
       (ADPosition){.kind = AD_POS_TOP, .has_level = false, .node = SIZE_MAX});
@@ -169,9 +165,9 @@ bool ad_lift_tree_build(OrderedTreeNode const *base, PGPlayer const player,
     tree_error(error, "invalid host tree input");
     return false;
   }
-  size_t const height = ordered_tree_height(base);
+  size_t height = 0;
   size_t node_count = 0;
-  if (height == SIZE_MAX || !count_nodes(base, &node_count)) {
+  if (!ordered_tree_dimensions(base, &height, &node_count)) {
     tree_error(error, "the host tree is too large");
     return false;
   }
@@ -183,6 +179,11 @@ bool ad_lift_full_tree_size(size_t const arity, size_t const levels,
                             size_t *nodes, size_t *leaves) {
   if (arity == 0 || levels == 0 || nodes == nullptr || leaves == nullptr) {
     return false;
+  }
+  if (arity == 1) {
+    *nodes = levels;
+    *leaves = 1;
+    return true;
   }
   size_t level_size = 1;
   size_t total = 1;

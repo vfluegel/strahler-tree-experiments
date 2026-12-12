@@ -35,24 +35,28 @@ bool ad_json_tree(JSONWriter const *writer, PGSet const *outer,
     fputs("null", stream);
     return true;
   }
-  fprintf(stream, "{\"h\":%" PRIu64 ",\"H\":", root->priority_bound);
-  relative_set(writer, outer, core, root, 'H');
-  fputs(",\"T\":", stream);
-  relative_set(writer, outer, core, root, 'T');
-  fputs(",\"S\":", stream);
-  relative_set(writer, outer, core, root, 'S');
-  fputs(",\"children\":[", stream);
-  for (size_t index = 0; index < root->child_count; index++) {
-    ADChild const *child = root->children + index;
-    if (index != 0) {
-      fputc(',', stream);
+  for (ADWalk walk = {.node = root}; walk.node; ad_walk_next(&walk, root)) {
+    ADNode const *node = walk.node;
+    if (walk.exiting) {
+      fputs("]}", stream);
+      continue;
     }
-    if (!ad_json_tree(writer, &child->attractor, &child->trap,
-                      child->subtree)) {
-      return false;
+    if (node != root) {
+      ADChild const *child = &node->parent->children[node->sibling_index];
+      outer = &child->attractor;
+      core = &child->trap;
+      if (node->sibling_index != 0) {
+        fputc(',', stream);
+      }
     }
+    fprintf(stream, "{\"h\":%" PRIu64 ",\"H\":", node->priority_bound);
+    relative_set(writer, outer, core, node, 'H');
+    fputs(",\"T\":", stream);
+    relative_set(writer, outer, core, node, 'T');
+    fputs(",\"S\":", stream);
+    relative_set(writer, outer, core, node, 'S');
+    fputs(",\"children\":[", stream);
   }
-  fputs("]}", stream);
   return true;
 }
 
@@ -114,24 +118,24 @@ typedef struct {
   size_t leaf_depth_sum;
 } ShapeMetrics;
 
-static void shape_metrics(ADNode const *node, size_t const depth,
-                          ShapeMetrics *metrics) {
-  if (node == nullptr) {
-    return;
-  }
-  metrics->widths[depth - 1]++;
-  if (node->child_count > metrics->max_arity) {
-    metrics->max_arity = node->child_count;
-  }
-  metrics->branching_nodes += node->child_count >= 2;
-  if (node->child_count == 0) {
-    if (metrics->min_leaf_depth == 0 || depth < metrics->min_leaf_depth) {
-      metrics->min_leaf_depth = depth;
+static void shape_metrics(ADNode const *root, ShapeMetrics *metrics) {
+  for (ADWalk walk = {.node = root}; walk.node; ad_walk_next(&walk, root)) {
+    if (walk.exiting) {
+      continue;
     }
-    metrics->leaf_depth_sum += depth;
-  }
-  for (size_t index = 0; index < node->child_count; index++) {
-    shape_metrics(node->children[index].subtree, depth + 1, metrics);
+    ADNode const *node = walk.node;
+    size_t depth = walk.depth + 1;
+    metrics->widths[depth - 1]++;
+    if (node->child_count > metrics->max_arity) {
+      metrics->max_arity = node->child_count;
+    }
+    metrics->branching_nodes += node->child_count >= 2;
+    if (node->child_count == 0) {
+      if (metrics->min_leaf_depth == 0 || depth < metrics->min_leaf_depth) {
+        metrics->min_leaf_depth = depth;
+      }
+      metrics->leaf_depth_sum += depth;
+    }
   }
 }
 
@@ -144,7 +148,7 @@ static bool metrics(FILE *stream, ADNode const *root) {
     if (shape.widths == nullptr) {
       return false;
     }
-    shape_metrics(root, 1, &shape);
+    shape_metrics(root, &shape);
     for (size_t depth = 0; depth < base.height; depth++) {
       if (shape.widths[depth] > width) {
         width = shape.widths[depth];

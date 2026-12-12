@@ -1,6 +1,9 @@
 """Render the packaged inline ESM offline, with a small anywidget model stub."""
 
+from contextlib import closing
+from hashlib import sha256
 from pathlib import Path
+import runpy
 
 import pytest
 import strahler
@@ -11,6 +14,7 @@ except ImportError:
     sync_playwright = None
 
 from otj22 import hk
+from game_cases import even_self_loops
 
 ROOT = Path(__file__).resolve().parents[1]
 FIELDS = ('kind', 'data', 'hovered', 'highlights', 'outlines', 'selected', 'mode', 'next_kind', 'edges', 'hovered_path', 'owner_styles')
@@ -47,8 +51,7 @@ def mount(page, *widgets):
     by_id = {widget.model_id: widget for widget in widgets}
 
     def snapshots():
-        return [dict(id=widget.model_id, state={field: getattr(widget, field) for field in FIELDS})
-                for widget in widgets]
+        return [dict(id=widget.model_id, state=widget.get_state(FIELDS)) for widget in widgets]
 
     def update(model_id, changes, message):
         widget = by_id[model_id]
@@ -185,6 +188,39 @@ def test_tree_render_and_interaction(page, mode, kind):
         counts()
 
 
+# Digests of the full fallback SVG and mounted HTML from the recursive renderer at 78d336b.
+@pytest.mark.parametrize('fixture,svg_digest,html_digest', [
+    ('paper', '27398349154b4a4e069be075e8c024a1447ad4650f4655796e668a1cff7e3392',
+              'dfb903463575cfdb07596b3b058989bd869cd5be3a011256e0392e36a399b4b7'),
+    ('prefix', '2cf90c49659c2b5a82f4387d0ae3474baeea49e85fe85e5a1f8121ccb567679b',
+               'c8a9689562d4399812ead165d08fbd33e92d1a75c1f4b1ace4ae66942ace14bb'),
+    ('host', '17bc0b400080a8c68ce35d0a974b637fb6d7979abddbd1293aa81a6ea023abf1',
+             'f6fb288fd6966f97a2a769df3c6b0d38cb68859628fc0a08798ed59fc0e09b51'),
+])
+def test_node_link_recursive_output(page, fixture, svg_digest, html_digest):
+    from strahler.widgets import TreeView
+    tree = dict(paper=runpy.run_path(str(ROOT / 'jupyter-examples/otj22.py'))['PAPER_FIG1'],
+                prefix=strahler.pms_tree('0,e|1,e|'), host=strahler.genstree(2, 3, 1))[fixture]
+    with closing(TreeView(tree, mode='tree')) as view:
+        mount(page, view)
+        assert sha256(view._static_svg().encode()).hexdigest() == svg_digest
+        assert sha256(page.locator('#widget-0').inner_html().encode()).hexdigest() == html_digest
+
+
+def test_deep_witness_layouts(page):
+    from strahler.widgets import TreeView
+    with strahler.Game.from_text(even_self_loops(600)) as game:
+        view = TreeView(strahler.decompose(game, 'zielonka').trees[0], aggregate=True)
+        try:
+            mount(page, view)
+            for mode in ('tree', 'squares'):
+                page.get_by_role('combobox').select_option(mode)
+                page.evaluate('window.pending')
+                assert page.locator('[data-node-outline]').count() == len(game.vertices)
+        finally:
+            view.close()
+
+
 @pytest.mark.parametrize('algorithm', ['zielonka', 'zielonka-sym'])
 def test_stepper_render_and_navigation(page, algorithm):
     from strahler.widgets import Stepper
@@ -195,7 +231,7 @@ def test_stepper_render_and_navigation(page, algorithm):
         controls = page.locator('#widget-0')
 
         def check_state():
-            assert page.evaluate('models[0].get("data").index') == stepper.index
+            assert controls.locator('strong').first.inner_text().startswith(f'{stepper.index} / ')
             assert controls.locator('.badge').count() == 2
             assert controls.locator('pre.current').count() == 1
             assert page.locator('#widget-1 [data-vertex]').count() == 10
@@ -232,6 +268,8 @@ def test_stepper_render_and_navigation(page, algorithm):
         controls.get_by_role('button', name='Run to end', exact=True).click()
         page.evaluate('window.pending')
         assert stepper.state.trees == stepper.run.result.trees
+        assert controls.locator('pre').first.text_content() == page.evaluate(
+            '(event) => JSON.stringify(event, null, 2)', stepper.state.event)
         assert all(badge['ok'] for badge in stepper.badges)
         assert [len(nodes(view.data)) for view in stepper.tree_views] == [5, 0]
         # Click a call twice: selected-path sync and custom-message paths both jump.
@@ -244,7 +282,6 @@ def test_stepper_render_and_navigation(page, algorithm):
 
 
 def test_squares_link_to_game_and_tree(page):
-    import runpy
     from strahler.widgets import GameView, TreeView
     paper = runpy.run_path(str(ROOT / 'jupyter-examples/otj22.py'))['PAPER_FIG1']
     with strahler.Game.from_file(ROOT / 'tests/games/otj22-fig1.gm') as game:

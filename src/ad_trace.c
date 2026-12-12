@@ -7,6 +7,7 @@
 #include "ad_trace.h"
 #include "ad_tree_json.h"
 #include "json_utils.h"
+#include "utils.h"
 
 void ad_trace_emit(ADTrace *trace, ADTraceEvent event) {
   if (trace->failed) {
@@ -18,43 +19,79 @@ void ad_trace_emit(ADTrace *trace, ADTraceEvent event) {
   }
 }
 
-ADTracePath ad_trace_host_path(ADLiftTree const *host, size_t node,
-                               size_t storage[AD_PATH_CAPACITY]) {
-  size_t length = 0;
-  while (node != 0 && node < host->node_count && length < AD_PATH_CAPACITY) {
+static size_t host_depth(ADLiftTree const *host, size_t node) {
+  return node >= host->node_count
+             ? 0
+             : (size_t)((host->nodes[0].level - host->nodes[node].level) / 2);
+}
+
+static ADTracePath host_path(ADLiftTree const *host, size_t node,
+                             size_t *storage, size_t depth) {
+  ADTracePath path = {storage, depth};
+  while (depth) {
     size_t const parent = host->nodes[node].parent;
     size_t index = 0;
     for (size_t sibling = host->nodes[parent].first_child; sibling != node;
          sibling = host->nodes[sibling].next_sibling) {
       index++;
     }
-    storage[length++] = index;
+    storage[--depth] = index;
     node = parent;
   }
-  for (size_t index = 0; index < length / 2; index++) {
-    size_t const value = storage[index];
-    storage[index] = storage[length - index - 1];
-    storage[length - index - 1] = value;
+  return path;
+}
+
+bool ad_verify_host_path(ADLiftTree const *host, size_t node,
+                         ADVerifyError *error) {
+  size_t depth = host_depth(host, node);
+  size_t *indices = ad_verify_resize_path(error, depth);
+  if (!indices) {
+    return false;
   }
-  return (ADTracePath){storage, length};
+  (void)host_path(host, node, indices, depth);
+  return true;
+}
+
+void ad_trace_host_event(ADTrace *trace, ADLiftTree const *host, size_t node,
+                         ADTraceEvent event, ADLiftTree const *other,
+                         size_t other_node) {
+  ADLiftTree const *trees[] = {host, other};
+  size_t nodes[] = {node, other_node};
+  size_t *indices[2] = {0};
+  for (size_t i = 0; i < 2 && trees[i]; i++) {
+    size_t depth = host_depth(trees[i], nodes[i]);
+    if (depth && !(indices[i] = calloc(depth, sizeof(size_t)))) {
+      trace->failed = true;
+      break;
+    }
+    ADTracePath path = host_path(trees[i], nodes[i], indices[i], depth);
+    if (i == 0) {
+      event.path = path;
+    }
+    if (other != nullptr) {
+      event.paths[trees[i]->player] = path;
+    }
+  }
+  ad_trace_emit(trace, event);
+  free(indices[0]);
+  free(indices[1]);
 }
 
 void ad_trace_label(ADTrace *trace, ADLiftTree const *host, size_t const vertex,
                     size_t const node, ADPositionKind const kind,
                     ADTraceKind const event, size_t const from,
                     size_t const to) {
-  size_t storage[AD_PATH_CAPACITY];
-  ADTracePath const path = ad_trace_host_path(host, node, storage);
-  ad_trace_emit(trace, (ADTraceEvent){.kind = event,
-                                      .player = host->player,
-                                      .path = path,
-                                      .h = host->nodes[node].level,
-                                      .part = kind == AD_POS_REGULAR     ? 'H'
-                                              : kind == AD_POS_MINUS_INF ? 'T'
-                                                                         : 'S',
-                                      .vertex = vertex,
-                                      .from = from,
-                                      .to = to});
+  ad_trace_host_event(trace, host, node,
+                      (ADTraceEvent){.kind = event,
+                                     .player = host->player,
+                                     .h = host->nodes[node].level,
+                                     .part = kind == AD_POS_REGULAR     ? 'H'
+                                             : kind == AD_POS_MINUS_INF ? 'T'
+                                                                        : 'S',
+                                     .vertex = vertex,
+                                     .from = from,
+                                     .to = to},
+                      nullptr, 0);
 }
 
 void ad_trace_tree(ADTrace *trace, PGGame const *game, PGSet const *outer,
@@ -62,38 +99,60 @@ void ad_trace_tree(ADTrace *trace, PGGame const *game, PGSet const *outer,
   if (root == nullptr || trace->failed) {
     return;
   }
-  ADTreeRelativeParts parts = {0};
-  if (!ad_tree_relative_parts(game, outer, core, root, &parts)) {
-    trace->failed = true;
-    return;
+  size_t *indices = nullptr;
+  size_t length = 0, capacity = 0;
+  for (ADWalk walk = {.node = root}; walk.node && !trace->failed;
+       ad_walk_next(&walk, root)) {
+    if (walk.exiting) {
+      if (walk.node != root) {
+        length--;
+      }
+      continue;
+    }
+    ADNode const *node = walk.node;
+    if (node != root) {
+      if (indices == nullptr && path.length) {
+        indices = calloc(path.length, sizeof(*indices));
+        if (indices == nullptr) {
+          trace->failed = true;
+          break;
+        }
+        memcpy(indices, path.indices, path.length * sizeof(*indices));
+        length = capacity = path.length;
+      }
+      PUSH_OR(indices, length, capacity, node->sibling_index,
+              goto allocation_failure);
+      ADChild const *child = &node->parent->children[node->sibling_index];
+      outer = &child->attractor;
+      core = &child->trap;
+    }
+    ADTreeRelativeParts parts = {0};
+    if (!ad_tree_relative_parts(game, outer, core, node, &parts)) {
+      trace->failed = true;
+      break;
+    }
+    /* An unfinished node has only the H vertices actually stored in its top. */
+    pg_set_intersect_into(&parts.highest, &node->top_attractor);
+    PGSet const *sets[] = {&parts.highest, &parts.top, &parts.side};
+    for (size_t index = 0; index < 3; index++) {
+      ad_trace_emit(trace,
+                    (ADTraceEvent){.kind = AD_TRACE_SET,
+                                   .player = node->player,
+                                   .path = node == root
+                                               ? path
+                                               : (ADTracePath){indices, length},
+                                   .h = node->priority_bound,
+                                   .part = "HTS"[index],
+                                   .vertices = sets[index],
+                                   .children = node->child_count});
+    }
+    ad_tree_relative_parts_destroy(&parts);
   }
-  /* An unfinished node has only the H vertices actually stored in its top. */
-  pg_set_intersect_into(&parts.highest, &root->top_attractor);
-  PGSet const *sets[] = {&parts.highest, &parts.top, &parts.side};
-  for (size_t index = 0; index < 3; index++) {
-    ad_trace_emit(trace, (ADTraceEvent){.kind = AD_TRACE_SET,
-                                        .player = root->player,
-                                        .path = path,
-                                        .h = root->priority_bound,
-                                        .part = "HTS"[index],
-                                        .vertices = sets[index],
-                                        .children = root->child_count});
-  }
-  ad_tree_relative_parts_destroy(&parts);
-  size_t storage[AD_PATH_CAPACITY];
-  if (path.length >= AD_PATH_CAPACITY) {
-    trace->failed = true;
-    return;
-  }
-  if (path.length != 0) {
-    memcpy(storage, path.indices, path.length * sizeof(storage[0]));
-  }
-  for (size_t index = 0; index < root->child_count; index++) {
-    ADChild const *child = root->children + index;
-    storage[path.length] = index;
-    ad_trace_tree(trace, game, &child->attractor, &child->trap, child->subtree,
-                  (ADTracePath){storage, path.length + 1});
-  }
+  free(indices);
+  return;
+allocation_failure:
+  trace->failed = true;
+  free(indices);
 }
 
 static void path(FILE *stream, ADTracePath const value) {

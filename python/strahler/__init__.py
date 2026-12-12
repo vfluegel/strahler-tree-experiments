@@ -14,7 +14,7 @@ import json
 from pathlib import Path
 import weakref
 
-from . import _native
+from . import _native, _tree_json
 from ._native import InputError, StrahlerError
 from ._replay import Replay
 
@@ -97,19 +97,58 @@ class Node:
     children: tuple = ()
     path: tuple = ()
 
+    def __eq__(self, other):
+        if type(self) is not type(other):
+            return NotImplemented
+        stack = [(self, other)]
+        while stack:
+            left, right = stack.pop()
+            if left is right:
+                continue
+            if (type(left) is not type(right) or left.h != right.h or left.path != right.path or
+                    left.H != right.H or left.T != right.T or left.S != right.S or
+                    len(left.children) != len(right.children)):
+                return False
+            stack.extend(zip(left.children, right.children))
+        return True
+
     @classmethod
     def from_dict(cls, data, path=()):
         """Build a node (or None) from the documented tree JSON object."""
         if data is None:
             return None
-        return cls(data['h'], *(frozenset(data[key]) for key in 'HTS'),
-                   tuple(cls.from_dict(child, path + (i,))
-                         for i, child in enumerate(data['children'])), path)
+        stack = [(data, path, [])]
+        ancestors = {id(data)}
+        while stack:
+            data, path, children = stack[-1]
+            i = len(children)
+            if i < len(data['children']):
+                child = data['children'][i]
+                if child is None:
+                    children.append(None)
+                else:
+                    if id(child) in ancestors:
+                        raise ValueError('Circular tree')
+                    ancestors.add(id(child))
+                    stack.append((child, path + (i,), []))
+                continue
+            node = cls(data['h'], *(frozenset(data[k]) for k in 'HTS'), tuple(children), path)
+            ancestors.remove(id(data))
+            stack.pop()
+            if not stack:
+                return node
+            stack[-1][2].append(node)
 
     def to_dict(self):
         """Return the {h,H,T,S,children} representation without path metadata."""
-        return dict(h=self.h, **{k: sorted(getattr(self, k)) for k in 'HTS'},
-                    children=[child.to_dict() if child else None for child in self.children])
+        result = {}
+        stack = [(self, result)]
+        while stack:
+            node, data = stack.pop()
+            children = [{} if child is not None else None for child in node.children]
+            data.update(h=node.h, **{k: sorted(getattr(node, k)) for k in 'HTS'}, children=children)
+            stack.extend((child, item) for child, item in zip(node.children, children) if child is not None)
+        return result
 
 
 class Result:
@@ -124,7 +163,7 @@ class Result:
 
     def __init__(self, text):
         self._text = text
-        self.data = json.loads(text)
+        self.data = _tree_json.loads(text)
         self.trees = tuple(Node.from_dict(tree) for tree in self.data['trees'])
         self.regions = tuple(map(frozenset, self.data['regions']))
         self.unresolved = frozenset(self.data['unresolved'])
@@ -221,7 +260,7 @@ def _json(value):
         return value.encode('utf-8')
     if isinstance(value, Node):
         value = value.to_dict()
-    return json.dumps(value, separators=(',', ':')).encode('utf-8')
+    return _tree_json.dumps(value).encode('utf-8')
 
 
 def check(game, tree, player, subgame=None, *, compress=False):
@@ -258,7 +297,7 @@ class State:
         self.event, self.index = event, index
         self.trees = tuple(Node.from_dict(replay.materialized(p) if event['event'] == 'result'
                                          else replay.tree(p)) for p in range(2))
-        self.shaves = deepcopy(replay.shaves)
+        self.shaves = [[_tree_json.loads(tree) for tree in pair] for pair in replay.shaves]
 
     def candidate(self, player, path=(), subgame=None):
         """Materialize a check candidate, preserving empty label-based roots."""
@@ -334,7 +373,7 @@ def trace(game, algorithm=None, *, args=None, **options):
     @_native.Callback
     def collect(context, line, length):
         try:
-            events.append(json.loads(_native.C.string_at(line, length)))
+            events.append(_tree_json.loads(_native.C.string_at(line, length)))
             return 1
         except BaseException as error:
             errors.append(error)
@@ -364,7 +403,7 @@ def progress_measures(game, *, args=None, **options):
     preprocessing options follow pg2pmdot. Each round keeps complete status.
     """
     flags = _native.options(args, options)
-    return json.loads(_native.call('progress_measures', game._pointer(), flags, len(flags)))
+    return _tree_json.loads(_native.call('progress_measures', game._pointer(), flags, len(flags)))
 
 
 def genstree(k, h, t):
@@ -383,4 +422,4 @@ def pms_tree(text, *, args=None, **options):
 
 def materialize_partial(game, labels, *, compress=False):
     """Return {tree,problems} from compatible partial labels (see C API docs)."""
-    return json.loads(_native.call('materialize_partial', game._pointer(), _json(labels), int(compress)))
+    return _tree_json.loads(_native.call('materialize_partial', game._pointer(), _json(labels), int(compress)))

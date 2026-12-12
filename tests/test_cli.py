@@ -201,11 +201,6 @@ else:
                 assert result.returncode == 0, result
                 assert "18446744073709551615" in result.stdout, result
                 assert "18446744073709551616" in result.stdout, result
-            deep_game = "".join(f"{i} {i} 0 {i};\n" for i in range(1026))
-            for algorithm in ("zielonka", "zielonka-sym"):
-                result = run(f"--algorithm={algorithm}", input=deep_game)
-                assert result.returncode == 4, result
-                assert "priority depth exceeds" in result.stderr, result
         else:
             result = run("--k=2147483647", "--t=1", input=game)
             assert result.returncode == 4 and "Solver failed:" in result.stderr, result

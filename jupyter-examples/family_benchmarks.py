@@ -28,7 +28,7 @@ from time import perf_counter, sleep
 from family_pair_plan import (CABP_HEAD, CABP_PARENT, DOMINATED, HOST_DIAGNOSTICS, MEMORY,
                               memory_plan, mu_witness_sources, pair_plan, pm_kernel)
 from fixed_pair_maps import grid_svg, legend_svg, pareto
-from lexicographic_nester import BACKENDS, bounds, winner_digest
+from lexicographic_nester import BACKENDS, bounds, occupied_vertices, winner_digest
 
 HERE = Path(__file__).resolve().parent
 ORDERS = ('lexicographic', 'ratio', 'table')
@@ -291,22 +291,23 @@ def load_winners(path, game):
 
 def small_shape(node, remaining=None):
     """Keep occupied shape and counts; omit all individual vertex IDs."""
-    if node is None:
-        return None
     if remaining is None:
         remaining = [64]
-    remaining[0] -= 1
-    if remaining[0] < 0:
-        raise ValueError('Certificate has more than 64 nodes')
-    return dict(h=node['h'], H=len(node['H']), T=len(node['T']), S=len(node['S']),
-                children=[small_shape(child, remaining) for child in node['children']])
-
-
-def occupied_vertices(node):
-    if node is not None:
-        yield from node.get('vertices') or ()
-        for child in node.get('children', ()):
-            yield from occupied_vertices(child.get('node', child))
+    roots = []
+    stack = [(node, roots)]
+    while stack:
+        node, siblings = stack.pop()
+        if node is None:
+            siblings.append(None)
+            continue
+        remaining[0] -= 1
+        if remaining[0] < 0:
+            raise ValueError('Certificate has more than 64 nodes')
+        children = []
+        siblings.append(dict(h=node['h'], H=len(node['H']), T=len(node['T']), S=len(node['S']),
+                             children=children))
+        stack.extend((child, children) for child in reversed(node['children']))
+    return roots[0]
 
 
 def reduce_report(path, backend, game, reference=None, save_reference=None):
@@ -1483,13 +1484,28 @@ def shape_html(shape):
     """Render a recorded answer's occupied branching and H/T/S counts."""
     if shape is None:
         return '<p>No small reference certificate was recorded.</p>'
-    def node(value):
-        if value is None:
-            return '<li>empty</li>'
-        label = escape(f"bound {value['h']}: H={value['H']}, T={value['T']}, S={value['S']}")
-        return '<li>' + label + ('<ul>' + ''.join(node(c) for c in value['children']) + '</ul>' if value['children'] else '') + '</li>'
-    return '<div style="display:flex;gap:30px">' + ''.join(
-        f'<div><b>{name}</b><ul>{node(tree)}</ul></div>' for name, tree in zip(('Even', 'Odd'), shape)) + '</div>'
+    html = ['<div style="display:flex;gap:30px">']
+    close_children = object()
+    for name, tree in zip(('Even', 'Odd'), shape):
+        html.append(f'<div><b>{name}</b><ul>')
+        stack = [tree]
+        while stack:
+            node = stack.pop()
+            if node is close_children:
+                html.append('</ul></li>')
+            elif node is None:
+                html.append('<li>empty</li>')
+            else:
+                label = escape(f"bound {node['h']}: H={node['H']}, T={node['T']}, S={node['S']}")
+                html.append('<li>' + label)
+                if node['children']:
+                    html.append('<ul>')
+                    stack.append(close_children)
+                    stack.extend(reversed(node['children']))
+                else:
+                    html.append('</li>')
+        html.append('</ul></div>')
+    return ''.join(html) + '</div>'
 
 
 def main():

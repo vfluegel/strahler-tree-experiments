@@ -124,16 +124,15 @@ class TraceCursor:
             return None, domain, []
         labels = {}
 
-        def collect(node):
+        stack = [root]
+        while stack:
+            node = stack.pop()
             if node is None:
-                return
+                continue
             for part in 'HTS':
                 for vertex in getattr(node, part):
                     labels[vertex] = node.path, part
-            for child in node.children:
-                collect(child)
-
-        collect(root)
+            stack.extend(reversed(node.children))
         if not labels:
             return self.state.candidate(player, path, domain), domain, []
         # The public materializer needs just the occupied host prefixes. Empty
@@ -142,15 +141,14 @@ class TraceCursor:
         paths = {p for p, part in labels.values()}
         leaves = []
 
-        def host(prefix):
+        stack = [()]
+        while stack:
+            prefix = stack.pop()
             if len(prefix) == root_h // 2:
                 leaves.append(','.join(format(i, 'b') for i in prefix))
-                return
+                continue
             indices = [p[len(prefix)] for p in paths if len(p) > len(prefix) and p[:len(prefix)] == prefix]
-            for i in range(max(indices, default=0) + 1):
-                host(prefix + (i,))
-
-        host(())
+            stack.extend(prefix + (i,) for i in range(max(indices, default=0), -1, -1))
         stream = '|'.join(leaves) + '|'
         document = dict(player=player, h=root_h, tree=stream, labels=[
             dict(vertex=v, path=list(p), part=part) for v, (p, part) in labels.items()])
