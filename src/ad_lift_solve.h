@@ -124,10 +124,6 @@ typedef struct {
   SCCProbe probe;
 } ADLiftSolveStats;
 
-/* Priorities above this bound are rejected, as in zielonka_decompose, to keep
- * the recursive tree code within a safe depth. */
-enum { AD_LIFT_MAX_PRIORITY = 1024 };
-
 /* The result is complete when the dominions and earlier shaved attractors
  * cover domain; a universal host guarantees this. domain must induce a total
  * subgame. Fixed iter_shave runs reuse the original hosts; adaptive runs keep

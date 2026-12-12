@@ -6,6 +6,7 @@
 #include "ad_lift.h"
 #include "ad_reach.h"
 #include "pg_attractor.h"
+#include "utils.h"
 
 /* Why short lifts compute the least valid labelling.
  *
@@ -162,13 +163,15 @@ typedef struct {
         return false;
       }
       if (state->trace != nullptr) {
-        size_t storage[AD_PATH_CAPACITY];
-        ADTracePath const path =
-            ad_trace_host_path(host, current->node, storage);
-        AD_TRACE(state->trace, .kind = AD_TRACE_ATTRACTOR,
-                 .player = host->player, .path = path, .name = "side",
-                 .target = &state->below, .vertices = &attracted,
-                 .subgame = state->active, .safe = &state->safe);
+        ad_trace_host_event(state->trace, host, current->node,
+                            (ADTraceEvent){.kind = AD_TRACE_ATTRACTOR,
+                                           .player = host->player,
+                                           .name = "side",
+                                           .target = &state->below,
+                                           .vertices = &attracted,
+                                           .subgame = state->active,
+                                           .safe = &state->safe},
+                            nullptr, 0);
       }
       for (size_t index = begin; index < end; index++) {
         if (!pg_set_contains(&attracted, sorted[index].vertex)) {
@@ -537,10 +540,8 @@ bool ad_lift_verify(PGGame const *game, PGSet const *active,
                         "an inactive vertex is labelled");
         if (error != nullptr && labels[vertex] <= host->top) {
           ADPosition const *bad = host->positions + labels[vertex];
-          error->path_length =
-              ad_trace_host_path(host, bad->kind == AD_POS_TOP ? 0 : bad->node,
-                                 error->path)
-                  .length;
+          (void)ad_verify_host_path(
+              host, bad->kind == AD_POS_TOP ? 0 : bad->node, error);
         }
         return false;
       }
@@ -557,10 +558,8 @@ bool ad_lift_verify(PGGame const *game, PGSet const *active,
                       "a label is not priority compatible");
       if (error != nullptr) {
         ADPosition const *bad = host->positions + labels[error->vertex];
-        error->path_length =
-            ad_trace_host_path(host, bad->kind == AD_POS_TOP ? 0 : bad->node,
-                               error->path)
-                .length;
+        (void)ad_verify_host_path(host, bad->kind == AD_POS_TOP ? 0 : bad->node,
+                                  error);
       }
       return false;
     }
@@ -570,10 +569,8 @@ bool ad_lift_verify(PGGame const *game, PGSet const *active,
                       "the dominion is not the non-TOP region");
       if (error != nullptr) {
         ADPosition const *bad = host->positions + labels[error->vertex];
-        error->path_length =
-            ad_trace_host_path(host, bad->kind == AD_POS_TOP ? 0 : bad->node,
-                               error->path)
-                .length;
+        (void)ad_verify_host_path(host, bad->kind == AD_POS_TOP ? 0 : bad->node,
+                                  error);
       }
       return false;
     }
@@ -603,10 +600,8 @@ bool ad_lift_verify(PGGame const *game, PGSet const *active,
                         "a regular condition fails");
         if (error != nullptr) {
           ADPosition const *bad = host->positions + labels[error->vertex];
-          error->path_length =
-              ad_trace_host_path(host, bad->kind == AD_POS_TOP ? 0 : bad->node,
-                                 error->path)
-                  .length;
+          (void)ad_verify_host_path(
+              host, bad->kind == AD_POS_TOP ? 0 : bad->node, error);
         }
         goto failure;
       }
@@ -623,10 +618,8 @@ bool ad_lift_verify(PGGame const *game, PGSet const *active,
                       "failed to compute a lazy attractor");
       if (error != nullptr) {
         ADPosition const *bad = host->positions + labels[error->vertex];
-        error->path_length =
-            ad_trace_host_path(host, bad->kind == AD_POS_TOP ? 0 : bad->node,
-                               error->path)
-                .length;
+        (void)ad_verify_host_path(host, bad->kind == AD_POS_TOP ? 0 : bad->node,
+                                  error);
       }
       goto failure;
     }
@@ -642,10 +635,8 @@ bool ad_lift_verify(PGGame const *game, PGSet const *active,
                         "a lazy reach-through-safe condition fails");
         if (error != nullptr) {
           ADPosition const *bad = host->positions + labels[error->vertex];
-          error->path_length =
-              ad_trace_host_path(host, bad->kind == AD_POS_TOP ? 0 : bad->node,
-                                 error->path)
-                  .length;
+          (void)ad_verify_host_path(
+              host, bad->kind == AD_POS_TOP ? 0 : bad->node, error);
         }
         goto failure;
       }
@@ -698,8 +689,8 @@ static void add_range(Materializer const *materializer, PGSet *set,
   }
 }
 
-[[nodiscard]] static ADNode *materialize_node(Materializer const *materializer,
-                                              size_t const index) {
+[[nodiscard]] static ADNode *materialize_top(Materializer const *materializer,
+                                             size_t const index) {
   ADLiftTree const *host = materializer->host;
   ADLiftNode const *node = host->nodes + index;
   size_t const vertex_count = materializer->game->vertex_count;
@@ -712,13 +703,37 @@ static void add_range(Materializer const *materializer, PGSet *set,
             lower_bound(materializer, node->regular),
             lower_bound(materializer, node->minus_inf + 1));
 
-  /* Visit only the host children whose blocks, including their c+ position,
-   * hold a vertex: every other child is pruned. */
-  size_t next = lower_bound(materializer, node->minus_inf + 1);
-  size_t const end = lower_bound(materializer, node->after);
-  while (next < end) {
+  return result;
+}
+
+/* Traverse the occupied host intervals, pruning every empty branch. */
+static ADNode *materialize_tree(Materializer const *materializer) {
+  typedef struct {
+    ADNode *result;
+    size_t index, next, end;
+  } Frame;
+  ADLiftTree const *host = materializer->host;
+  size_t const vertex_count = materializer->game->vertex_count;
+  ADNode *root = materialize_top(materializer, 0);
+  if (root == nullptr) {
+    return nullptr;
+  }
+  Frame *stack = nullptr;
+  size_t depth = 0, capacity = 0;
+  Frame frame = {root, 0,
+                 lower_bound(materializer, host->nodes[0].minus_inf + 1),
+                 lower_bound(materializer, host->nodes[0].after)};
+  for (;;) {
+    if (frame.next == frame.end) {
+      if (!depth) {
+        break;
+      }
+      frame = stack[--depth];
+      continue;
+    }
+    size_t next = frame.next;
     size_t child = host->positions[materializer->sorted[next].label].node;
-    while (host->nodes[child].parent != index) {
+    while (host->nodes[child].parent != frame.index) {
       child = host->nodes[child].parent;
     }
     ADLiftNode const *child_node = host->nodes + child;
@@ -727,30 +742,28 @@ static void add_range(Materializer const *materializer, PGSet *set,
     if (core_end == next && !materializer->partial) {
       lift_error(materializer->error,
                  "a nonempty c+ fibre has an empty child core");
-      ad_node_destroy(result);
-      return nullptr;
+      goto failure;
     }
     if (core_end == next && materializer->partial) {
       size_t const count = *materializer->problem_count;
       if (count >= SIZE_MAX / sizeof(ADVerifyError)) {
-        ad_node_destroy(result);
-        return nullptr;
+        goto failure;
       }
       ADVerifyError *grown =
           realloc(*materializer->problems, (count + 1) * sizeof(*grown));
       if (grown == nullptr) {
         lift_error(materializer->error,
                    "failed to allocate materialization problems");
-        ad_node_destroy(result);
-        return nullptr;
+        goto failure;
       }
       *materializer->problems = grown;
       grown[count] = (ADVerifyError){.vertex = SIZE_MAX};
       ad_verify_error(grown + count, AD_VERIFY_EMPTY_CORE,
                       materializer->sorted[next].vertex,
                       "a nonempty c+ fibre has an empty child core");
-      grown[count].path_length =
-          ad_trace_host_path(host, child, grown[count].path).length;
+      if (!ad_verify_host_path(host, child, &grown[count])) {
+        goto failure;
+      }
       *materializer->problem_count = count + 1;
     }
     ADChild entry = {0};
@@ -758,23 +771,32 @@ static void add_range(Materializer const *materializer, PGSet *set,
         !pg_set_init(&entry.attractor, vertex_count)) {
       pg_set_destroy(&entry.trap);
       lift_error(materializer->error, "failed to allocate a child");
-      ad_node_destroy(result);
-      return nullptr;
+      goto failure;
     }
     add_range(materializer, &entry.trap, next, core_end);
     add_range(materializer, &entry.attractor, next, outer_end);
-    entry.subtree = materialize_node(materializer, child);
-    if (entry.subtree == nullptr || !ad_node_append_child(result, &entry)) {
+    entry.subtree = materialize_top(materializer, child);
+    ADNode *subtree = entry.subtree;
+    if (subtree == nullptr || !ad_node_append_child(frame.result, &entry)) {
       pg_set_destroy(&entry.trap);
       pg_set_destroy(&entry.attractor);
-      ad_node_destroy(entry.subtree);
+      ad_node_destroy(subtree);
       lift_error(materializer->error, "failed to append a child");
-      ad_node_destroy(result);
-      return nullptr;
+      goto failure;
     }
-    next = outer_end;
+    frame.next = outer_end;
+    PUSH_OR(stack, depth, capacity, frame, goto failure);
+    frame =
+        (Frame){subtree, child,
+                lower_bound(materializer, child_node->minus_inf + 1), core_end};
   }
-  return result;
+  free(stack);
+  return root;
+failure:
+  free(stack);
+  ad_node_destroy(root);
+  lift_error(materializer->error, "failed to materialize the decomposition");
+  return nullptr;
 }
 
 bool ad_lift_materialize(PGGame const *game, ADLiftTree const *host,
@@ -810,7 +832,7 @@ bool ad_lift_materialize(PGGame const *game, ADLiftTree const *host,
       .count = count,
       .error = error,
   };
-  *root = materialize_node(&materializer, 0);
+  *root = materialize_tree(&materializer);
   free(sorted);
   return *root != nullptr;
 }
@@ -883,10 +905,10 @@ bool ad_lift_materialize_partial(PGGame const *game, ADLiftTree const *host,
                                      .partial = true,
                                      .problems = problems,
                                      .problem_count = problem_count};
-  *root = materialize_node(&materializer, 0);
+  *root = materialize_tree(&materializer);
   free(sorted);
   if (*root == nullptr) {
-    free(*problems);
+    ad_verify_free_items(*problems, *problem_count);
     *problems = nullptr;
     *problem_count = 0;
     return false;

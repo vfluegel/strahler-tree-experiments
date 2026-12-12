@@ -70,8 +70,11 @@ typedef struct {
   } while (false)
 
 void ad_trace_emit(ADTrace *trace, ADTraceEvent event);
-ADTracePath ad_trace_host_path(ADLiftTree const *host, size_t node,
-                               size_t storage[AD_PATH_CAPACITY]);
+bool ad_verify_host_path(ADLiftTree const *host, size_t node,
+                         ADVerifyError *error);
+void ad_trace_host_event(ADTrace *trace, ADLiftTree const *host, size_t node,
+                         ADTraceEvent event, ADLiftTree const *other,
+                         size_t other_node);
 void ad_trace_label(ADTrace *trace, ADLiftTree const *host, size_t vertex,
                     size_t node, ADPositionKind kind, ADTraceKind event,
                     size_t from, size_t to);

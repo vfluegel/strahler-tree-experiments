@@ -112,7 +112,8 @@ bool ad_lift_materialize(PGGame const *game, ADLiftTree const *host,
                          ADLiftError *error);
 
 /* Candidate materialization preserves even empty child cores. Problems are
- * structural, not a claim of validity. The caller frees *problems. */
+ * structural, not a claim of validity. Release problems with
+ * ad_verify_free_items. */
 [[nodiscard]]
 bool ad_lift_materialize_partial(PGGame const *game, ADLiftTree const *host,
                                  ADLiftLabelling const *labelling,

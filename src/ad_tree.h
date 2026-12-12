@@ -16,6 +16,9 @@ typedef struct {
 } ADChild;
 
 struct ADNode {
+  ADNode *parent;
+  size_t sibling_index;
+  size_t strahler, max_child_strahler;
   PGPlayer player;
   uint64_t priority_bound;
   PGSet top_attractor;
@@ -23,6 +26,15 @@ struct ADNode {
   size_t child_capacity;
   ADChild *children;
 };
+
+/* Depth-first walk, visiting each node on entry and exit. Stop at root even
+ * when walking a subtree of a larger decomposition. */
+typedef struct {
+  ADNode const *node;
+  size_t depth;
+  bool exiting;
+} ADWalk;
+void ad_walk_next(ADWalk *walk, ADNode const *root);
 
 typedef enum {
   /* The regions and shaved attractors partition the domain. */
@@ -87,12 +99,12 @@ typedef enum {
   AD_VERIFY_EMPTY_CORE,
 } ADVerifyCondition;
 
-/* Solver priority bounds are at most 1025 (at most 513 tree edges). */
-enum { AD_PATH_CAPACITY = 1026 };
+/* Shallow diagnostics fit inline. Free long_path after consuming an error. */
 typedef struct {
   ADVerifyCondition condition;
   size_t path_length;
-  size_t path[AD_PATH_CAPACITY];
+  size_t path[8];
+  size_t *long_path;
   size_t vertex; /* Internal vertex index, SIZE_MAX when there is none. */
   char message[256];
 } ADVerifyError;
@@ -103,8 +115,14 @@ typedef struct {
                          witnesses it. */
   size_t count;
   size_t path_length;
-  size_t path[AD_PATH_CAPACITY];
+  size_t *path;
+  size_t path_capacity;
 } ADVerifyErrors;
+
+size_t *ad_verify_resize_path(ADVerifyError *error, size_t length);
+void ad_verify_prepend(ADVerifyError *error, size_t index);
+bool ad_verify_push(ADVerifyErrors *errors, size_t index);
+void ad_verify_free_items(ADVerifyError *items, size_t count);
 
 size_t ad_verify_dead_end(PGGame const *game, PGSet const *domain);
 void ad_verify_error(ADVerifyError *error, ADVerifyCondition condition,
@@ -138,7 +156,7 @@ void ad_result_destroy(ADResult *result);
                                  ADVerifyError *error);
 
 /* Collect conditions, retaining original paths; false means allocation failure.
- * Free items and edges. */
+ * Release items with ad_verify_free_items, then free edges and path. */
 [[nodiscard]] bool ad_tree_check_all(PGGame const *game, PGSet const *subgame,
                                      PGPlayer player, ADNode const *root,
                                      ADVerifyErrors *errors);

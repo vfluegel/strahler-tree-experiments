@@ -1478,6 +1478,9 @@ if python3.found()
     args : [files('tests/test_gen_keiren.py'), meson.current_build_dir()],
     suite : 'python', timeout : 120,
     depends : [pg2adot, pg2pmdot, pms2dot])
+  test('priority-limits', python3,
+    args : [files('tests/test_priority_limits.py'), pg2adot, pg2pmdot],
+    suite : 'python')
   # Exit 77 skips this live oracle unless OINK_BIN is set at test time.
   test('oink-oracle', python3,
     args : [files('scripts/compare_oink.py'), pg2pmdot,

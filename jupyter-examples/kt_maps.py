@@ -72,7 +72,8 @@ OINK = {'mlsolver/games/FLCTLStarLimitClosuren=1.gm': [148284, 26383],
 def retryable_outcome(outcome, *, reference=False):
     if outcome == 'partial':
         return reference
-    return outcome not in ('complete', 'unsupported acceptance', 'input memory limit', 'priority depth limit')
+    return outcome not in ('complete', 'unsupported acceptance', 'input memory limit', 'priority depth limit',
+                           'PM priority index limit', 'Strahler host dimension limit', 'Zielonka witness bound limit')
 
 
 def joint_pair(parameters, key):

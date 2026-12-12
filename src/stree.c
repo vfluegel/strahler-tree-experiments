@@ -440,6 +440,9 @@ char *stree_leaf_stream(int const k, int const t, int const h) {
   if (!cache_fits(k, t, h, sizeof(char *))) {
     return nullptr;
   }
+  if (k == 1 || t == 0) {
+    return stree_leaf_label(k, t, h, 1);
+  }
   char *(*tree)[k + 1][t + 1][h + 1] = calloc(2, sizeof(*tree));
   if (tree == nullptr) {
     return nullptr;

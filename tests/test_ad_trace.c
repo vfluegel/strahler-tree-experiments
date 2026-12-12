@@ -232,7 +232,7 @@ static void labellings(void) {
   assert(problems[1].condition == AD_VERIFY_EMPTY_CORE &&
          problems[1].path_length == 1 && problems[1].path[0] == 1 &&
          problems[1].vertex == 2);
-  free(problems);
+  ad_verify_free_items(problems, count);
   ad_node_destroy(candidate);
   ad_lift_labelling_destroy(&labels);
   ad_lift_tree_destroy(&host);
@@ -281,10 +281,63 @@ static void observers(void) {
   pg_game_destroy(&game);
 }
 
+static bool check_deep_path(void *context, ADTraceEvent const *event) {
+  size_t *longest = context;
+  if (event->path.length > *longest) {
+    *longest = event->path.length;
+    for (size_t i = 0; i < *longest; i++) {
+      assert(event->path.indices[i] == 0);
+    }
+  }
+  return true;
+}
+
+static void deep_paths(void) {
+  enum { depth = 1536 };
+  size_t longest = 0;
+  ADTrace trace = {.callback = check_deep_path, .context = &longest};
+  ADLiftTree host = {0};
+  assert(ad_lift_tree_build_full(1, depth + 1, PG_EVEN, 2 * depth, &host,
+                                 nullptr));
+  ad_trace_label(&trace, &host, 0, depth, AD_POS_REGULAR, AD_TRACE_LABELS, 0,
+                 0);
+  assert(!trace.failed && longest == depth);
+  ad_lift_tree_destroy(&host);
+
+  PGGame game = read_game("0 0 0 0;");
+  PGSet domain = {0};
+  assert(pg_set_init(&domain, 1));
+  pg_set_fill(&domain);
+  ADResult result = {0};
+  assert(zielonka_decompose(&game, &domain, 2 * depth, &result, nullptr));
+  longest = 0;
+  ad_trace_tree(&trace, &game, &domain, &domain, result.decomposition[0],
+                (ADTracePath){0});
+  assert(!trace.failed && longest == depth);
+  ADNode *leaf = result.decomposition[0];
+  while (leaf->child_count) {
+    leaf = leaf->children[0].subtree;
+  }
+  pg_set_clear(&leaf->top_attractor);
+  ADVerifyError error = {0};
+  assert(
+      !ad_tree_check(&game, &domain, PG_EVEN, result.decomposition[0], &error));
+  assert(error.condition == AD_VERIFY_TOP && error.path_length == depth &&
+         error.long_path);
+  for (size_t i = 0; i < depth; i++) {
+    assert(error.long_path[i] == 0);
+  }
+  free(error.long_path);
+  ad_result_destroy(&result);
+  pg_set_destroy(&domain);
+  pg_game_destroy(&game);
+}
+
 int main(void) {
   trees();
   labellings();
   observers();
+  deep_paths();
   /* Allocation failure is covered in test_ad_trace_alloc. */
   for (ADVerifyCondition code = AD_VERIFY_INPUT; code <= AD_VERIFY_EMPTY_CORE;
        code++) {

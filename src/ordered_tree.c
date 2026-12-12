@@ -35,15 +35,20 @@ static OrderedTreeNode *new_node(void) {
 }
 
 void ordered_tree_destroy(OrderedTreeNode *root) {
-  if (root == nullptr) {
-    return;
+  OrderedTreeNode *node = root;
+  while (node != nullptr) {
+    if (node->child_count != 0) {
+      OrderedTreeChild *child = &node->children[--node->child_count];
+      free(child->label);
+      child->child->parent = node;
+      node = child->child;
+    } else {
+      OrderedTreeNode *parent = node == root ? nullptr : node->parent;
+      free(node->children);
+      free(node);
+      node = parent;
+    }
   }
-  for (size_t index = 0; index < root->child_count; index++) {
-    free(root->children[index].label);
-    ordered_tree_destroy(root->children[index].child);
-  }
-  free(root->children);
-  free(root);
 }
 
 [[nodiscard]] static bool normalized_label(char const *input, size_t begin,
@@ -284,33 +289,10 @@ find_or_append_child(OrderedTreeNode *parent, char *label, char const *input,
     parent->child_capacity = growth.capacity;
   }
 
+  child->parent = parent;
   parent->children[parent->child_count++] =
       (OrderedTreeChild){.label = label, .child = child};
   return child;
-}
-
-[[nodiscard]] static bool cache_leaf_counts(OrderedTreeNode *node) {
-  if (node->is_leaf) {
-    if (node->child_count != 0) {
-      return false;
-    }
-    node->leaf_count = 1;
-    return true;
-  }
-  if (node->child_count == 0) {
-    return false;
-  }
-
-  size_t total = 0;
-  for (size_t index = 0; index < node->child_count; index++) {
-    if (!cache_leaf_counts(node->children[index].child) ||
-        total > SIZE_MAX - node->children[index].child->leaf_count) {
-      return false;
-    }
-    total += node->children[index].child->leaf_count;
-  }
-  node->leaf_count = total;
-  return true;
 }
 
 bool ordered_tree_parse_leaf_stream_ordered(char const *input,
@@ -391,12 +373,11 @@ bool ordered_tree_parse_leaf_stream_ordered(char const *input,
       goto failure;
     }
     node->is_leaf = true;
+    for (; node != nullptr; node = node->parent) {
+      node->leaf_count++;
+    }
   }
 
-  if (!cache_leaf_counts(result)) {
-    set_error(error, input, 0, "invalid or excessively large tree");
-    goto failure;
-  }
   if (order == ORDERED_TREE_CHECK_VECTOR_ORDER) {
     for (size_t index = 1; index < paths.path_count; index++) {
       if (compare_paths(&paths.paths[index - 1], &paths.paths[index]) >= 0) {
@@ -423,23 +404,50 @@ bool ordered_tree_parse_leaf_stream(char const *input, OrderedTreeNode **root,
       input, ORDERED_TREE_PRESERVE_INPUT_ORDER, root, error);
 }
 
-size_t ordered_tree_height(OrderedTreeNode const *root) {
-  if (root == nullptr || root->is_leaf) {
-    return 0;
+bool ordered_tree_dimensions(OrderedTreeNode const *root, size_t *height,
+                             size_t *nodes) {
+  typedef struct {
+    OrderedTreeNode const *node;
+    size_t next;
+  } Frame;
+  Frame *stack = nullptr;
+  size_t depth = 0, capacity = 0;
+  *nodes = 0;
+  *height = 0;
+  while (root != nullptr) {
+    if (*nodes == SIZE_MAX) {
+      goto failure;
+    }
+    (*nodes)++;
+    if (depth > *height) {
+      *height = depth;
+    }
+    if (root->child_count != 0) {
+      Frame parent = {root, 1};
+      PUSH_OR(stack, depth, capacity, parent, goto failure);
+      root = root->children[0].child;
+      continue;
+    }
+    while (depth &&
+           stack[depth - 1].next == stack[depth - 1].node->child_count) {
+      depth--;
+    }
+    if (depth == 0) {
+      break;
+    }
+    Frame *parent = &stack[depth - 1];
+    root = parent->node->children[parent->next++].child;
   }
+  free(stack);
+  return true;
+failure:
+  free(stack);
+  return false;
+}
 
-  size_t height = 0;
-  for (size_t index = 0; index < root->child_count; index++) {
-    size_t const child_height =
-        ordered_tree_height(root->children[index].child);
-    if (child_height == SIZE_MAX) {
-      return SIZE_MAX;
-    }
-    if (child_height + 1 > height) {
-      height = child_height + 1;
-    }
-  }
-  return height;
+size_t ordered_tree_height(OrderedTreeNode const *root) {
+  size_t height, nodes;
+  return ordered_tree_dimensions(root, &height, &nodes) ? height : SIZE_MAX;
 }
 
 size_t ordered_tree_leaf_count(OrderedTreeNode const *root) {

@@ -12,6 +12,7 @@ typedef struct {
 } OrderedTreeChild;
 
 struct OrderedTreeNode {
+  OrderedTreeNode *parent;
   size_t child_count;
   size_t child_capacity;
   OrderedTreeChild *children;
@@ -45,6 +46,10 @@ void ordered_tree_destroy(OrderedTreeNode *root);
 
 [[nodiscard]]
 bool ordered_tree_write_leaf_stream(FILE *out, OrderedTreeNode const *root);
+
+[[nodiscard]]
+bool ordered_tree_dimensions(OrderedTreeNode const *root, size_t *height,
+                             size_t *nodes);
 
 [[nodiscard]]
 size_t ordered_tree_height(OrderedTreeNode const *root);

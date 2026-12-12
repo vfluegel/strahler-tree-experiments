@@ -254,13 +254,15 @@ int strahler_genstree(int k, int h, int t, char **json, char **error) {
                  nullptr, nullptr, json, error);
 }
 
+enum { INPUT_PATH_CAPACITY = 1026 };
+
 static bool valid_leaf_depth(char const *text, size_t length) {
   size_t depth = 1;
   for (size_t i = 0; i < length; i++) {
     if (text[i] == '|') {
       depth = 1;
     } else if (text[i] == ',' && i + 1 < length && text[i + 1] != '|' &&
-               ++depth >= AD_PATH_CAPACITY) {
+               ++depth >= INPUT_PATH_CAPACITY) {
       return false;
     }
   }
@@ -316,7 +318,7 @@ static bool read_set(PGGame const *game, JSONValue const *value, PGSet *set) {
 static bool read_node(PGGame const *game, JSONValue const *value,
                       PGPlayer player, ADNode **root, PGSet *core, PGSet *outer,
                       size_t depth) {
-  if (value == nullptr || depth >= AD_PATH_CAPACITY ||
+  if (value == nullptr || depth >= INPUT_PATH_CAPACITY ||
       !pg_set_init(core, game->vertex_count) ||
       !pg_set_init(outer, game->vertex_count)) {
     return false;
@@ -433,19 +435,16 @@ static bool relative_check(PGGame const *game, PGSet const *domain,
   pg_set_destroy(&seen);
   JSONValue const *child = json_member(value, "children")->child;
   for (size_t i = 0; i < node->child_count && valid; i++, child = child->next) {
-    if (errors != nullptr) {
-      errors->path[errors->path_length++] = i;
+    if (errors && !ad_verify_push(errors, i)) {
+      return false;
     }
     valid = relative_check(game, domain, child, node->children[i].subtree,
                            error, errors);
     if (errors != nullptr) {
       errors->path_length--;
     }
-    if (!valid && error->path_length < AD_PATH_CAPACITY) {
-      memmove(error->path + 1, error->path,
-              error->path_length * sizeof(*error->path));
-      error->path[0] = i;
-      error->path_length++;
+    if (!valid) {
+      ad_verify_prepend(error, i);
     }
   }
   return valid;
@@ -457,7 +456,8 @@ static void check_json(FILE *out, PGGame const *game, bool ok,
   fprintf(out, "{\"ok\":%s,\"condition\":%d,\"path\":[", ok ? "true" : "false",
           (int)result->condition);
   for (size_t i = 0; i < result->path_length; i++) {
-    fprintf(out, "%s%zu", i == 0 ? "" : ",", result->path[i]);
+    fprintf(out, "%s%zu", i == 0 ? "" : ",",
+            (result->long_path ? result->long_path : result->path)[i]);
   }
   fputs("],\"vertex\":", out);
   if (result->vertex == SIZE_MAX) {
@@ -474,7 +474,8 @@ static void check_json(FILE *out, PGGame const *game, bool ok,
       fprintf(out, "%s{\"condition\":%d,\"path\":[", i == 0 ? "" : ",",
               (int)item->condition);
       for (size_t j = 0; j < item->path_length; j++) {
-        fprintf(out, "%s%zu", j == 0 ? "" : ",", item->path[j]);
+        fprintf(out, "%s%zu", j == 0 ? "" : ",",
+                (item->long_path ? item->long_path : item->path)[j]);
       }
       fputs("],\"vertex\":", out);
       if (item->vertex == SIZE_MAX) {
@@ -557,7 +558,10 @@ int strahler_check(strahler_game const *handle, char const *tree_json,
         status = finish(out, json, error, !ferror(out));
       }
     }
-    free(violations.items);
+    free(result.long_path);
+    free(relative.long_path);
+    free(violations.path);
+    ad_verify_free_items(violations.items, violations.count);
     free(violations.edges);
   } else {
     status = failure(error, 2,
@@ -701,7 +705,7 @@ invalid:
                          "and compatible positions)"
                        : lift_error.message);
 cleanup:
-  free(problems);
+  ad_verify_free_items(problems, count);
   ad_node_destroy(root);
   ad_lift_labelling_destroy(&labelling);
   ad_lift_tree_destroy(&host);
