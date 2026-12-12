@@ -2,7 +2,10 @@
 
 from collections import deque
 
-from .gen_host_order import lexicographic_order, ratio_order, table_schedule
+if __package__:
+    from .gen_host_order import lexicographic_order, ratio_order, table_schedule
+else:  # Standalone CLI trace tests.
+    from gen_host_order import lexicographic_order, ratio_order, table_schedule
 
 
 def _pm_initial_pair(options, vertices):

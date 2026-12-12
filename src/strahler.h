@@ -62,6 +62,8 @@ STRAHLER_API int strahler_pms_tree(char const *text, size_t length,
 STRAHLER_API void strahler_free(void *value);
 /* ABI compatibility is guaranteed across the 0.3.x and 0.4.x release series. */
 STRAHLER_API char const *strahler_version(void);
+/* ABI 1 includes the --no-iter-shave and --no-prefix-floors options. */
+STRAHLER_API int strahler_abi_version(void);
 
 #ifdef __cplusplus
 }

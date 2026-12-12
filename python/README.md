@@ -33,9 +33,9 @@ is excluded from the wheel. Meson-python bundles `libstrahler` in
 `.strahler.mesonpy.libs` beside the package and tags the wheel
 `py3-none-<platform>`. Regular Meson installs use the system shared-library
 search path. `STRAHLER_LIB` may instead name a library file or a Meson build
-directory during development. The loader requires libstrahler 0.4.x starting
-at `0.4.2.dev182` for `--no-iter-shave` and `--no-prefix-floors`. An
-incompatible library raises `ImportError` before the loader binds solver functions.
+directory during development. Importing `strahler` requires libstrahler ABI 1,
+which supports `--no-iter-shave` and `--no-prefix-floors`. Older libraries
+that lack the ABI marker raise `ImportError` at import time.
 
 ## Load, solve, and inspect
 

@@ -18,6 +18,8 @@ from . import _native
 from ._native import InputError, StrahlerError
 from ._replay import Replay
 
+_native.library()
+
 __all__ = ['Game', 'Node', 'Result', 'Trace', 'State', 'CheckResult', 'Violation', 'Condition',
            'StrahlerError', 'InputError', 'decompose', 'trace', 'check',
            'progress_measures', 'genstree', 'pms_tree', 'materialize_partial',

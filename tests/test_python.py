@@ -2,6 +2,7 @@
 
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
+from importlib import reload
 import json
 import locale
 import os
@@ -9,6 +10,8 @@ import shutil
 from pathlib import Path
 import subprocess
 import sys
+from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
 import strahler
@@ -455,29 +458,21 @@ def test_versioned_library_loader(tmp_path):
         assert completed.returncode == 0, completed.stderr
 
 
-@pytest.mark.parametrize('version', [b'999.0.0', b'0.5.0', b'0.3.1', b'0.4.1',
-                                     b'0.4.2.dev9', b'0.4.2.dev181+g9ffb0c0.dirty',
-                                     b'0.4', b'0.4.bad', None])
-def test_incompatible_library_rejected(version, monkeypatch):
-    from unittest.mock import Mock
-
-    lib = Mock()
-    lib.strahler_version.return_value = version
+@pytest.mark.parametrize('abi', [None, 0, 2])
+def test_import_requires_search_opt_outs(abi, monkeypatch):
+    lib = SimpleNamespace(strahler_version=Mock(return_value=b'0.4.2.dev182+g7c43e20'))
+    if abi is not None:
+        lib.strahler_abi_version = Mock(return_value=abi)
     monkeypatch.setattr(_native, '_library', None)
     monkeypatch.setattr(_native.C, 'CDLL', lambda path: lib)
-    with pytest.raises(ImportError, match=r'0\.4\.2\.dev182.*--no-iter-shave.*--no-prefix-floors'):
-        _native.library()
+    with pytest.raises(ImportError, match='ABI 1.*--no-iter-shave.*--no-prefix-floors'):
+        reload(strahler)
     assert _native._library is None
-    lib.strahler_version.assert_called_once_with()
 
 
-@pytest.mark.parametrize('version', [None, b'0.4.2.dev182+g7870e63.dirty', b'0.4.2rc1.dev1',
-                                     b'0.4.2', b'0.4.10.dev1'])
-def test_missing_abi_symbol_rejected(version, monkeypatch):
-    from types import SimpleNamespace
-    from unittest.mock import Mock
-
-    lib = SimpleNamespace(strahler_version=Mock(return_value=version or strahler.version().encode()))
+def test_missing_abi_symbol_rejected(monkeypatch):
+    lib = SimpleNamespace(strahler_abi_version=Mock(return_value=1),
+                          strahler_version=Mock(return_value=b'0.4.2.dev181'))
     monkeypatch.setattr(_native, '_library', None)
     monkeypatch.setattr(_native.C, 'CDLL', lambda path: lib)
     with pytest.raises(ImportError, match='missing.*strahler_game_parse'):

@@ -1220,8 +1220,8 @@ cover errata, the added trap-closure operation, proofs and debug checks.
 
 `src/strahler.h` is the public C ABI. Meson builds versioned `libstrahler`
 with hidden symbols except `strahler_*`; the version comes from the project.
-The Python loader requires a 0.4.x library at least as recent as
-`0.4.2.dev182`, the first build with `--no-iter-shave` and `--no-prefix-floors`.
+On import, Python requires `strahler_abi_version()` to return 1, which
+guarantees support for `--no-iter-shave` and `--no-prefix-floors`.
 The existing static libraries still link the CLIs. Each of `pg2adot`,
 `pg2pmdot`, `genstree`, and `pms2dot` has a small `main` and a shared
 `*_command.c` runner. Runners use explicit streams and a reentrant exact-long
@@ -1246,6 +1246,7 @@ The C ABI contains:
 | `strahler_pms_tree(text, length, argv, argc, &json, &error)` | Leaf stream/options → strahler-pm/1 prefix tree |
 | `strahler_free(pointer)` | Release any returned JSON/error string; NULL is allowed |
 | `strahler_version()` | Borrowed immutable Meson version string |
+| `strahler_abi_version()` | Integer ABI version |
 
 Strings returned through output pointers belong to the caller. Outputs are
 cleared on entry; a failing call returns no JSON. `error` may be NULL; its
