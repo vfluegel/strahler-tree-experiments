@@ -125,7 +125,8 @@ def test_pm_prefix_floors_replay(tmp_path):
     build = Path(os.environ.get('STRAHLER_BUILD_DIR', ROOT / 'build'))
     game = ROOT / 'tests/games/shave_wcwc.pg'
     trace = tmp_path / 'floors.jsonl'
-    searches = [[], ['--iter-shave'], ['--k=1', '--t=0', '--iter-shave', '--repeat-fixed'],
+    searches = [[], ['--iter-shave'], ['--initial-shave=all'], ['--k=1', '--t=0'],
+                ['--k=1', '--t=0', '--iter-shave', '--repeat-fixed'],
                 ['--search=lexicographic', '--start-k=2', '--start-t=99']]
     for mode in ('ratio', 'lexicographic', 'table', 'monotone-tab', 'skip-chain', 'skip-chain-tab'):
         if not mode.startswith('skip-chain'):
@@ -135,10 +136,13 @@ def test_pm_prefix_floors_replay(tmp_path):
         run = subprocess.run([build / 'pg2pmdot', '--format=json', '--stats', '--prefix-floors',
                               f'--trace={trace}', *search, game], capture_output=True, check=True)
         events = [json.loads(line) for line in trace.read_bytes().splitlines()]
+        rows = json.loads(run.stdout)['rounds']
+        unresolved = {row['round']: set(row['unresolved']) for row in rows}
         replay = Replay()
         for event in events:
             replay.apply(event)
-        rows = json.loads(run.stdout)['rounds']
+            if event.get('player') == 1 and event['round'] in unresolved:
+                assert replay.pm_remaining == unresolved[event['round']]
         assert events[-1]['result'] == {'rounds': rows[-1]['round'], 'complete': rows[-1]['complete']}
         phases = events[1:-1]
         assert len(phases) == 2 * rows[-1]['round']
@@ -179,6 +183,34 @@ def test_pm_prefix_floors_replay(tmp_path):
     replay = Replay()
     for event in (header, even, odd, result):
         replay.apply(event)
+    # Dropping one winning label leaves a residual even at the last fixed host.
+    replay = Replay()
+    assert even['non_top']
+    for event in (header, dict(even, non_top=even['non_top'][1:]), odd):
+        replay.apply(event)
+    with pytest.raises(AssertionError):
+        replay.apply(result)
+
+
+def test_pm_rejects_tampered_result(tmp_path):
+    import pytest
+
+    build = Path(os.environ.get('STRAHLER_BUILD_DIR', ROOT / 'build'))
+    trace = tmp_path / 'terminal.jsonl'
+    subprocess.run([build / 'pg2pmdot', '--prefix-floors', '--iter-shave',
+                    f'--trace={trace}', ROOT / 'tests/games/strahler_two.pg'],
+                   capture_output=True, check=True)
+    header, *phases, result = map(json.loads, trace.read_bytes().splitlines())
+    assert phases[-1]['player'] == 1 and phases[-1]['active_count'] == 0
+    assert result['result'] == {'rounds': 2, 'complete': True}
+    for phase_count, rounds, complete in [(0, 0, True), (2, 1, False), (2, 1, True),
+                                          (3, 2, True), (4, 2, False), (4, 1, True)]:
+        replay = Replay()
+        for event in [header, *phases[:phase_count]]:
+            replay.apply(event)
+        with pytest.raises(AssertionError):
+            replay.apply(dict(result, step=phase_count + 1,
+                              result={'rounds': rounds, 'complete': complete}))
 
 
 def test_scc_probe_replay(tmp_path):

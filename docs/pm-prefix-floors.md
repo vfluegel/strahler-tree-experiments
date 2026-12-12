@@ -115,14 +115,19 @@ counters start after seeding.
 Add `--trace=FILE` for JSON Lines following the `strahler-trace/1` header
 and step numbering. Each completed host round emits a `prefix_floors` phase
 per player with the round number, `scheduled_pair`, player `depth`, effective
-`round_pair`, active count and the two floor measurements. Replay derives the
-host order from the header options, initial active count and player depths.
-For iterative searches it uses the next round's active count to detect a
-productive shave. It checks each scheduled pair and each player's effective
-`k` capped at `depth + 1`, including intermediate full-game hosts. This check
-requires the player depths added after the initial prototype.
-The terminal PM result gives the round count and completion status. The trace
-has two phase records per round regardless of the number of lifts.
+`round_pair`, active count and the two floor measurements. The first Even
+phase lists the vertex IDs still active after preprocessing in `initial_active`.
+Each phase lists the vertices with `non_top` measures and the additional
+`attracted` vertices. Replay removes both sets from the residual. Each
+full-game round starts from the initial set, while iterative rounds carry
+the residual forward between passes.
+
+Replay uses the header options, initial active count and player depths to
+derive the host order. It checks each scheduled pair and each player's
+effective `k` capped at `depth + 1`. The terminal round count must match
+the number of Even/Odd pairs. Completion requires an empty residual, and a
+partial result requires an exhausted schedule that permits a partial run.
+Replay needs the vertex IDs to verify completion in saved PM traces.
 
 The heat-map journal sums both players' `floored_vertices` and `floor_seconds`.
 Its `floor_stats_scope` field identifies which rounds contributed.

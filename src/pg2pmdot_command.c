@@ -101,6 +101,7 @@ static bool write_output(PMResult const result[static 2],
   CLIIO *io = output->io;
   bool const partial = !pg_set_empty(unresolved);
   if (output->trace != nullptr) {
+    JSONWriter const writer = {output->trace, output->game};
     output->rounds = round;
     output->complete = !partial;
     for (size_t p = 0; p < 2; p++) {
@@ -111,10 +112,21 @@ static bool write_output(PMResult const result[static 2],
               "\"path\":[],\"round\":%zu,\"player\":%zu,"
               "\"scheduled_pair\":[%zu,%zu],\"depth\":%d,"
               "\"round_pair\":[%zu,%zu],\"active_count\":%zu,"
-              "\"floored_vertices\":%zu,\"floor_seconds\":%.9f}\n",
+              "\"floored_vertices\":%zu,\"floor_seconds\":%.9f",
               ++output->trace_step, round, p, r->scheduled.k, r->scheduled.t,
               r->depth, r->parameters.k, r->parameters.t, r->active_count,
               r->floored_vertices, r->floor_seconds) < 0) {
+        return false;
+      }
+      if (round == 1 && p == 0) {
+        fputs(",\"initial_active\":", output->trace);
+        json_set(&writer, &output->preprocessed->active);
+      }
+      fputs(",\"non_top\":", output->trace);
+      json_set(&writer, &r->region);
+      fputs(",\"attracted\":", output->trace);
+      json_set(&writer, &r->attracted);
+      if (fputs("}\n", output->trace) == EOF || ferror(output->trace)) {
         return false;
       }
     }

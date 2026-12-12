@@ -111,7 +111,7 @@ class Replay:
 
     def _pm_phase(self, event, player):
         assert event['phase'] == 'prefix_floors'
-        assert event['round'] == (self.step + 1) // 2 and player == (self.step - 1) % 2
+        assert event['round'] == self.pm_phases // 2 + 1 and player == self.pm_phases % 2
         assert 'depth' in event and 'scheduled_pair' in event, 'PM schedule replay requires player depths'
         depth, active = event['depth'], event['active_count']
         assert type(depth) is int and depth >= 0 and type(active) is int and active >= 0, event
@@ -119,9 +119,14 @@ class Replay:
         k, t = event['round_pair']
         assert all(type(n) is int for n in (k, t, host_k, host_t)), event
         assert (k, t) == (min(host_k, depth + 1), host_t) and k >= 1 and t >= 0, event
-        if self.step > 1:
-            assert active <= self.pm_active and (self.pm_iterative or active == self.pm_active), event
-        self.pm_active = active
+        assert 'non_top' in event and 'attracted' in event, 'PM replay requires resolved vertex IDs'
+        if self.step == 1:
+            assert 'initial_active' in event, 'PM replay requires initial active vertex IDs'
+            self.pm_initial = set(event['initial_active'])
+            self.pm_remaining = self.pm_initial.copy()
+        elif player == 0 and not self.pm_iterative:
+            self.pm_remaining = self.pm_initial.copy()
+        assert active == len(self.pm_remaining if self.pm_iterative else self.pm_initial), event
         if self.step <= 2:
             self.pm_depths.append(depth)
         else:
@@ -133,10 +138,6 @@ class Replay:
             assert depth >= 1 and depth - self.pm_depths[0] in (0, 1), event
             self.pm_order = iter(_pm_schedule(self.pm_options, self.pm_before, depth + 1, self.pm_pair))
             self.pm_pair = next(self.pm_order, None)
-        elif player == 0:
-            assert active > 0, event
-            if active == self.pm_before or not self.pm_repeat:
-                self.pm_pair = next(self.pm_order, None)
         if player == 0:
             self.pm_before = active
         assert (host_k, host_t) == self.pm_pair, event
@@ -144,6 +145,15 @@ class Replay:
         assert type(count) is int and 0 <= count <= active
         assert event['floor_seconds'] >= 0
         self.pm_floored_vertices[player] += count
+        non_top, attracted = set(event['non_top']), set(event['attracted'])
+        assert self.pm_iterative or not attracted, event
+        assert non_top.isdisjoint(attracted) and (non_top | attracted) <= self.pm_remaining, event
+        self.pm_remaining.difference_update(non_top, attracted)
+        if player == 1:
+            if not self.pm_remaining:
+                self.pm_pair = None
+            elif not self.pm_repeat or len(self.pm_remaining) == self.pm_before:
+                self.pm_pair = next(self.pm_order, None)
 
     def apply(self, event):
         kind = event['event']
@@ -161,6 +171,7 @@ class Replay:
                 self.pm_options = options
                 assert options.get('--prefix-floors') == '', event
                 self.pm_depths = []
+                self.pm_phases = 0
                 self.pm_iterative = '--iter-shave' in options
                 self.pm_repeat = self.pm_iterative and ('--search' in options or '--repeat-fixed' in options)
             return
@@ -169,11 +180,18 @@ class Replay:
         player = event.get('player', 0)
         path = tuple(event.get('path', ()))
         if self.pm_floored_vertices is not None:
+            assert self.step == self.pm_phases + 1, event
             if kind == 'phase':
                 self._pm_phase(event, player)
+                self.pm_phases += 1
             elif kind == 'result':
-                assert self.step == 2 * event['result']['rounds'] + 1
-                assert type(event['result']['complete']) is bool
+                rounds = event['result']['rounds']
+                assert type(rounds) is int and 2 * rounds == self.pm_phases > 0, event
+                assert self.pm_pair is None, 'PM search has another round'
+                assert event['result']['complete'] is (not self.pm_remaining), event
+                if self.pm_remaining:
+                    assert '--k' in self.pm_options or (
+                        self.pm_iterative and '--search' not in self.pm_options), event
             else:
                 assert kind == 'incomplete'
             return
