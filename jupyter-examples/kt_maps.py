@@ -1,6 +1,7 @@
 """Offline summaries of universal AD caps and search endpoints in kt_heatmap.py recordings."""
 from collections import Counter
 from html import escape
+from io import BytesIO
 from itertools import islice
 from pathlib import Path
 import csv
@@ -340,12 +341,12 @@ def reported_backends(runs, selected=(), recorded=()):
     return {b: rows for b, rows in runs.items() if b in BACKENDS or b in recorded or rows}
 
 
-def read_recording(path, dataset, *, strict=False, catalog=None, backends=()):
+def read_recording(path, dataset, *, strict=False, catalog=None, backends=(), snapshot=None):
     """Replay committed rows. Include games with only a checkpoint in attempted_games."""
     runs = {backend: {} for backend in (*BACKENDS, *backends)}
-    if not path.exists():
+    if snapshot is None and not path.exists():
         return None, reported_backends(runs, backends)
-    with path.open('rb') as stream:
+    with (path.open('rb') if snapshot is None else BytesIO(snapshot)) as stream:
         first = next((line for line in stream if line.strip()), None)
         if first is None:
             return None, reported_backends(runs, backends)

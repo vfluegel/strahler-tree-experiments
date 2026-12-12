@@ -11,6 +11,7 @@ except ImportError:
     sync_playwright = None
 
 from otj22 import hk
+from game_cases import even_self_loops
 
 ROOT = Path(__file__).resolve().parents[1]
 FIELDS = ('kind', 'data', 'hovered', 'highlights', 'outlines', 'selected', 'mode', 'next_kind', 'edges', 'hovered_path', 'owner_styles')
@@ -47,8 +48,7 @@ def mount(page, *widgets):
     by_id = {widget.model_id: widget for widget in widgets}
 
     def snapshots():
-        return [dict(id=widget.model_id, state={field: getattr(widget, field) for field in FIELDS})
-                for widget in widgets]
+        return [dict(id=widget.model_id, state=widget.get_state(FIELDS)) for widget in widgets]
 
     def update(model_id, changes, message):
         widget = by_id[model_id]
@@ -185,6 +185,20 @@ def test_tree_render_and_interaction(page, mode, kind):
         counts()
 
 
+def test_deep_witness_layouts(page):
+    from strahler.widgets import TreeView
+    with strahler.Game.from_text(even_self_loops(600)) as game:
+        view = TreeView(strahler.decompose(game, 'zielonka').trees[0], aggregate=True)
+        try:
+            mount(page, view)
+            for mode in ('tree', 'squares'):
+                page.get_by_role('combobox').select_option(mode)
+                page.evaluate('window.pending')
+                assert page.locator('[data-node-outline]').count() == len(game.vertices)
+        finally:
+            view.close()
+
+
 @pytest.mark.parametrize('algorithm', ['zielonka', 'zielonka-sym'])
 def test_stepper_render_and_navigation(page, algorithm):
     from strahler.widgets import Stepper
@@ -195,7 +209,7 @@ def test_stepper_render_and_navigation(page, algorithm):
         controls = page.locator('#widget-0')
 
         def check_state():
-            assert page.evaluate('models[0].get("data").index') == stepper.index
+            assert controls.locator('strong').first.inner_text().startswith(f'{stepper.index} / ')
             assert controls.locator('.badge').count() == 2
             assert controls.locator('pre.current').count() == 1
             assert page.locator('#widget-1 [data-vertex]').count() == 10

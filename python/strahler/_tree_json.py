@@ -56,35 +56,43 @@ def loads(text):
     return root
 
 
-def dumps(tree):
-    """Only children nest in the checker vocabulary. Encode other fields normally."""
+def dumps(tree, *, sort_keys=False):
+    """Encode checker inputs and nested widget documents without a depth limit."""
     def encode(value):
-        return json.dumps(value, separators=(',', ':'))
+        return json.dumps(value, separators=(',', ':'), sort_keys=sort_keys)
 
     pieces = []
     ancestors = set()
     stack = []
-    node = tree
+    value = tree
     while True:
-        if isinstance(node, dict) and isinstance(node.get('children'), (list, tuple)):
-            if id(node) in ancestors:
+        obj = isinstance(value, dict)
+        if obj or (isinstance(value, (list, tuple)) and
+                   any(isinstance(v, (dict, list, tuple)) for v in value)):
+            if id(value) in ancestors:
                 raise ValueError('Circular reference detected')
-            ancestors.add(id(node))
-            fields = encode({k: v for k, v in node.items() if k != 'children'})
-            pieces.append(fields[:-1] + (',' if len(node) > 1 else '') + '"children":[')
-            stack.append((id(node), enumerate(node['children'])))
+            ancestors.add(id(value))
+            pieces.append('{' if obj else '[')
+            entries = value.items() if obj else enumerate(value)
+            if obj and sort_keys:
+                entries = sorted(entries)
+            stack.append((id(value), obj, enumerate(entries)))
         else:
-            pieces.append(encode(node))
+            pieces.append(encode(value))
         while stack:
-            parent, children = stack[-1]
-            child = next(children, None)
-            if child is not None:
-                index, node = child
+            parent, obj, entries = stack[-1]
+            entry = next(entries, None)
+            if entry is not None:
+                index, (key, value) = entry
                 if index:
                     pieces.append(',')
+                if obj:
+                    if not isinstance(key, (str, int, float, type(None))):
+                        raise TypeError(f'Unsupported JSON object key: {key!r}')
+                    pieces.extend((encode(key if isinstance(key, str) else encode(key)), ':'))
                 break
-            pieces.append(']}')
-            stack.pop()
+            pieces.append('}' if obj else ']')
             ancestors.remove(parent)
+            stack.pop()
         else:
             return ''.join(pieces)

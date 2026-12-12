@@ -97,6 +97,21 @@ class Node:
     children: tuple = ()
     path: tuple = ()
 
+    def __eq__(self, other):
+        if type(self) is not type(other):
+            return NotImplemented
+        stack = [(self, other)]
+        while stack:
+            left, right = stack.pop()
+            if left is right:
+                continue
+            if (type(left) is not type(right) or left.h != right.h or left.path != right.path or
+                    left.H != right.H or left.T != right.T or left.S != right.S or
+                    len(left.children) != len(right.children)):
+                return False
+            stack.extend(zip(left.children, right.children))
+        return True
+
     @classmethod
     def from_dict(cls, data, path=()):
         """Build a node (or None) from the documented tree JSON object."""
@@ -282,7 +297,7 @@ class State:
         self.event, self.index = event, index
         self.trees = tuple(Node.from_dict(replay.materialized(p) if event['event'] == 'result'
                                          else replay.tree(p)) for p in range(2))
-        self.shaves = deepcopy(replay.shaves)
+        self.shaves = [[_tree_json.loads(tree) for tree in pair] for pair in replay.shaves]
 
     def candidate(self, player, path=(), subgame=None):
         """Materialize a check candidate, preserving empty label-based roots."""
@@ -388,7 +403,7 @@ def progress_measures(game, *, args=None, **options):
     preprocessing options follow pg2pmdot. Each round keeps complete status.
     """
     flags = _native.options(args, options)
-    return json.loads(_native.call('progress_measures', game._pointer(), flags, len(flags)))
+    return _tree_json.loads(_native.call('progress_measures', game._pointer(), flags, len(flags)))
 
 
 def genstree(k, h, t):

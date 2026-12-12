@@ -10,6 +10,8 @@ import subprocess
 import sys
 from time import perf_counter
 
+from lexicographic_nester import tree_strahler as _strahler
+
 HERE = Path(__file__).resolve().parent
 EVENTS = ('labels', 'attractor', 'call', 'check')
 NESTER_BACKENDS = ('pm-strahler', 'lifting-adaptive', 'lifting', 'lifting-sym', 'zielonka')
@@ -247,14 +249,6 @@ def count_plot(rows):
         svg.append(f'<text x="{65+(k-4)*48}" y="370">{k}</text>')
     svg.append('<text x="280" y="405">k (5k vertices); labels for lifting, calls for Zielonka</text></svg>')
     display(HTML(''.join(svg)))
-
-
-def _strahler(tree):
-    if tree is None:
-        return 0
-    values = [_strahler(child.get('node', child)) for child in tree.get('children', [])]
-    largest = max(values, default=1)
-    return largest + (values.count(largest) > 1)
 
 
 def _worker(request):

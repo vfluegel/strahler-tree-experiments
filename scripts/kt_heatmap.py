@@ -452,7 +452,8 @@ def skip_reason(info, backend=None):
 
 
 def previously_skipped(path, dataset, backends):
-    header, runs = kt_maps.read_recording(path, dataset, strict=True, backends=backends)
+    snapshot = path.read_bytes()
+    header, runs = kt_maps.read_recording(path, dataset, strict=True, backends=backends, snapshot=snapshot)
     if header is None:
         raise ValueError(f'No recording in {path}')
     selected = {}
@@ -460,7 +461,7 @@ def previously_skipped(path, dataset, backends):
         for game, row in runs.get(backend, {}).items():
             if row['outcome'] == 'priority depth limit' and not skip_reason(row, backend):
                 selected.setdefault(game, {})[backend] = row['pg_sha256']
-    return selected
+    return selected, hashlib.sha256(snapshot).hexdigest()
 
 
 def supplement_complete(targets, runs, selected=()):
@@ -692,7 +693,7 @@ def preflight(commands_by_name, directory, args, check):
 def collect(args, stream, work, check):
     skipped = None
     if args.only_skipped_in:
-        skipped = previously_skipped(args.only_skipped_in, args.set, args.backends)
+        skipped, source_digest = previously_skipped(args.only_skipped_in, args.set, args.backends)
         selected = select_games(skipped, args.games, args.max_games)
         if not selected:
             raise ValueError('No matching priority depth skips in the source journal')
@@ -744,7 +745,7 @@ def collect(args, stream, work, check):
         index = keiren_index(path)
     if skipped is not None:
         config['priority_skip_targets'] = {g: list(skipped[g]) for g in sorted(selected)}
-        config['only_skipped_in_sha256'] = sha256(args.only_skipped_in)
+        config['only_skipped_in_sha256'] = source_digest
     checkpoints, runs = resume(stream, config)
     failed_archives = []
 

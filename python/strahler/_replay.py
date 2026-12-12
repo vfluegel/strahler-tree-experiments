@@ -3,8 +3,10 @@
 from collections import deque
 
 if __package__:
+    from . import _tree_json
     from .gen_host_order import lexicographic_order, ratio_order, table_schedule
 else:  # Standalone CLI trace tests.
+    import _tree_json
     from gen_host_order import lexicographic_order, ratio_order, table_schedule
 
 
@@ -109,11 +111,21 @@ def _pm_schedule(options, vertices, height, first):
 
 
 def vertices(node, side=True):
-    if node is None:
-        return set()
-    return (set(node['H']) | set(node['T']) |
-            (set(node['S']) if side else set()) |
-            set().union(*(vertices(c) for c in node['children'])))
+    result = set()
+    stack = [node]
+    while stack:
+        current = stack.pop()
+        if current is not None:
+            result.update(current['H'], current['T'])
+            if side or current is not node:
+                result.update(current['S'])
+            stack.extend(current['children'])
+    return result
+
+
+def _certificates(trees):
+    # Canonical strings compare deeply nested trees and keep replay checkpoints immutable.
+    return tuple(_tree_json.dumps(tree, sort_keys=True) for tree in trees)
 
 
 class Replay:
@@ -130,14 +142,18 @@ class Replay:
 
     def tree(self, player, root=(), domain=None, candidate=False):
         if self.labels[player] is None:
-            def visit(path):
+            roots = []
+            stack = [(root, roots)]
+            while stack:
+                path, siblings = stack.pop()
                 node = self.nodes[player].get(path)
                 if node is None:
-                    return None
-                return {**{k: sorted(node[k]) for k in 'HTS'}, 'h': node['h'],
-                        'children': [visit(path + (i,))
-                                     for i in range(node['children'])]}
-            return visit(root)
+                    siblings.append(None)
+                    continue
+                children = []
+                siblings.append(dict(h=node['h'], **{k: sorted(node[k]) for k in 'HTS'}, children=children))
+                stack.extend((path + (i,), children) for i in reversed(range(node['children'])))
+            return roots[0]
         if domain is not None and not domain:
             return None
         parts = {}
@@ -155,20 +171,20 @@ class Replay:
             parts.setdefault(root, {'h': self.levels[player][root],
                                     'H': [], 'T': [], 'S': []})
 
-        def visit(path):
-            if path not in parts:
-                return (dict(h=parts[path[:-1]]['h'] - 2, H=[], T=[], S=[], children=[])
-                        if candidate else None)
+        for path in sorted(parts):
             node = parts[path]
-            indices = [p[-1] for p in sorted(parts)
-                       if len(p) == len(path) + 1 and p[:-1] == path]
-            if candidate:
+            for k in 'HTS':
+                node[k].sort()
+            node['children'] = []
+            if path != root:
+                parent = parts[path[:-1]]
+                children = parent['children']
                 # Checker paths must retain gaps in the occupied host children.
-                indices = range(max(indices, default=-1) + 1)
-            node = {**{k: sorted(node[k]) for k in 'HTS'}, 'h': node['h'],
-                    'children': [visit(path + (i,)) for i in indices]}
-            return node
-        return visit(root)
+                if candidate:
+                    children.extend(dict(h=parent['h'] - 2, H=[], T=[], S=[], children=[])
+                                    for _ in range(len(children), path[-1]))
+                children.append(node)
+        return parts.get(root)
 
     def materialized(self, player):
         """Root TOP lies outside the certified dominion, but stays in replay."""
@@ -276,8 +292,8 @@ class Replay:
                 self.nodes[player] = {p: n for p, n in self.nodes[player].items()
                                       if p[:len(path)] != path}
             elif event['phase'] == 'shave_applied':
-                actual = [self.materialized(p) for p in range(2)]
-                assert actual == event['result']['trees'], (actual, event)
+                actual = _certificates(self.materialized(p) for p in range(2))
+                assert actual == _certificates(event['result']['trees']), event
                 self.shaves.append(actual)
                 self.nodes = [{}, {}]
                 self.labels = [None, None]
@@ -303,9 +319,9 @@ class Replay:
                 self.levels[player][path[:depth]] = event['h'] + 2 * (len(path) - depth)
         elif kind == 'result':
             assert not (self.scc_probe and self.round_parameters), 'missing iteration_done before result'
-            actual = [self.materialized(p) for p in range(2)]
-            assert actual == event['result']['trees'], (actual, event['result']['trees'])
-            assert self.shaves == [s['certified']['trees']
+            actual = _certificates(self.materialized(p) for p in range(2))
+            assert actual == _certificates(event['result']['trees']), event
+            assert self.shaves == [_certificates(s['certified']['trees'])
                                     for s in event['result']['shaves']]
 
 
@@ -314,12 +330,16 @@ def check_input(event, node):
     def ids(values):
         return f'{len(values)} ' + ' '.join(map(str, sorted(values))) + ' '
 
-    def encode(current):
+    pieces = [f"{event['player']} ", ids(event['subgame'])]
+    stack = [(node, False)]
+    while stack:
+        current, child = stack.pop()
+        if child:
+            pieces.extend((ids(vertices(current, False)), ids(vertices(current))))
         if current is None:
-            return '0 '
-        output = f"1 {current['h']} " + ids(set(current['H']) | set(current['T']))
-        output += f"{len(current['children'])} "
-        for child in current['children']:
-            output += ids(vertices(child, False)) + ids(vertices(child)) + encode(child)
-        return output
-    return f"{event['player']} " + ids(event['subgame']) + encode(node) + '\n'
+            pieces.append('0 ')
+            continue
+        pieces.extend((f"1 {current['h']} ", ids(set(current['H']) | set(current['T'])),
+                       f"{len(current['children'])} "))
+        stack.extend((child, True) for child in reversed(current['children']))
+    return ''.join(pieces) + '\n'

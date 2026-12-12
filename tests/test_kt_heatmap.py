@@ -930,7 +930,8 @@ def test_collect_only_previous_priority_skips(tmp_path, monkeypatch):
                 kt.append(stream, row | dict(backend=backend, final_pair=None,
                                              outcome='priority depth limit' if skip else 'timeout'))
     source = cfg.only_skipped_in.read_bytes()
-    assert set(kt.previously_skipped(cfg.only_skipped_in, cfg.set, [optional[0]])) == {'games/a.gm'}
+    selected, digest = kt.previously_skipped(cfg.only_skipped_in, cfg.set, [optional[0]])
+    assert set(selected) == {'games/a.gm'} and digest == sha256(source).hexdigest()
     output = tmp_path / 'supplement.jsonl'
     monkeypatch.setattr(kt, 'CACHE', tmp_path)
     monkeypatch.setattr(kt, 'DEFAULT_BUILD', cfg.build_dir)
@@ -1044,5 +1045,29 @@ def test_skip_policy_is_outside_measurement_fingerprint(tmp_path):
 
 
 def test_published_keiren_extra_backfill_selection():
-    targets = kt.previously_skipped(kt.DATA / 'keiren-extra.jsonl', 'keiren', ())
+    targets, _ = kt.previously_skipped(kt.DATA / 'keiren-extra.jsonl', 'keiren', ())
     assert sum(map(len, targets.values())) == 345
+
+
+def test_backfill_append_during_selection(tmp_path, monkeypatch):
+    source = tmp_path / 'old.jsonl'
+    row = dict(game=GAME, attempt=1, pg_sha256='a' * 64)
+    with source.open('wb') as stream:
+        kt.append(stream, HEADER)
+        kt.append(stream, row | dict(type='game', preparation='ready', compact_maximum=1500,
+                                     reference={'outcome': 'priority depth limit'}))
+        kt.append(stream, row | dict(backend='lifting', outcome='priority depth limit', final_pair=None))
+    before = source.read_bytes()
+    read_recording = maps.read_recording
+
+    def append_then_read(*args, **kwargs):
+        with source.open('ab') as stream:
+            kt.append(stream, row | dict(backend='pm-strahler', outcome='priority depth limit', final_pair=None))
+        return read_recording(*args, **kwargs)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(maps, 'read_recording', append_then_read)
+        targets, digest = kt.previously_skipped(source, 'keiren', ())
+    assert targets == {GAME: {'lifting': row['pg_sha256']}} and digest == sha256(before).hexdigest()
+    targets, digest = kt.previously_skipped(source, 'keiren', ())
+    assert set(targets[GAME]) == {'lifting', 'pm-strahler'} and digest == sha256(source.read_bytes()).hexdigest()

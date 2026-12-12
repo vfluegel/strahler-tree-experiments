@@ -286,6 +286,19 @@ def test_empty_tree_documents(tree):
     assert view.data is None
 
 
+def test_tree_view_rejects_cycles_but_accepts_shared_children():
+    child = dict(h=0, H=[1], children=[])
+    tree = dict(children=[child, child])
+    view = TreeView(tree)
+    try:
+        assert [node['path'] for node in view.data['children']] == [[0], [1]]
+        child['children'].append(tree)
+        with pytest.raises(ValueError, match='Circular tree'):
+            view.tree = tree
+    finally:
+        view.close()
+
+
 @pytest.mark.parametrize('algorithm', ['zielonka', 'zielonka-sym'])
 def test_stepper_controls_and_call_tree(algorithm):
     with strahler.Game.from_text(hk(4)) as game:
