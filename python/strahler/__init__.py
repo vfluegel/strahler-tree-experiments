@@ -2,8 +2,9 @@
 
 Vertex sets and mappings use the input's external IDs. Result/trace bounds use
 solver priorities, including compact priorities when ``compress=True``.
-Keyword options map underscores to hyphens; True emits a flag, False/None
-omit it. ``args`` appends exact CLI option strings. Formats are implicit.
+Keyword options map underscores to hyphens. True emits a flag. False for
+iter_shave or prefix_floors emits the negative flag. Other False/None values
+omit the option. ``args`` appends exact CLI option strings. Formats are implicit.
 """
 
 from copy import deepcopy
@@ -16,6 +17,8 @@ import weakref
 from . import _native
 from ._native import InputError, StrahlerError
 from ._replay import Replay
+
+_native.library()
 
 __all__ = ['Game', 'Node', 'Result', 'Trace', 'State', 'CheckResult', 'Violation', 'Condition',
            'StrahlerError', 'InputError', 'decompose', 'trace', 'check',
@@ -136,6 +139,9 @@ class Result:
 def decompose(game, algorithm=None, *, args=None, **options):
     """Run pg2adot (default: lifting), returning certified complete/partial trees.
 
+    With no host, search or shaving option, lifting shaves between rounds using
+    skip-chain-scc (skip-chain-tab for lifting-sym). iter_shave=False selects a
+    single pass on the full host.
     search='lexicographic' accepts start_k/start_t; search='ratio' skips t=0.
     search='skip-chain' with iter_shave=True advances from (1,0) to (2,1).
     'skip-chain-tab' with iter_shave=True continues in monotone-tab order after (1,0) stalls.
@@ -276,7 +282,6 @@ class Trace:
 
     def __init__(self, game, events, result):
         self.game, self.events, self.result = game, tuple(events), result
-        self._compress = '--compress' in result.data['options']
         self._cursor, self._replay = -1, Replay()
         self._checkpoint_interval = max(256, (len(self) + 127) // 128)
         self._checkpoints = {-1: deepcopy(self._replay)}
@@ -311,10 +316,12 @@ class Trace:
 
     def check_claims(self):
         """Yield (event, CheckResult) for independently rechecked trace claims."""
+        compress = '--compress' in self.result.data['options']
         for state in self.steps('check'):
             event = state.event
             candidate = state.candidate(event['player'], event['path'], event['subgame'])
-            yield event, check(self.game, candidate, event['player'], event['subgame'], compress=self._compress)
+            yield event, check(self.game, candidate, event['player'], event['subgame'],
+                               compress=compress)
 
 
 def trace(game, algorithm=None, *, args=None, **options):
@@ -346,6 +353,9 @@ def trace(game, algorithm=None, *, args=None, **options):
 def progress_measures(game, *, args=None, **options):
     """Return the strahler-pm/1 dict of pg2pmdot rounds and prefix trees.
 
+    With no host, search or shaving option, Strahler uses skip-chain-tab,
+    iterative shaving and prefix floors. Set iter_shave=False and
+    prefix_floors=False for the original full-game ratio queue.
     search='lexicographic' accepts start_k/start_t; search='ratio' skips t=0.
     search='skip-chain' with iter_shave=True advances from (1,0) to (2,1).
     'skip-chain-tab' with iter_shave=True continues in monotone-tab order after (1,0) stalls.

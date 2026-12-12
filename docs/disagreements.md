@@ -13,7 +13,7 @@ an order of bare tree shapes or their size statistics.
 ## What was compared
 
 [find_disagreements.py](../scripts/find_disagreements.py) uses only Python's
-standard library and the checked `pg2adot` binaries. It runs both default
+standard library and the checked `pg2adot` binaries. It runs both full-game
 algorithms with complete, unlimited classic set labels and compact priority
 bounds. No C output format was needed. Each tree is encoded as
 
@@ -110,7 +110,7 @@ too narrow for Zielonka's whole core, so lifting finishes a smaller core
 there, attracts to it, and continues in later branches. This changes the
 subgames passed to recursive children.
 
-The default universal host contains every Zielonka decomposition: it has
+The full universal host contains every Zielonka decomposition: it has
 enough height, at most n leaves are needed, and Strahler is at most
 `floor(log2(n))+1`. Embed Zielonka's tree in that host and map top-attractor
 vertices to its regular/minus-infinity positions, child cores recursively,
@@ -151,8 +151,8 @@ larger lifting height; no general height inequality is claimed.
 ## Examples and reproduction
 
 `examples/Button.tlsf.ehoa.pg` finishes with identical trees for both
-algorithms. The large `cabp_swp.ehoa.pg` cannot be compared with the default
-lifting settings: its Even host `U^2_{19,2}` has 1,048,575 leaves, exceeding
+algorithms. The large `cabp_swp.ehoa.pg` exceeds the leaf budget for a full
+lifting pass. Its Even host `U^2_{19,2}` has 1,048,575 leaves, exceeding
 the default 1,000,000 limit. Timed attempts and their outcomes are recorded
 in [research/examples.json](research/examples.json). The host limit excludes
 this game from the comparison.

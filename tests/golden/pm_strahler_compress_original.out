@@ -1,15 +1,42 @@
 digraph progress_measures {
   ordering=out;
   node [shape=box];
+  label="round 1";
+  result [label="result (synthetic; partial)"];
+  result -> n1;
+  n1 [label="Even (partial)\nstrahler k=1 t=0 depth=1\np=107"];
+  n1 -> n2 [label=""];
+  n2 [label="\nV={0,1,2}"];
+  result -> n3;
+  n3 [label="Odd (partial)\nstrahler k=1 t=0 depth=2\nno non-top measures\nV={}"];
+  unresolved [style=dashed, label="Unresolved\nU={3,4,5}"];
+  result -> unresolved [style=dashed];
+}
+digraph progress_measures {
+  ordering=out;
+  node [shape=box];
+  label="round 2";
+  result [label="result (synthetic; partial)"];
+  result -> n1;
+  n1 [label="Even (partial)\nstrahler k=1 t=0 depth=1\nno non-top measures\nV={}"];
+  result -> n2;
+  n2 [label="Odd (partial)\nstrahler k=1 t=0 depth=2\nno non-top measures\nV={}"];
+  unresolved [style=dashed, label="Unresolved\nU={3,4,5}"];
+  result -> unresolved [style=dashed];
+}
+digraph progress_measures {
+  ordering=out;
+  node [shape=box];
+  label="round 3";
   result [label="result (synthetic)"];
   result -> n1;
   n1 [label="Even (complete)\nstrahler k=2 t=1 depth=1\np=107"];
   n1 -> n2 [label="00"];
-  n2 [label="\nV={0,1,2,5}"];
+  n2 [label="\nV={5}"];
   n1 -> n3 [label="0"];
   n3 [label="\nV={4}"];
   n1 -> n4 [label="01"];
   n4 [label="\nV={3}"];
   result -> n5;
-  n5 [label="Odd (complete)\nstrahler k=2 t=1 depth=2\nno non-top measures\nV={}"];
+  n5 [label="Odd (complete)\nstrahler k=3 t=1 depth=2\nno non-top measures\nV={}"];
 }

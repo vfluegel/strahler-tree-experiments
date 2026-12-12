@@ -341,6 +341,10 @@ def goldens(build):
         assert result.returncode == 0, result.stderr
         value = load(result.stdout)
         value['version'] = '<version>'
+        if tool == 'pg2pmdot':
+            for round_ in value['rounds']:
+                for tree in round_['trees']:
+                    tree['floor_seconds'] = 0.0  # Wall time varies between runs.
         actual = json.dumps(value, indent=2) + '\n'
         path = ROOT / 'tests/golden' / ('json_' + name + '.json')
         assert actual == path.read_text(), name

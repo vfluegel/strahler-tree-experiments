@@ -136,6 +136,10 @@ bool ad_trace_json_header(ADTraceJSON *writer, char const *version,
   FILE *stream = writer->stream;
   fputs("{\"event\":\"header\",", stream);
   json_header(stream, "strahler-trace/1", version, algorithm, argc, argv);
+  if (writer->default_search != nullptr) {
+    fputs(",\"default_search\":", stream);
+    json_string(stream, writer->default_search);
+  }
   fputs("}\n", stream);
   return !ferror(stream);
 }

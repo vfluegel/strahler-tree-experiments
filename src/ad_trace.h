@@ -80,6 +80,7 @@ void ad_trace_tree(ADTrace *trace, PGGame const *game, PGSet const *outer,
 
 typedef struct {
   FILE *stream;
+  char const *default_search;
   PGGame const *game;
   size_t limit;
   bool truncated;

@@ -60,8 +60,12 @@ static void usage(FILE *out, char *argv[]) {
         "--prefix-floors pass as JSON Lines\n"
         "  --prefix-floors                             Seed bounded local "
         "Strahler floors\n"
+        "  --no-prefix-floors                          Disable local prefix "
+        "floors\n"
         "  --iter-shave                                Remove dominions "
-        "between runs (default: off)\n"
+        "between runs\n"
+        "  --no-iter-shave                             Keep the full game "
+        "between runs\n"
         "  --repeat-fixed                              Repeat fixed STRPM "
         "hosts until shaving stalls; requires --k, --t, --iter-shave\n"
         "  --search=lexicographic|ratio|table|monotone-tab|skip-chain|"
@@ -74,7 +78,10 @@ static void usage(FILE *out, char *argv[]) {
         "stderr (default: off)\n"
         "  --no-verify                                 Skip verification "
         "(default: verify)\n"
-        "Default parameters guarantee a complete result. FILE defaults to "
+        "With no host, search or shaving options, Strahler uses --iter-shave,\n"
+        "--search=skip-chain-tab and --prefix-floors.\n"
+        "For the original ratio queue use --no-iter-shave --no-prefix-floors.\n"
+        "FILE defaults to "
         "stdin; - reads stdin.\n",
         out);
 }
@@ -236,7 +243,9 @@ int pg2pmdot_command(int argc, char *argv[], CLIIO *io) {
     OPT_BITS,
     OPT_TRACE,
     OPT_PREFIX_FLOORS,
+    OPT_NO_PREFIX_FLOORS,
     OPT_INCREMENTAL,
+    OPT_NO_ITER_SHAVE,
     OPT_SEARCH,
     OPT_START_K,
     OPT_START_T,
@@ -260,6 +269,8 @@ int pg2pmdot_command(int argc, char *argv[], CLIIO *io) {
       {"bits", required_argument, nullptr, OPT_BITS},
       {"trace", required_argument, nullptr, OPT_TRACE},
       {"prefix-floors", no_argument, nullptr, OPT_PREFIX_FLOORS},
+      {"no-prefix-floors", no_argument, nullptr, OPT_NO_PREFIX_FLOORS},
+      {"no-iter-shave", no_argument, nullptr, OPT_NO_ITER_SHAVE},
       {"iter-shave", no_argument, nullptr, OPT_INCREMENTAL},
       {"repeat-fixed", no_argument, nullptr, OPT_REPEAT_FIXED},
       {"search", required_argument, nullptr, OPT_SEARCH},
@@ -278,6 +289,8 @@ int pg2pmdot_command(int argc, char *argv[], CLIIO *io) {
                    .original = true,
                    .start_winner = "unresolved"};
   char const *trace_path = nullptr;
+  bool shave_given = false;
+  bool floors_given = false;
   bool k_given = false;
   bool t_given = false;
   bool start_t_given = false;
@@ -350,6 +363,8 @@ int pg2pmdot_command(int argc, char *argv[], CLIIO *io) {
       }
       break;
     case OPT_SHAVE:
+      shave_given = true;
+      [[fallthrough]];
     case OPT_COMPRESS:
       if (!pg_preprocess_parse_option(&preprocess_options,
                                       option == OPT_SHAVE ? "initial-shave"
@@ -381,11 +396,14 @@ int pg2pmdot_command(int argc, char *argv[], CLIIO *io) {
       trace_path = parser.argument;
       break;
     case OPT_PREFIX_FLOORS:
-      solve_options.prefix_floors = true;
+    case OPT_NO_PREFIX_FLOORS:
+      floors_given = true;
+      solve_options.prefix_floors = option == OPT_PREFIX_FLOORS;
       break;
     case OPT_INCREMENTAL:
-      solve_options.incremental = true;
-      output.incremental = true;
+    case OPT_NO_ITER_SHAVE:
+      shave_given = true;
+      solve_options.incremental = option == OPT_INCREMENTAL;
       break;
     case OPT_REPEAT_FIXED:
       solve_options.repeat_fixed = true;
@@ -439,10 +457,6 @@ int pg2pmdot_command(int argc, char *argv[], CLIIO *io) {
     return cli_error_to(io->err, argv[0],
                         "--prefix-floors requires Strahler PM");
   }
-  if (trace_path != nullptr &&
-      (!solve_options.prefix_floors || *trace_path == '\0')) {
-    goto invalid;
-  }
   if (output.stats_only && !solve_options.verify) {
     return cli_error_to(io->err, argv[0],
                         "--format=stats requires verification");
@@ -476,6 +490,24 @@ int pg2pmdot_command(int argc, char *argv[], CLIIO *io) {
     return cli_error_to(io->err, argv[0],
                         "--start-k/--start-t require lexicographic search");
   }
+  bool const default_search = solve_options.algorithm == PM_STRAHLER &&
+                              !shave_given && !solve_options.fixed &&
+                              !solve_options.lexicographic &&
+                              !solve_options.ratio && !solve_options.table;
+  if (default_search) {
+    solve_options.incremental = true;
+    solve_options.skip_chain = true;
+    solve_options.monotone_table = true;
+    solve_options.table = true;
+    if (!floors_given) {
+      solve_options.prefix_floors = true;
+    }
+  }
+  output.incremental = solve_options.incremental;
+  if (trace_path != nullptr &&
+      (!solve_options.prefix_floors || *trace_path == '\0')) {
+    goto invalid;
+  }
   PGGame game = {0};
   PGPreprocessResult preprocessed = {0};
   int status = EXIT_SOLVER;
@@ -495,6 +527,9 @@ int pg2pmdot_command(int argc, char *argv[], CLIIO *io) {
     json_header(output.trace, "strahler-trace/1",
                 STRAHLER_TREE_VERSION " (git " STRAHLER_TREE_GIT ")",
                 "strahler", argc, argv);
+    if (default_search) {
+      fputs(",\"default_search\":\"skip-chain-tab\"", output.trace);
+    }
     fputs("}\n", output.trace);
     solve_options.visit_all = true;
   }

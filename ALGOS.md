@@ -208,7 +208,7 @@ hosts, starting small.
 1. If the remaining game is empty, return empty trees. Otherwise choose a
    host for each player. In a Strahler host, H counts node levels according
    to the priority bounds, K bounds its Strahler number, and t controls its
-   size allowance. The default `lifting` hosts are large enough to cover
+   size allowance. The full hosts selected by `--no-iter-shave` are large enough to cover
    every winning region.
    Alternatives can restrict K, fix the number of children, or supply a
    chosen tree shape, and may leave vertices unresolved.

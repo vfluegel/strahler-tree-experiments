@@ -547,7 +547,8 @@ foreach algorithm : ['zielonka-sym', 'lifting-sym']
     test('pg2adot_' + algorithm + '_' + name, run_single_test,
       args : [pg2adot, 'tests/golden/' + arguments[0] + '.out',
         'tests/actual/pg2adot_' + algorithm + '_' + name + '.out',
-        '@tests/games/ordered_two_children.pg', '--algorithm=' + algorithm] + arguments[1],
+        '@tests/games/ordered_two_children.pg', '--algorithm=' + algorithm]
+        + (algorithm == 'lifting-sym' ? ['--no-iter-shave'] : []) + arguments[1],
       workdir : meson.project_source_root())
   endforeach
 endforeach
@@ -598,7 +599,8 @@ foreach name, arguments : preprocess_cases
     test('pg2adot_' + name + '_' + algorithm, run_single_test,
       args : [pg2adot, 'tests/golden/pg2adot_' + name + '.out',
         'tests/actual/pg2adot_' + name + '_' + algorithm + '.out',
-        '@tests/games/' + arguments[0] + '.pg', '--algorithm=' + algorithm] + arguments[1],
+        '@tests/games/' + arguments[0] + '.pg', '--algorithm=' + algorithm]
+        + (algorithm.startswith('lifting') and name.startswith('compress') ? ['--no-iter-shave'] : []) + arguments[1],
       workdir : meson.project_source_root())
   endforeach
 endforeach
@@ -707,6 +709,7 @@ test(
     'tests/golden/pg2adot_counts.out',
     'tests/actual/pg2adot_counts.out',
     '@tests/games/ordered_two_children.pg',
+    '--no-iter-shave',
     '-',
   ],
   workdir : meson.project_source_root(),
@@ -720,6 +723,7 @@ test(
     'tests/golden/pg2adot_sets.out',
     'tests/actual/pg2adot_sets.out',
     'EMPTY',
+    '--no-iter-shave',
     '--labels=sets',
     '--max-set-items=1',
     files('tests/games/ordered_two_children.pg'),
@@ -735,6 +739,7 @@ test(
     'tests/golden/pg2adot_tree_relative_counts.out',
     'tests/actual/pg2adot_tree_relative_counts.out',
     'EMPTY',
+    '--no-iter-shave',
     '--view=tree-relative',
     files('tests/games/ordered_two_children.pg'),
   ],
@@ -749,6 +754,7 @@ test(
     'tests/golden/pg2adot_tree_relative_sets.out',
     'tests/actual/pg2adot_tree_relative_sets.out',
     'EMPTY',
+    '--no-iter-shave',
     '--view=tree-relative',
     '--labels=sets',
     '--max-set-items=1',
@@ -765,6 +771,7 @@ test(
     'tests/golden/pg2adot_jurdzinski_counts.out',
     'tests/actual/pg2adot_jurdzinski_counts.out',
     'EMPTY',
+    '--no-iter-shave',
     '--view=jurdzinski',
     files('tests/games/ordered_two_children.pg'),
   ],
@@ -779,6 +786,7 @@ test(
     'tests/golden/pg2adot_jurdzinski_sets.out',
     'tests/actual/pg2adot_jurdzinski_sets.out',
     'EMPTY',
+    '--no-iter-shave',
     '--view=jurdzinski',
     '--labels=sets',
     '--max-set-items=1',
@@ -975,6 +983,7 @@ test(
     'tests/golden/pg2adot_host_limit.out',
     'tests/actual/pg2adot_host_limit.out',
     'EMPTY',
+    '--no-iter-shave',
     '--max-host-leaves=5',
     files('tests/games/strahler_two.pg'),
   ],
@@ -1258,28 +1267,16 @@ if dot_program.found()
       files('tests/golden/pg2adot_jurdzinski_sets.out'),
     ],
   )
-  test(
-    'pg2adot_gap_original_dot_syntax',
-    dot_program,
-    suite : 'graphviz',
-    args : [
-      '-Tdot',
-      '-o',
-      '/dev/null',
-      files('tests/golden/pg2adot_gap_original.out'),
-    ],
-  )
-  test(
-    'pg2adot_lifted_shape_sets_dot_syntax',
-    dot_program,
-    suite : 'graphviz',
-    args : [
-      '-Tdot',
-      '-o',
-      '/dev/null',
-      files('tests/golden/pg2adot_lifted_shape_sets.out'),
-    ],
-  )
+  foreach name, arguments : {
+    'gap_original': ['tests/games/priority_gap_start.pg'],
+    'gap_compact': ['--priority-mode=compact', 'tests/games/priority_gap_start.pg'],
+    'lifted_shape_sets': ['--labels=sets', 'tests/games/lifted_shape.pg'],
+  }
+    test('pg2adot_' + name + '_dot_syntax', python,
+      suite : 'graphviz',
+      args : [files('tests/check-dot-stream.py'), dot_program.full_path(), pg2adot] + arguments,
+      workdir : meson.project_source_root())
+  endforeach
   test(
     'pg2adot_lifted_shape_zielonka_sets_dot_syntax',
     dot_program,
@@ -1333,17 +1330,6 @@ if dot_program.found()
       '-o',
       '/dev/null',
       files('tests/golden/pg2adot_kary_partial_sets.out'),
-    ],
-  )
-  test(
-    'pg2adot_gap_compact_dot_syntax',
-    dot_program,
-    suite : 'graphviz',
-    args : [
-      '-Tdot',
-      '-o',
-      '/dev/null',
-      files('tests/golden/pg2adot_gap_compact.out'),
     ],
   )
   foreach ct : pms2dot_cases
@@ -1444,6 +1430,9 @@ pm_cases = {
 }
 foreach algorithm : ['strahler', 'succinct']
   foreach name, arguments : pm_cases
+    if name in ['sets', 'stats'] and algorithm == 'strahler'
+      arguments = ['--no-iter-shave', '--no-prefix-floors'] + arguments
+    endif
     if name.startswith('partial')
       arguments = (algorithm == 'strahler' ? ['--k=1', '--t=1'] : ['--bits=0']) + arguments
     endif
@@ -1453,9 +1442,11 @@ foreach algorithm : ['strahler', 'succinct']
         '--algorithm=' + algorithm] + arguments,
       workdir : meson.project_source_root())
     if dot_program.found() and name not in ['leaves', 'partial_leaves', 'incremental_leaves', 'iter_stats', 'stats', 'preprocess_stats']
-      test('pg2pmdot_' + algorithm + '_' + name + '_dot_syntax', dot_program,
+      test('pg2pmdot_' + algorithm + '_' + name + '_dot_syntax', python,
         suite : 'graphviz',
-        args : ['-Tdot', '-o', '/dev/null', files('tests/golden/pm_' + algorithm + '_' + name + '.out')])
+        args : [files('tests/check-dot-stream.py'), dot_program.full_path(), pg2pmdot,
+          '--algorithm=' + algorithm] + arguments,
+        workdir : meson.project_source_root())
     endif
   endforeach
   test('pg2pmdot_' + algorithm + '_stdin', run_single_test,

@@ -24,6 +24,17 @@ HEADER = dict(schema=2, set='keiren', jobs=1)
 GAME = 'games/example.gm'
 
 
+def live_commands(backends=kt.BACKENDS):
+    return kt.commands(backends, explicit_plain=('pg2adot', 'pg2pmdot'))
+
+
+def test_published_backend_commands():
+    for path in kt.DATA.glob('*.jsonl'):
+        with path.open() as stream:
+            recorded = json.loads(stream.readline())['commands']
+        assert kt.commands(recorded) == recorded, path.name
+
+
 def args(*backends):
     return SimpleNamespace(seconds=5, jobs=1, scratch_bytes=16 << 20, set='keiren',
                            backends=backends, retry_failed=False)
@@ -129,7 +140,7 @@ def test_validate_without_backends_counts_every_recorded_backend(tmp_path, monke
 @native
 @pytest.mark.parametrize('name', (*kt.BACKENDS, 'zielonka'))
 def test_verified_stats_only(name):
-    binary, *flags, fmt = kt.commands()[name]
+    binary, *flags, fmt = live_commands()[name]
     assert fmt == '--format=stats'
     cli = [BUILD / binary, *flags]
     game = ROOT / 'tests/games/strahler_two.pg'
@@ -200,7 +211,7 @@ def test_interrupted_prefix_floor_stats(tmp_path):
 @pytest.mark.parametrize('name', kt.SKIP_CHAIN)
 def test_skip_chain_stats_round_trip(tmp_path, name):
     assert name not in kt.commands()
-    commands = kt.commands(kt.SUPPORTED_BACKENDS)
+    commands = live_commands(kt.SUPPORTED_BACKENDS)
     if name == 'lifting-sym-skip-chain-tab+iter':
         assert commands[name] == ['pg2adot', '--algorithm=lifting-sym', '--iter-shave', '--search=skip-chain-tab',
                                   '--max-host-leaves=18446744073709551615', '--format=stats']
@@ -363,7 +374,7 @@ EXTRA_EXPECTED = {
 @pytest.mark.parametrize('name', (*maps.EXTRA, 'pm-strahler-floors'))
 def test_extra_backend_stats_round_trip(tmp_path, name):
     assert name not in kt.commands()
-    commands = kt.commands(kt.SUPPORTED_BACKENDS)
+    commands = live_commands(kt.SUPPORTED_BACKENDS)
     binary, *flags = commands[name]
     source = ROOT / 'tests/games/shave_strahler_three.pg'
     stats = tmp_path / 'stats'
@@ -480,7 +491,7 @@ def test_restart_after_one_backend(tmp_path):
     game = 'games/example.gm'
     pg = (ROOT / 'tests/games/strahler_two.pg').read_bytes()
     path = tmp_path / 'journal'
-    commands = {name: [BUILD / binary, *flags] for name, (binary, *flags) in kt.commands().items()}
+    commands = {name: [BUILD / binary, *flags] for name, (binary, *flags) in live_commands().items()}
     cfg = args('pm-strahler')
     with zipfile.ZipFile(tmp_path / 'inputs', 'w') as archive, path.open('a+b') as stream:
         archive.writestr(game + '.bz2', bz2.compress(pg))
@@ -624,7 +635,7 @@ def measure_local(tmp_path, cfg, pg):
         offset = stream.tell()
         kt.measure_game(cfg, archive, archive.getinfo(GAME + '.bz2'), GAME, 'part', work, None,
                         {GAME: dict(vertices=1, edges=1, distinct_priorities=1, maximum_priority=0)},
-                        kt.commands(), state, rows, stream, lambda: None)
+                        live_commands(), state, rows, stream, lambda: None)
     return [json.loads(line) for line in path.read_bytes()[offset:].splitlines()]
 
 
@@ -757,7 +768,9 @@ def test_archive_listing_failures_continue_and_recover(tmp_path, monkeypatch, ca
         cfg.games, cfg.max_games = re.compile('games/'), None
         kt.collect(cfg, stream, work, lambda: None)
     assert '3 of 3 backend outcomes recorded' in capsys.readouterr().out
-    hashes = json.loads(path.read_bytes().splitlines()[0])['collector_sha256']
+    header = json.loads(path.read_bytes().splitlines()[0])
+    assert header['commands'] == live_commands(kt.SUPPORTED_BACKENDS)
+    hashes = header['collector_sha256']
     for module in (kt.family_pair_plan, kt.gen_host_order):
         assert hashes[Path(module.__file__).name] == kt.sha256(Path(module.__file__))
     _, runs = maps.read_recording(path, 'keiren')

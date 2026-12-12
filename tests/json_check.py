@@ -35,6 +35,7 @@ def result(value):
     assert type(value['complete']) is bool
     pair(value['regions'], ids)
     ids(value['unresolved'])
+    assert value['complete'] == (not value['unresolved'])
     pair(value['trees'], decomposition)
     assert isinstance(value['shaves'], list)
     for shave in value['shaves']:
@@ -131,6 +132,7 @@ def document(value):
             options = value['options']
             if '--' in options:
                 options = options[:options.index('--')]
+            floors = [arg for arg in options if arg in ('--prefix-floors', '--no-prefix-floors')]
             previous = 0
             for round_ in value['rounds']:
                 assert list(round_) == ['round', 'complete', 'unresolved', 'trees']
@@ -144,7 +146,9 @@ def document(value):
                     if tree is None:
                         return
                     fields = ['parameters', 'tree', 'shaved', 'attracted']
-                    if '--prefix-floors' in options:
+                    if floors:
+                        assert ('floored_vertices' in tree) == (floors[-1] == '--prefix-floors')
+                    if 'floored_vertices' in tree:
                         fields += ['floored_vertices', 'floor_seconds']
                         natural(tree['floored_vertices'])
                         assert type(tree['floor_seconds']) in (int, float) and tree['floor_seconds'] >= 0

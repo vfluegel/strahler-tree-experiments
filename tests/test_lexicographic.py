@@ -109,6 +109,18 @@ def test_pm_iter_repeats_productive_pairs_and_advances_only_when_stalled():
         assert pm_wins(data) == ad_wins(strahler.decompose(game, 'zielonka'))
 
 
+@pytest.mark.parametrize('backend,unresolved', [('AD-sym', 1), ('PM', 2),
+                                                ('AD-sym+iter', 0), ('PM+iter', 0)])
+def test_fixed_pair_backend_controls_shaving(backend, unresolved):
+    import fixed_pair_maps as maps
+
+    path = EXAMPLES.parent / 'tests/games/priority_gap_start.pg'
+    options = dict(k=1, t=0, iter_shave=not backend.endswith('+iter'))
+    row = maps.measure_game(path, 3, backend, options, seconds=10, memory_gib=1)
+    assert row['independent_winner_check']
+    assert row['unresolved'] == unresolved
+
+
 def test_fixed_pair_maps_distinguish_observations_from_open_predecessors():
     import fixed_pair_maps as maps
     document = maps.recorded_maps(pm_path=None)

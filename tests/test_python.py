@@ -2,6 +2,7 @@
 
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
+from importlib import reload
 import json
 import locale
 import os
@@ -9,6 +10,8 @@ import shutil
 from pathlib import Path
 import subprocess
 import sys
+from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
 import strahler
@@ -30,6 +33,54 @@ def cli(name, args, text):
 
 def as_dict(node):
     return None if node is None else node.to_dict()
+
+
+@pytest.mark.parametrize('algorithm,search', [('lifting', 'skip-chain-scc'),
+                                              ('lifting-sym', 'skip-chain-tab'),
+                                              ('strahler', 'skip-chain-tab')])
+def test_default_search_matches_explicit(algorithm, search):
+    text = (ROOT / 'tests/games/shave_strahler_three.pg').read_text()
+    with strahler.Game.from_text(text) as game:
+        options = dict(search=search, iter_shave=True)
+        if algorithm == 'strahler':
+            def rounds(**flags):
+                rows = strahler.progress_measures(game, **flags)['rounds']
+                for row in rows:
+                    for tree in row['trees']:
+                        assert tree.pop('floor_seconds') >= 0
+                return rows
+            assert rounds() == rounds(prefix_floors=True, **options)
+            cold = strahler.progress_measures(game, prefix_floors=False)['rounds']
+            assert cold == strahler.progress_measures(game, **options)['rounds']
+        else:
+            implicit = strahler.trace(game, algorithm)
+            explicit = strahler.trace(game, algorithm, **options)
+            header = implicit.events[0]
+            assert header['default_search'] == search
+            assert implicit.events[1:] == explicit.events[1:]
+            assert implicit.state(-1).trees == explicit.result.trees
+            with pytest.raises(AssertionError):
+                Replay().apply(dict(header, options=[*header['options'], '--no-iter-shave']))
+
+
+@pytest.mark.parametrize('tool,algorithm,flags,fixture,golden', [
+    ('pg2adot', algorithm, ['--no-iter-shave'], 'ordered_two_children', 'pg2adot_counts.out')
+    for algorithm in ('lifting', 'lifting-sym')
+] + [('pg2pmdot', 'strahler', ['--no-iter-shave', '--no-prefix-floors', '--stats', '--format=leaves'],
+      'pm_cycle', 'pm_strahler_stats.out')])
+def test_original_output_bytes(tool, algorithm, flags, fixture, golden):
+    run = subprocess.run([BUILD / tool, '--algorithm=' + algorithm, *flags, ROOT / f'tests/games/{fixture}.pg'],
+                         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=True)
+    assert run.stdout == (ROOT / 'tests/golden' / golden).read_bytes()
+
+
+def test_original_pm_queue_on_singleton():
+    # The explicit ratio order excludes t=1 when floor(log2(n)) is zero.
+    text = '0 0 0 0;'
+    assert cli('pg2pmdot', ['--search=ratio'], text).returncode == 4
+    with strahler.Game.from_text(text) as game:
+        row, = strahler.progress_measures(game, iter_shave=False, prefix_floors=False)['rounds']
+        assert row['complete'] and row['trees'][0]['parameters']['t'] == 1
 
 
 @pytest.mark.parametrize('radix,names', [(',', ('de_DE.UTF-8', 'fr_FR.UTF-8', 'nl_NL.UTF-8')),
@@ -259,6 +310,22 @@ def test_every_trace_state(algorithm, compress, tmp_path):
         assert events == list(traced.events)
 
 
+@pytest.mark.parametrize('compress', [False, True])
+def test_check_claims_uses_result_compression(compress):
+    with strahler.Game.from_file(ROOT / 'tests/games/compress.pg') as game:
+        run = strahler.trace(game, 'lifting-sym', compress=compress)
+        header, *events = run.events
+        options = header['options'].copy()
+        if compress:
+            options.remove('--compress')
+        else:
+            options.append('--compress')
+        tampered = strahler.Trace(game, [dict(header, options=options), *events], run.result)
+        claims = list(tampered.check_claims())
+        assert claims
+        assert all(actual.ok == event['is_attractor_decomposition'] for event, actual in claims)
+
+
 @pytest.mark.parametrize('algorithm,expected', [
     ('zielonka', [10, 50, 218, 898, 3626, 14546]),
     ('zielonka-sym', [7, 23, 47, 83, 131, 191])])
@@ -410,26 +477,21 @@ def test_versioned_library_loader(tmp_path):
         assert completed.returncode == 0, completed.stderr
 
 
-@pytest.mark.parametrize('version', [b'999.0.0', b'0.5.0', b'0.3', b'0.3.bad', None])
-def test_incompatible_library_rejected(version, monkeypatch):
-    from unittest.mock import Mock
-
-    lib = Mock()
-    lib.strahler_version.return_value = version
+@pytest.mark.parametrize('abi', [None, 0, 2])
+def test_import_requires_search_opt_outs(abi, monkeypatch):
+    lib = SimpleNamespace(strahler_version=Mock(return_value=b'0.4.2.dev182+g7c43e20'))
+    if abi is not None:
+        lib.strahler_abi_version = Mock(return_value=abi)
     monkeypatch.setattr(_native, '_library', None)
     monkeypatch.setattr(_native.C, 'CDLL', lambda path: lib)
-    with pytest.raises(ImportError, match='ABI.*0\\.3'):
-        _native.library()
+    with pytest.raises(ImportError, match='ABI 1.*--no-iter-shave.*--no-prefix-floors'):
+        reload(strahler)
     assert _native._library is None
-    lib.strahler_version.assert_called_once_with()
 
 
-@pytest.mark.parametrize('version', [None, b'0.4.0', b'0.4.1.dev2+g1234567.dirty'])
-def test_missing_abi_symbol_rejected(version, monkeypatch):
-    from types import SimpleNamespace
-    from unittest.mock import Mock
-
-    lib = SimpleNamespace(strahler_version=Mock(return_value=version or strahler.version().encode()))
+def test_missing_abi_symbol_rejected(monkeypatch):
+    lib = SimpleNamespace(strahler_abi_version=Mock(return_value=1),
+                          strahler_version=Mock(return_value=b'0.4.2.dev181'))
     monkeypatch.setattr(_native, '_library', None)
     monkeypatch.setattr(_native.C, 'CDLL', lambda path: lib)
     with pytest.raises(ImportError, match='missing.*strahler_game_parse'):

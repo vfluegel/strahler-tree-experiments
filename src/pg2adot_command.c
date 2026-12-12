@@ -53,7 +53,9 @@ static void usage(FILE *out, char *argv[]) {
           "                                              default: lifting\n"
           "  --initial-shave=loops,wcwc,single|all|none  default: none\n"
           "  --iter-shave                                Remove dominions "
-          "between lifts (default: off)\n"
+          "between lifts\n"
+          "  --no-iter-shave                             Keep the full game "
+          "between lifts\n"
           "  --compress                                  Merge same-parity "
           "priorities (default: off)\n"
           "  --tree-k=K                                  Lift in U^K_{t,H}; "
@@ -86,7 +88,10 @@ static void usage(FILE *out, char *argv[]) {
           "stderr (default: off)\n"
           "  --no-verify                                 Skip verification "
           "(default: verify)\n"
-          "Default host: a full Strahler tree. FILE defaults to stdin; - reads "
+          "With no host, search or shaving options, lifting uses --iter-shave\n"
+          "and --search=skip-chain-scc (skip-chain-tab for lifting-sym).\n"
+          "Use --no-iter-shave for a single pass on the full host.\n"
+          "FILE defaults to stdin; - reads "
           "stdin.\n",
           DEFAULT_MAX_HOST_LEAVES);
 }
@@ -323,6 +328,7 @@ int pg2adot_command(int argc, char *argv[], CLIIO *io) {
     OPTION_SHAVE,
     OPTION_COMPRESS,
     OPTION_ITER_SHAVE,
+    OPTION_NO_ITER_SHAVE,
     OPTION_TRACE,
     OPTION_TRACE_LIMIT,
   };
@@ -351,6 +357,7 @@ int pg2adot_command(int argc, char *argv[], CLIIO *io) {
       {"stats", no_argument, nullptr, OPTION_STATS},
       {"initial-shave", required_argument, nullptr, OPTION_SHAVE},
       {"compress", no_argument, nullptr, OPTION_COMPRESS},
+      {"no-iter-shave", no_argument, nullptr, OPTION_NO_ITER_SHAVE},
       {"iter-shave", no_argument, nullptr, OPTION_ITER_SHAVE},
       {nullptr, 0, nullptr, 0},
   };
@@ -370,6 +377,7 @@ int pg2adot_command(int argc, char *argv[], CLIIO *io) {
   size_t tree_k = 0;
   bool tree_t_given = false;
   size_t tree_t = 0;
+  bool shave_given = false;
   char const *search = nullptr;
   bool adaptive_t = false;
   bool start_t_given = false;
@@ -555,6 +563,8 @@ int pg2adot_command(int argc, char *argv[], CLIIO *io) {
       print_stats = true;
       break;
     case OPTION_SHAVE:
+      shave_given = true;
+      [[fallthrough]];
     case OPTION_COMPRESS:
       if (!pg_preprocess_parse_option(&preprocess_options,
                                       option == OPTION_SHAVE ? "initial-shave"
@@ -564,7 +574,9 @@ int pg2adot_command(int argc, char *argv[], CLIIO *io) {
       }
       break;
     case OPTION_ITER_SHAVE:
-      lift_options.iter_shave = true;
+    case OPTION_NO_ITER_SHAVE:
+      shave_given = true;
+      lift_options.iter_shave = option == OPTION_ITER_SHAVE;
       break;
     default:
       return cli_error_to(
@@ -666,6 +678,18 @@ int pg2adot_command(int argc, char *argv[], CLIIO *io) {
   } else if (tree_path != nullptr) {
     lift_options.mode = AD_LIFT_HOST_TREE;
   }
+  bool const default_search =
+      !shave_given && lift_options.mode == AD_LIFT_HOST_FULL &&
+      (algorithm == ALGORITHM_LIFTING || lift_options.symmetric);
+  if (default_search) {
+    lift_options.mode = AD_LIFT_HOST_ADAPTIVE;
+    lift_options.iter_shave = true;
+    lift_options.skip_chain = true;
+    lift_options.monotone_table = true;
+    lift_options.table = true;
+    lift_options.scc_probe = algorithm == ALGORITHM_LIFTING;
+    search = lift_options.scc_probe ? "skip-chain-scc" : "skip-chain-tab";
+  }
   lift_options.verify = verify;
 
   int status = EXIT_SUCCESS;
@@ -675,6 +699,8 @@ int pg2adot_command(int argc, char *argv[], CLIIO *io) {
   ADResult result = {0};
   OrderedTreeNode *host_tree = nullptr;
   ADTraceJSON trace_writer = {.game = &game,
+                              .default_search =
+                                  default_search ? search : nullptr,
                               .limit = trace_limit,
                               .callback = io->event_callback,
                               .context = io->context};

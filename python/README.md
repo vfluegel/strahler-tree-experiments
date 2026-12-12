@@ -33,8 +33,9 @@ is excluded from the wheel. Meson-python bundles `libstrahler` in
 `.strahler.mesonpy.libs` beside the package and tags the wheel
 `py3-none-<platform>`. Regular Meson installs use the system shared-library
 search path. `STRAHLER_LIB` may instead name a library file or a Meson build
-directory during development. The loader requires the compatible 0.3.x/0.4.x ABI
-and rejects other library versions with `ImportError` before binding functions.
+directory during development. Importing `strahler` requires libstrahler ABI 1,
+which supports `--no-iter-shave` and `--no-prefix-floors`. Older libraries
+that lack the ABI marker raise `ImportError` at import time.
 
 ## Load, solve, and inspect
 
@@ -76,9 +77,19 @@ with Game.from_file('tests/games/strahler_two.pg') as game:
     result = decompose(game, args=['--tree-file=tests/trees/one_child.tree'])
 ```
 
-Use these calls while `game` is open. Keyword underscores become hyphens,
-`True` emits a flag, and `False`/`None` omit it. Raw `args` are appended.
-All lifting hosts are available: full/default, `tree_k` (optionally with
+Use these calls while `game` is open. Keyword underscores become hyphens.
+`True` emits the flag. For `iter_shave` and `prefix_floors`, `False` emits
+the corresponding `--no-` flag. Other false values and `None` omit the flag.
+Raw `args` are appended.
+
+The CLI defaults also apply in Python. Without host, search or shaving options,
+`lifting` uses `skip-chain-scc`, and `lifting-sym` and Strahler PM use
+`skip-chain-tab`. All three shave between rounds. PM also uses prefix floors.
+Use `decompose(game, 'lifting', iter_shave=False)` for one pass on the full
+host. Use `progress_measures(game, iter_shave=False, prefix_floors=False)`
+for the original PM ratio queue.
+
+Other host choices include `tree_k` (optionally with
 `tree_t`), `kary`, `tree_file`,
 `adaptive_t=True`, and `adaptive_t='incremental'`; iterative shaving is
 `iter_shave=True`. Symmetric lifting supports adaptive hosts through

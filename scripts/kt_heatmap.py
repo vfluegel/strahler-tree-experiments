@@ -17,6 +17,7 @@ import re
 import shutil
 import signal
 import struct
+import subprocess
 import sys
 import threading
 import time
@@ -49,7 +50,8 @@ ZIP_BYTES = 129237265
 DEFAULT_BUILD = ROOT / '.cache/cabp/native-new-kt-stats'
 
 
-def commands(backends=BACKENDS):
+def commands(backends=BACKENDS, *, explicit_plain=()):
+    """Expand journal commands. Older pinned binaries used implicit plain passes."""
     specs = {b.name: b for b in decomp.BACKENDS}
     result = {}
     for name in (*backends, 'zielonka'):
@@ -58,7 +60,9 @@ def commands(backends=BACKENDS):
         if order:
             base = base.replace('-' + order, '')
         b = specs['pm-strahler+iter' if name == 'pm-strahler-adaptive+iter' else base]
-        flags = list(b.options)
+        flags = [opt for opt in b.options if opt != '--no-iter-shave']
+        if b.binary in explicit_plain and name in ('lifting', *kt_maps.PLAIN_PM):
+            flags.append('--no-iter-shave')
         if order:
             flags.append('--search=' + order)
         elif name == 'pm-strahler-adaptive+iter':
@@ -656,10 +660,14 @@ def collect(args, stream, work, check):
         files.append(args.knor)
     if sum(p.stat().st_size for p in files) > allowance(work, args.scratch_bytes):
         raise ScratchLimit('insufficient scratch space to stage the pinned binaries')
+    explicit_plain = set()
     for binary in ('pg2adot', 'pg2pmdot'):
         binaries[binary], stamps[binary] = pin_binary(args.build_dir / binary, pins, binary)
+        help_result = subprocess.run([binaries[binary], '--help'], capture_output=True, timeout=args.seconds)
+        if help_result.returncode == 0 and b'--no-iter-shave' in help_result.stdout:
+            explicit_plain.add(binary)
     # Pin every command so a later invocation can add backends to this journal.
-    flags = commands(SUPPORTED_BACKENDS)
+    flags = commands(SUPPORTED_BACKENDS, explicit_plain=explicit_plain)
     commands_by_name = {name: [binaries[binary], *opts] for name, (binary, *opts) in flags.items()}
     preflight({b: cmd for b, cmd in commands_by_name.items() if b not in OPTIONAL or b in args.backends},
               pins, args, check)

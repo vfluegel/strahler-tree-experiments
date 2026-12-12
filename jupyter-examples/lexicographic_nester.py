@@ -236,8 +236,9 @@ def worker(request):
     handle = _native.call('game_parse', raw, len(raw), handle=True)
     del raw
     try:
-        options = dict(search=request.get('search', 'lexicographic'),
-                       iter_shave=backend.endswith('+iter'))
+        options = dict(search=request.get('search', 'lexicographic'))
+        if backend.endswith('+iter'):
+            options['iter_shave'] = True
         if 'start_pair' in request:
             options.update(start_k=request['start_pair'][0], start_t=request['start_pair'][1])
         if backend.startswith('AD'):

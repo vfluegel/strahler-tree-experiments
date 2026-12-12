@@ -4,7 +4,6 @@ import ctypes as C
 from ctypes.util import find_library
 import os
 from pathlib import Path
-import re
 import sysconfig
 
 
@@ -22,6 +21,7 @@ class InputError(StrahlerError, ValueError):
 
 Callback = C.CFUNCTYPE(C.c_int, C.c_void_p, C.c_void_p, C.c_size_t)
 _library = None
+_abi_requirement = 'libstrahler ABI 1 (--no-iter-shave and --no-prefix-floors)'
 
 
 def library():
@@ -49,16 +49,14 @@ def library():
             raise ImportError('libstrahler not found; set STRAHLER_LIB')
         lib = C.CDLL(name)
         try:
-            lib.strahler_version.argtypes = []
-            lib.strahler_version.restype = C.c_char_p
-            native_version = lib.strahler_version()
+            abi_version = lib.strahler_abi_version
         except AttributeError as error:
-            raise ImportError('libstrahler is missing strahler_version (expected ABI 0.3.x/0.4.x)') from error
-        # The C ABI is unchanged between the 0.3 and 0.4 release series.
-        if re.fullmatch(rb'0\.[34]\.[0-9]+(?:(?:a|b|rc)[0-9]+)?(?:\.post[0-9]+)?'
-                        rb'(?:\.dev[0-9]+)?(?:\+[a-z0-9]+(?:\.[a-z0-9]+)*)?',
-                        native_version or b'') is None:
-            raise ImportError(f'Unsupported libstrahler ABI {native_version!r}; expected 0.3.x/0.4.x')
+            raise ImportError(f'{name} is missing strahler_abi_version. Expected {_abi_requirement}') from error
+        abi_version.argtypes = []
+        abi_version.restype = C.c_int
+        abi = abi_version()
+        if abi != 1:
+            raise ImportError(f'{name} reports ABI {abi}. Expected {_abi_requirement}')
         pointer = C.c_void_p
         output = C.POINTER(pointer)
         args = C.POINTER(C.c_char_p)
@@ -73,6 +71,8 @@ def library():
             'pms_tree': [C.c_char_p, C.c_size_t, args, C.c_int, output, output],
         }
         try:
+            lib.strahler_version.argtypes = []
+            lib.strahler_version.restype = C.c_char_p
             for name, signature in signatures.items():
                 function = getattr(lib, 'strahler_' + name)
                 function.argtypes = signature
@@ -82,7 +82,7 @@ def library():
                 function.argtypes = [pointer]
                 function.restype = None
         except AttributeError as error:
-            raise ImportError(f'libstrahler ABI 0.3.x/0.4.x is missing a required symbol: {error}') from error
+            raise ImportError(f'libstrahler is missing a required symbol: {error}') from error
         _library = lib
     return _library
 
@@ -117,6 +117,8 @@ def options(args, keywords, algorithm=None):
         flag = '--' + key.replace('_', '-')
         if value is True:
             flags.append(flag)
+        elif value is False and key in ('iter_shave', 'prefix_floors'):
+            flags.append('--no-' + key.replace('_', '-'))
         elif value is not False and value is not None:
             flags.append(f'{flag}={os.fspath(value) if isinstance(value, os.PathLike) else value}')
     flags.extend(args or ())

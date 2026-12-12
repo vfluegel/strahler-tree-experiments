@@ -22,6 +22,8 @@ void strahler_free(void *value) { free(value); }
 
 char const *strahler_version(void) { return STRAHLER_TREE_VERSION; }
 
+int strahler_abi_version(void) { return 1; }
+
 void strahler_game_free(strahler_game *game) {
   if (game != nullptr) {
     pg_game_destroy(&game->value);
