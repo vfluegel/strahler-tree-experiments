@@ -82,6 +82,12 @@ after Even's removal as well as a repeated host after a productive round.
 The solver's existing known-empty shortcut already supplies the exact all-TOP
 answer. Empty, skipped and fully TOP-seeded passes need no floor scan.
 
+Lean 4 proves that the two-step floor and certified TOP seeds reach the cold
+least labelling on every effective Strahler host. The proof derives both host
+facts from the U/V leaf generator and checks the cumulative-count
+counterexample below. The [proof guide](../proofs/README.md) maps the theorems
+to the C functions and gives the build and axiom-audit command.
+
 ## Cumulative prefix count (b)
 
 For each strict priority p, stop a play on entry to the first vertex lying

@@ -1,0 +1,38 @@
+name: Lean proofs
+
+on:
+  push:
+    paths:
+      - 'proofs/**'
+      - '.github/workflows/proofs.yml'
+  pull_request:
+    paths:
+      - 'proofs/**'
+      - '.github/workflows/proofs.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  prefix-floors:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install pinned elan
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl --fail --location --retry 3 \
+            https://github.com/leanprover/elan/releases/download/v4.2.4/elan-x86_64-unknown-linux-gnu.tar.gz \
+            --output elan.tar.gz
+          echo '42b94d4244e8353142c456ec0e4ca6528fd898a6c604d4059f494e706e431f63  elan.tar.gz' | sha256sum --check
+          tar -xzf elan.tar.gz elan-init
+          ./elan-init -y --default-toolchain none --no-modify-path
+
+      - name: Install the proof toolchain
+        working-directory: proofs
+        run: '"$HOME/.elan/bin/elan" toolchain install "$(cat lean-toolchain)"'
+
+      - name: Check proofs and audit axioms
+        run: proofs/check.sh

@@ -1,0 +1,8 @@
+name = "prefixFloors"
+version = "0.1.0"
+defaultTargets = ["PrefixFloors"]
+
+[[lean_lib]]
+name = "PrefixFloors"
+weakLeanArgs = ["-j1", "-s2048", "-DElab.async=false"]
+leanOptions = { warningAsError = true }
