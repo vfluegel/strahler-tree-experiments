@@ -703,26 +703,28 @@ page 19 of [the paper](https://arxiv.org/pdf/2003.08627).
 
 ### Complete and partial results
 
-The full host, `--algorithm=zielonka`, and `--algorithm=zielonka-sym` always
-give a complete result: the Even and Odd roots decompose the two winning
-regions. A restricted host from `--tree-k`, `--kary`, `--tree-file`, or a capped
-or interrupted `--adaptive-t` search still certifies that each root region is
-won by its player, but it may leave some vertices unresolved. The result is
-complete exactly when the two regions cover the game, even with a restricted host.
+A result is complete exactly when no vertices are unresolved. Each player's
+certified wins are the union of its initial preprocessing wins, the vertices
+removed by its attractor in each shaving round, and its final root region.
+For example, default lifting on `priority_gap_start.pg` certifies two Odd wins
+in the first shaving round and the third at the final Odd root.
 
-Partial roots use `D` for a certified dominion; complete roots use `W` for
-the winning region. `result (synthetic; partial)` connects partial roots.
+The full host, `--algorithm=zielonka`, and `--algorithm=zielonka-sym` always
+give a complete result. A restricted host from `--tree-k`, `--kary`,
+`--tree-file`, or a capped or interrupted `--adaptive-t` search may leave
+vertices unresolved. Partial roots use `D` for a certified dominion. Complete
+roots use `W` for the winning region in the remaining game.
+`result (synthetic; partial)` connects partial roots.
 With `--player=both`, a dashed `Unresolved` node lists the remaining vertices
 as `U`, without attributing them to either player. A player without a certified
 dominion is shown as `D = empty; no certified dominion`.
 
 ### Classic view
 
-Each Even or Odd root is the decomposition of that player's winning region, or
-of its certified dominion `D` in a partial result.
+Each Even or Odd root decomposes its player's certified dominion in the remaining game.
 The `result (synthetic)` node only connects the two roots when
-`--player=both` is used. If a player has an empty winning region, its box says
-`W=empty; no decomposition`.
+`--player=both` is used. If a player's winning region in the remaining game
+is empty, its box says `W=empty; no decomposition`.
 
 Node labels describe the subtree rooted at that box:
 
@@ -730,7 +732,7 @@ Node labels describe the subtree rooted at that box:
 | --- | --- |
 | `Even` or `Odd` | The player whose decomposition this is. |
 | `d` | The priority bound at this node. It has the same parity as the player. By default it uses the game's original priority scale. |
-| `W` | The vertices in this node's subgame. At a root, this is the player's winning region. |
+| `W` | The vertices in this node's subgame. At a complete root, this is the player's winning region in the remaining game. |
 | `A` | The player's attractor within `W` to vertices with priority `d`. This can be empty if priority `d` does not occur. |
 | `nodes`, `leaves` | The numbers of nodes and leaves in the complete Even or Odd tree. These totals are shown only at the root. |
 | `height` | The number of nodes on the tree's longest root-to-leaf path. It is shown only at the root. |
@@ -780,7 +782,7 @@ At each node, the displayed sets form the disjoint partition
 
 | Label | Meaning |
 | --- | --- |
-| `V` | The region represented by this node. At a root it is the player's winning region. At a child it is the `R_i` set on the incoming edge. |
+| `V` | The region represented by this node. At a root it is the player's certified dominion in the remaining game. At a child it is the `R_i` set on the incoming edge. |
 | `H` | Vertices in the node's core whose priority is `d`. |
 | `T` | The other vertices in the player's attractor to `H`, computed inside the core. |
 | `R_i` | The region passed to child `i`. It is a trap for the other player in the region remaining at that step. |
@@ -856,8 +858,8 @@ JSON uses tree-relative sets; `--priority-mode` affects DOT display only.
 Following the common header and `game`, the document contains, in order:
 
 - `initial_won: [even, odd]`: the vertices solved by initial preprocessing.
-- `complete`: boolean; false certifies only the reported dominions.
-- `regions: [even, odd]`: winning regions in the remaining game, each a vertex array.
+- `complete` is true exactly when `unresolved` is empty.
+- `regions: [even, odd]` gives the final root dominions in the remaining game as vertex arrays.
 - `unresolved`: the remaining vertices, without a winning claim.
 - `trees: [even, odd]`: each tree is `null` or the recursive object below.
 - `shaves`: ordered entries `{certified, attracted: [even, odd]}`. Each
@@ -1218,8 +1220,8 @@ cover errata, the added trap-closure operation, proofs and debug checks.
 
 `src/strahler.h` is the public C ABI. Meson builds versioned `libstrahler`
 with hidden symbols except `strahler_*`; the version comes from the project.
-The pre-1.0 ABI is compatible within the 0.3.x series; the Python loader
-validates this version before binding native functions.
+The Python loader requires a 0.4.x library at least as recent as
+`0.4.2.dev182`, the first build with `--no-iter-shave` and `--no-prefix-floors`.
 The existing static libraries still link the CLIs. Each of `pg2adot`,
 `pg2pmdot`, `genstree`, and `pms2dot` has a small `main` and a shared
 `*_command.c` runner. Runners use explicit streams and a reentrant exact-long

@@ -69,8 +69,9 @@ pg2adot --algorithm=lifting-sym --no-iter-shave game.pg
 The escape hatches reproduce the original DOT, leaves and statistics.
 JSON and trace headers record the actual arguments and build version.
 Omit `--search` for the original PM queue. Explicit `--search=ratio` uses
-different parameter caps. Use `--no-prefix-floors` alone to run the default
-PM search from bottom. With an explicit host, search or shaving option,
+different parameter caps. Use `--no-prefix-floors` alone to disable local prefix
+floors in the default PM search. Full-game passes can still seed known opponent
+wins at TOP. With an explicit host, search or shaving option,
 select `--iter-shave` and `--prefix-floors` explicitly when wanted.
 `--initial-shave=all` removes simple dominions before solving. `--compress`
 merges consecutive distinct priorities of the same parity.

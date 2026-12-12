@@ -22,6 +22,21 @@ class InputError(StrahlerError, ValueError):
 
 Callback = C.CFUNCTYPE(C.c_int, C.c_void_p, C.c_void_p, C.c_size_t)
 _library = None
+_version_requirement = ('libstrahler 0.4.x starting at 0.4.2.dev182 '
+                        '(--no-iter-shave and --no-prefix-floors)')
+
+
+def _supported_version(version):
+    match = re.fullmatch(rb'0\.4\.(?P<patch>[0-9]+)'
+                         rb'(?P<qualifier>(?:(?:a|b|rc)[0-9]+)?(?:\.post[0-9]+)?)'
+                         rb'(?:\.dev(?P<dev>[0-9]+))?(?:\+[a-z0-9]+(?:\.[a-z0-9]+)*)?', version or b'')
+    if not match:
+        return False
+    patch = int(match['patch'])
+    if patch != 2:
+        return patch > 2
+    # Pre/post releases of 0.4.2 sort after its unqualified development builds.
+    return bool(match['qualifier']) or match['dev'] is None or int(match['dev']) >= 182
 
 
 def library():
@@ -53,12 +68,9 @@ def library():
             lib.strahler_version.restype = C.c_char_p
             native_version = lib.strahler_version()
         except AttributeError as error:
-            raise ImportError('libstrahler is missing strahler_version (expected ABI 0.3.x/0.4.x)') from error
-        # The C ABI is unchanged between the 0.3 and 0.4 release series.
-        if re.fullmatch(rb'0\.[34]\.[0-9]+(?:(?:a|b|rc)[0-9]+)?(?:\.post[0-9]+)?'
-                        rb'(?:\.dev[0-9]+)?(?:\+[a-z0-9]+(?:\.[a-z0-9]+)*)?',
-                        native_version or b'') is None:
-            raise ImportError(f'Unsupported libstrahler ABI {native_version!r}; expected 0.3.x/0.4.x')
+            raise ImportError(f'libstrahler is missing strahler_version. Expected {_version_requirement}') from error
+        if not _supported_version(native_version):
+            raise ImportError(f'Unsupported libstrahler version {native_version!r}. Expected {_version_requirement}')
         pointer = C.c_void_p
         output = C.POINTER(pointer)
         args = C.POINTER(C.c_char_p)
@@ -82,7 +94,7 @@ def library():
                 function.argtypes = [pointer]
                 function.restype = None
         except AttributeError as error:
-            raise ImportError(f'libstrahler ABI 0.3.x/0.4.x is missing a required symbol: {error}') from error
+            raise ImportError(f'libstrahler {native_version!r} is missing a required symbol: {error}') from error
         _library = lib
     return _library
 

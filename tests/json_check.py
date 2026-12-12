@@ -35,6 +35,7 @@ def result(value):
     assert type(value['complete']) is bool
     pair(value['regions'], ids)
     ids(value['unresolved'])
+    assert value['complete'] == (not value['unresolved'])
     pair(value['trees'], decomposition)
     assert isinstance(value['shaves'], list)
     for shave in value['shaves']:

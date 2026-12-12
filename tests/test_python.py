@@ -455,7 +455,9 @@ def test_versioned_library_loader(tmp_path):
         assert completed.returncode == 0, completed.stderr
 
 
-@pytest.mark.parametrize('version', [b'999.0.0', b'0.5.0', b'0.3', b'0.3.bad', None])
+@pytest.mark.parametrize('version', [b'999.0.0', b'0.5.0', b'0.3.1', b'0.4.1',
+                                     b'0.4.2.dev9', b'0.4.2.dev181+g9ffb0c0.dirty',
+                                     b'0.4', b'0.4.bad', None])
 def test_incompatible_library_rejected(version, monkeypatch):
     from unittest.mock import Mock
 
@@ -463,13 +465,14 @@ def test_incompatible_library_rejected(version, monkeypatch):
     lib.strahler_version.return_value = version
     monkeypatch.setattr(_native, '_library', None)
     monkeypatch.setattr(_native.C, 'CDLL', lambda path: lib)
-    with pytest.raises(ImportError, match='ABI.*0\\.3'):
+    with pytest.raises(ImportError, match=r'0\.4\.2\.dev182.*--no-iter-shave.*--no-prefix-floors'):
         _native.library()
     assert _native._library is None
     lib.strahler_version.assert_called_once_with()
 
 
-@pytest.mark.parametrize('version', [None, b'0.4.0', b'0.4.1.dev2+g1234567.dirty'])
+@pytest.mark.parametrize('version', [None, b'0.4.2.dev182+g7870e63.dirty', b'0.4.2rc1.dev1',
+                                     b'0.4.2', b'0.4.10.dev1'])
 def test_missing_abi_symbol_rejected(version, monkeypatch):
     from types import SimpleNamespace
     from unittest.mock import Mock

@@ -107,8 +107,7 @@ def worker(request):
     del raw
     backend, options = request['backend'], dict(request['options'])
     iterate = backend.endswith('+iter')
-    if iterate:
-        options['iter_shave'] = True
+    options['iter_shave'] = iterate
     pm = backend.startswith('PM')
     if pm:
         os.environ['STRAHLER_PM_BACKEND'] = 'simd'
@@ -117,13 +116,14 @@ def worker(request):
         if 'search' not in options and iterate:
             options['repeat_fixed'] = True
         flags = _native.options(None, options)
+    elif backend == 'reference':
+        flags = _native.options(None, options, 'zielonka')
     else:
         if 'k' in options:
             options['tree_k'] = options.pop('k')
             options['tree_t'] = options.pop('t')
         options['max_host_leaves'] = 2 * sys.maxsize + 1
-        flags = _native.options(None, options, 'zielonka' if backend == 'reference' else
-                                'lifting-sym' if backend.startswith('AD-sym') else 'lifting')
+        flags = _native.options(None, options, 'lifting-sym' if backend.startswith('AD-sym') else 'lifting')
     try:
         if pm:
             document = json.loads(_native.call('progress_measures', handle, flags, len(flags)))
