@@ -105,14 +105,16 @@ static bool write_output(PMResult const result[static 2],
     output->complete = !partial;
     for (size_t p = 0; p < 2; p++) {
       PMResult const *r = &result[p];
-      if (fprintf(
+      if (c_fprintf(
               output->trace,
               "{\"event\":\"phase\",\"phase\":\"prefix_floors\",\"step\":%zu,"
               "\"path\":[],\"round\":%zu,\"player\":%zu,"
+              "\"scheduled_pair\":[%zu,%zu],\"depth\":%d,"
               "\"round_pair\":[%zu,%zu],\"active_count\":%zu,"
               "\"floored_vertices\":%zu,\"floor_seconds\":%.9f}\n",
-              ++output->trace_step, round, p, r->parameters.k, r->parameters.t,
-              r->active_count, r->floored_vertices, r->floor_seconds) < 0) {
+              ++output->trace_step, round, p, r->scheduled.k, r->scheduled.t,
+              r->depth, r->parameters.k, r->parameters.t, r->active_count,
+              r->floored_vertices, r->floor_seconds) < 0) {
         return false;
       }
     }
@@ -154,9 +156,10 @@ static bool write_output(PMResult const result[static 2],
               current->attempts, pg_set_count(&current->region),
               current->active_count - pg_set_count(&current->region),
               pg_set_count(&current->attracted));
-      if (current->prefix_floors) {
-        fprintf(io->err, " floored_vertices=%zu floor_seconds=%.9f",
-                current->floored_vertices, current->floor_seconds);
+      if (current->prefix_floors &&
+          c_fprintf(io->err, " floored_vertices=%zu floor_seconds=%.9f",
+                    current->floored_vertices, current->floor_seconds) < 0) {
+        return false;
       }
       fputc('\n', io->err);
     }

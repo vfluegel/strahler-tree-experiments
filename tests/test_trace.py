@@ -120,6 +120,8 @@ def test_seeded_search_replay(tmp_path):
 
 
 def test_pm_prefix_floors_replay(tmp_path):
+    import pytest
+
     build = Path(os.environ.get('STRAHLER_BUILD_DIR', ROOT / 'build'))
     game = ROOT / 'tests/games/shave_wcwc.pg'
     trace = tmp_path / 'floors.jsonl'
@@ -134,6 +136,15 @@ def test_pm_prefix_floors_replay(tmp_path):
         assert events[-1]['result'] == {'rounds': rows[-1]['round'], 'complete': rows[-1]['complete']}
         phases = events[1:-1]
         assert len(phases) == 2 * rows[-1]['round'] > 2
+        if not search:
+            assert rows[0]['round'] > 1 and phases[0]['round_pair'] == [1, 1]
+            for player in (0, 1):
+                for wrong in ([0, -1], [2, 1], [1, 0]):
+                    replay = Replay()
+                    for event in events[:1 + player]:
+                        replay.apply(event)
+                    with pytest.raises(AssertionError):
+                        replay.apply(dict(phases[player], round_pair=wrong))
         emitted = []
         for row in rows:
             for p, tree in enumerate(row['trees']):
@@ -144,6 +155,16 @@ def test_pm_prefix_floors_replay(tmp_path):
                 emitted.append(stats)
         assert emitted == [(int(n), float(t)) for n, t in
                            re.findall(rb'floored_vertices=(\d+) floor_seconds=([0-9.]+)', run.stderr)]
+
+    subprocess.run([build / 'pg2pmdot', '--k=5', '--t=1', '--prefix-floors',
+                    f'--trace={trace}', ROOT / 'tests/games/pm_cycle.pg'],
+                   capture_output=True, check=True)
+    header, even, odd, result = map(json.loads, trace.read_bytes().splitlines())
+    assert even['scheduled_pair'] == odd['scheduled_pair'] == [5, 1]
+    assert even['round_pair'] == [2, 1] and odd['round_pair'] == [3, 1]
+    replay = Replay()
+    for event in (header, even, odd, result):
+        replay.apply(event)
 
 
 def test_scc_probe_replay(tmp_path):

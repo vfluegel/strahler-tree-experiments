@@ -94,6 +94,26 @@ class Replay:
             if kind == 'phase':
                 assert event['phase'] == 'prefix_floors'
                 assert event['round'] == (self.step + 1) // 2 and player == (self.step - 1) % 2
+                k, t = event['round_pair']
+                assert type(k) is int and k >= 1 and type(t) is int and t >= 0, event
+                scheduled = event.get('scheduled_pair')
+                # Legacy PM traces only have effective pairs.
+                if self.step == 1:
+                    self.pm_records_schedule = 'scheduled_pair' in event
+                assert ('scheduled_pair' in event) == self.pm_records_schedule, event
+                assert ('depth' in event) == self.pm_records_schedule, event
+                if self.pm_records_schedule:
+                    host_k, host_t = scheduled
+                    depth = event['depth']
+                    assert type(host_k) is int and type(host_t) is int, event
+                    assert type(depth) is int and depth >= 0, event
+                    assert (k, t) == (min(host_k, depth + 1), host_t), event
+                if player == 0:
+                    self.pm_even_host = k, t, scheduled
+                else:
+                    even_k, even_t, even_schedule = self.pm_even_host
+                    assert even_k <= k <= even_k + 1 and t == even_t, event
+                    assert scheduled == even_schedule, event
                 count = event['floored_vertices']
                 assert type(count) is int and 0 <= count <= event['active_count']
                 assert event['floor_seconds'] >= 0

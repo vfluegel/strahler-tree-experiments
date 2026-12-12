@@ -1694,7 +1694,7 @@ endforeach
 test_ad_batch_exe = executable('test_ad_batch', 'tests/test_ad_batch.c', dependencies : ad_lift_dep, c_args : ['-UNDEBUG', '-D_POSIX_C_SOURCE=200809L'])
 test('test_ad_batch', test_ad_batch_exe)
 
-test_ad_reach_alloc_exe = executable('test_ad_reach_alloc', ['tests/test_ad_reach_alloc.c', 'src/ad_reach.c'], dependencies : [pg_attractor_dep, lift_simd_dep], c_args : ['-UNDEBUG', '-D_POSIX_C_SOURCE=200809L', '-include', meson.project_source_root() / 'tests/trace_allocator.h'])
+test_ad_reach_alloc_exe = executable('test_ad_reach_alloc', ['tests/test_ad_reach_alloc.c', 'src/ad_reach.c'], dependencies : [pg_attractor_dep, lift_simd_dep, json_utils_dep], c_args : ['-UNDEBUG', '-D_POSIX_C_SOURCE=200809L', '-include', meson.project_source_root() / 'tests/trace_allocator.h'])
 test('test_ad_reach_alloc', test_ad_reach_alloc_exe)
 
 test('test_lift_backends', python, args : [files('tests/test_lift_backends.py'), meson.current_build_dir()], depends : [pg2adot, pg2pmdot], timeout : 120)

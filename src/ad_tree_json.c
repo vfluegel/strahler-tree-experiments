@@ -153,21 +153,21 @@ static bool metrics(FILE *stream, ADNode const *root) {
     free(shape.widths);
   }
   size_t const internal = base.nodes - base.leaves;
-  return fprintf(stream,
-                 "{\"nodes\":%zu,\"leaves\":%zu,\"internal_nodes\":%zu,"
-                 "\"height\":%zu,\"width\":%zu,\"max_arity\":%zu,"
-                 "\"mean_internal_arity\":%.3f,\"branching_nodes\":%zu,"
-                 "\"min_leaf_depth\":%zu,\"mean_leaf_depth\":%.3f,\"strahler\":"
-                 "%zu}",
-                 base.nodes, base.leaves, internal, base.height, width,
-                 shape.max_arity,
-                 internal == 0 ? 0.0
-                               : (double)(base.nodes - 1) / (double)internal,
-                 shape.branching_nodes, shape.min_leaf_depth,
-                 base.leaves == 0
-                     ? 0.0
-                     : (double)shape.leaf_depth_sum / (double)base.leaves,
-                 base.strahler) >= 0;
+  return c_fprintf(
+             stream,
+             "{\"nodes\":%zu,\"leaves\":%zu,\"internal_nodes\":%zu,"
+             "\"height\":%zu,\"width\":%zu,\"max_arity\":%zu,"
+             "\"mean_internal_arity\":%.3f,\"branching_nodes\":%zu,"
+             "\"min_leaf_depth\":%zu,\"mean_leaf_depth\":%.3f,\"strahler\":"
+             "%zu}",
+             base.nodes, base.leaves, internal, base.height, width,
+             shape.max_arity,
+             internal == 0 ? 0.0 : (double)(base.nodes - 1) / (double)internal,
+             shape.branching_nodes, shape.min_leaf_depth,
+             base.leaves == 0
+                 ? 0.0
+                 : (double)shape.leaf_depth_sum / (double)base.leaves,
+             base.strahler) >= 0;
 }
 
 bool ad_json_metrics(FILE *stream, ADResult const *value,

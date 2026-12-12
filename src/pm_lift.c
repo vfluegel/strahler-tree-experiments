@@ -356,6 +356,7 @@ bool pm_lift_pass(PGGame const *game, PGSet const *active,
   }
   int const depth = (int)(player == PG_EVEN ? (game->max_priority + 1) / 2
                                             : game->max_priority / 2 + 1);
+  PMParameters const scheduled = parameters;
   if (algorithm == PM_STRAHLER && parameters.k > (size_t)depth + 1) {
     parameters.k = (size_t)depth + 1;
   }
@@ -374,6 +375,7 @@ bool pm_lift_pass(PGGame const *game, PGSet const *active,
   }
   *result = (PMResult){.algorithm = algorithm,
                        .prefix_floors = prefix_floors,
+                       .scheduled = scheduled,
                        .parameters = parameters,
                        .player = player,
                        .depth = depth,

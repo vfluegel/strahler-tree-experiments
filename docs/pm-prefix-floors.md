@@ -114,11 +114,12 @@ counters start after seeding.
 
 Add `--trace=FILE` for JSON Lines following the `strahler-trace/1` header
 and step numbering. Each completed host round emits a `prefix_floors` phase
-per player with the round number, effective `round_pair`, active count and
-the two floor measurements. This includes intermediate full-game hosts
-whose certificates the normal output omits. The terminal PM result gives
-the round count and completion status. The trace has two phase records per
-round regardless of the number of lifts.
+per player with the round number, `scheduled_pair`, player `depth`, effective
+`round_pair`, active count and the two floor measurements. Replay checks that
+each player uses the scheduled pair with `k` capped at `depth + 1`, including
+intermediate full-game hosts whose certificates the normal output omits.
+The terminal PM result gives the round count and completion status. The trace
+has two phase records per round regardless of the number of lifts.
 
 ## Measurements
 

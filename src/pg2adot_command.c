@@ -961,8 +961,9 @@ int pg2adot_command(int argc, char *argv[], CLIIO *io) {
   bool wrote = false;
   if (winners) {
     JSONWriter const writer = {io->out, &game};
-    fprintf(io->out, "{\"solve_seconds\":%.9f,\"complete\":true,\"regions\":[",
-            solve_seconds);
+    wrote = c_fprintf(io->out,
+                      "{\"solve_seconds\":%.9f,\"complete\":true,\"regions\":[",
+                      solve_seconds) >= 0;
     json_set(&writer, result.region);
     fputc(',', io->out);
     json_set(&writer, result.region + 1);
@@ -970,7 +971,7 @@ int pg2adot_command(int argc, char *argv[], CLIIO *io) {
     json_set(&writer, preprocessed.won);
     fputc(',', io->out);
     json_set(&writer, preprocessed.won + 1);
-    wrote = fputs("]}\n", io->out) >= 0;
+    wrote = fputs("]}\n", io->out) >= 0 && wrote;
   } else if (json) {
     fputc('{', io->out);
     json_header(io->out, "strahler-decomp/1",

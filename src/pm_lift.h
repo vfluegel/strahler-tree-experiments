@@ -21,6 +21,7 @@ typedef struct {
   int depth;
   bool borrows_order; /* Round results share the solver's vertex order. */
   bool prefix_floors;
+  PMParameters scheduled; /* Before clamping k to this player's depth. */
   PMParameters parameters;
   size_t vertex_count;
   size_t active_count;

@@ -3,6 +3,7 @@
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 import json
+import locale
 import os
 import shutil
 from pathlib import Path
@@ -29,6 +30,30 @@ def cli(name, args, text):
 
 def as_dict(node):
     return None if node is None else node.to_dict()
+
+
+@pytest.mark.parametrize('radix,names', [(',', ('de_DE.UTF-8', 'fr_FR.UTF-8', 'nl_NL.UTF-8')),
+                                        ('.', ('C.UTF-8', 'C.utf8'))])
+def test_json_numeric_locale(radix, names):
+    previous = locale.setlocale(locale.LC_NUMERIC)
+    try:
+        for name in names:
+            try:
+                locale.setlocale(locale.LC_NUMERIC, name)
+            except locale.Error:
+                continue
+            if locale.localeconv()['decimal_point'] == radix:
+                break
+        else:
+            pytest.skip(f'no installed locale among {names}')
+        with strahler.Game.from_text((ROOT / 'tests/games/pm_cycle.pg').read_text()) as game:
+            pm = strahler.progress_measures(game, prefix_floors=True)
+            assert pm['rounds'][0]['trees'][0]['floor_seconds'] >= 0
+            metrics = strahler.decompose(game).metrics['trees'][0]
+            assert metrics['mean_internal_arity'] >= 0 and metrics['mean_leaf_depth'] >= 0
+        assert locale.localeconv()['decimal_point'] == radix
+    finally:
+        locale.setlocale(locale.LC_NUMERIC, previous)
 
 
 EXAMPLES = [pytest.param(path, backend, id=f'{path.name}/{backend.name}',

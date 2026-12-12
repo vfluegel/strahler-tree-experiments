@@ -1,6 +1,33 @@
+#define _POSIX_C_SOURCE 200809L
+
 #include <inttypes.h>
+#include <locale.h>
+#include <stdarg.h>
+#if defined(__APPLE__) && !defined(LC_NUMERIC_MASK)
+#include <xlocale.h>
+#endif
 
 #include "json_utils.h"
+
+int c_fprintf(FILE *stream, char const *format, ...) {
+  locale_t numeric = newlocale(LC_NUMERIC_MASK, "C", nullptr);
+  if (numeric == (locale_t)0) {
+    return -1;
+  }
+  locale_t previous = uselocale(numeric);
+  int written = -1;
+  if (previous != (locale_t)0) {
+    va_list args;
+    va_start(args, format);
+    // Clang 18's analyzer does not model C23 va_start.
+    // NOLINTNEXTLINE(clang-analyzer-valist.Uninitialized)
+    written = vfprintf(stream, format, args);
+    va_end(args);
+    uselocale(previous);
+  }
+  freelocale(numeric);
+  return written;
+}
 
 void json_string(FILE *stream, char const *value) {
   fputc('"', stream);
