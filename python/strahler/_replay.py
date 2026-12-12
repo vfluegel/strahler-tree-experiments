@@ -146,7 +146,7 @@ class Replay:
         assert event['floor_seconds'] >= 0
         self.pm_floored_vertices[player] += count
         non_top, attracted = set(event['non_top']), set(event['attracted'])
-        assert self.pm_iterative or not attracted, event
+        assert not attracted or (self.pm_iterative and non_top), event
         assert non_top.isdisjoint(attracted) and (non_top | attracted) <= self.pm_remaining, event
         self.pm_remaining.difference_update(non_top, attracted)
         if player == 1:

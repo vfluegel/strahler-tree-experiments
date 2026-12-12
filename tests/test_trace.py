@@ -213,6 +213,29 @@ def test_pm_rejects_tampered_result(tmp_path):
                               result={'rounds': rounds, 'complete': complete}))
 
 
+def test_pm_rejects_attraction_from_empty_non_top(tmp_path):
+    import pytest
+
+    build = Path(os.environ.get('STRAHLER_BUILD_DIR', ROOT / 'build'))
+    trace = tmp_path / 'partial.jsonl'
+    run = subprocess.run([build / 'pg2pmdot', '--format=json', '--prefix-floors', '--iter-shave',
+                          '--k=1', '--t=0', f'--trace={trace}', ROOT / 'tests/games/strahler_two.pg'],
+                         capture_output=True, check=True)
+    header, even, odd, result = map(json.loads, trace.read_bytes().splitlines())
+    remaining = json.loads(run.stdout)['rounds'][-1]['unresolved']
+    assert remaining and result['result']['complete'] is False
+    assert odd['player'] == 1 and odd['non_top'] == odd['attracted'] == []
+    odd['attracted'] = remaining
+    result['result']['complete'] = True
+
+    replay = Replay()
+    replay.apply(header)
+    replay.apply(even)
+    with pytest.raises(AssertionError):
+        replay.apply(odd)
+        replay.apply(result)
+
+
 def test_scc_probe_replay(tmp_path):
     build = Path(os.environ.get('STRAHLER_BUILD_DIR', ROOT / 'build'))
     for fixture, caps in [('disagree_lifting_strahler.pg', []),
