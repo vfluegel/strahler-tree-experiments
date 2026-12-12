@@ -18,14 +18,16 @@ finally:
 
 ITERATIVE = ('lifting-adaptive+iter', 'pm-strahler-adaptive+iter')
 BACKENDS = ('lifting', 'pm-strahler', *ITERATIVE)
+PLAIN_PM = ('pm-strahler', 'pm-strahler-floors')
 SKIP_CHAIN = {f'{backend}-{order}+iter': order for order in ('skip-chain', 'skip-chain-tab')
               for backend in ('lifting', 'pm-strahler')}
 SKIP_CHAIN['lifting-sym-skip-chain-tab+iter'] = 'skip-chain-tab'
+SKIP_CHAIN['pm-strahler-skip-chain-tab-floors+iter'] = 'skip-chain-tab'
 SKIP_CHAIN['lifting-skip-chain-scc+iter'] = 'skip-chain-scc'
 # Lexicographic order runs one pass per pair: k-major, t from 0 up to t_max.
 LEXICOGRAPHIC = ('pm-strahler-lexicographic', 'lifting-sym-lexicographic', 'lifting-sym-lexicographic+iter')
 EXTRA = ('lifting-adaptive', *LEXICOGRAPHIC)
-OPTIONAL = (*SKIP_CHAIN, *EXTRA)
+OPTIONAL = (*SKIP_CHAIN, *EXTRA, 'pm-strahler-floors')
 ORDERS = SKIP_CHAIN | dict.fromkeys(LEXICOGRAPHIC, 'lexicographic')
 LABELS = {'lifting': 'AD', 'pm-strahler': 'PM', 'lifting-adaptive+iter': 'AD adaptive + iter',
           'pm-strahler-adaptive+iter': 'PM adaptive + iter',
@@ -33,6 +35,8 @@ LABELS = {'lifting': 'AD', 'pm-strahler': 'PM', 'lifting-adaptive+iter': 'AD ada
              for name, order in SKIP_CHAIN.items()},
           'lifting-adaptive': 'AD adaptive', 'pm-strahler-lexicographic': 'PM lexicographic',
           'lifting-sym-skip-chain-tab+iter': 'AD-sym skip-chain-tab + iter',
+          'pm-strahler-floors': 'PM prefix floors',
+          'pm-strahler-skip-chain-tab-floors+iter': 'PM skip-chain-tab prefix floors + iter',
           'lifting-sym-lexicographic': 'AD-sym lexicographic',
           'lifting-sym-lexicographic+iter': 'AD-sym lexicographic + iter'}
 SETS = {'keiren': 'Keiren', 'syntcomp': 'SYNTCOMP 2026'}
@@ -179,7 +183,7 @@ def check_completion(row, vertices, compact_maximum=None, command=()):
     pair = joint_pair(parameters, k_field)
     k, t = pair
     t_max = sum(won).bit_length() - 1
-    plain_pm = name == 'pm-strahler'
+    plain_pm = name in PLAIN_PM
     if (row['final_pair'] != pair or not all(type(n) is int for n in row['final_pair'])
             or (name == 'lifting' and t != t_max)
             or not int(plain_pm) <= t <= max(t_max, int(plain_pm))
@@ -284,6 +288,14 @@ def apply_record(checkpoints, runs, row, command=()):
     measurement_fields = {'game', 'attempt', 'pg_sha256', 'backend', 'retry', 'outcome', 'seconds',
                           'detail', 'peak_rss_mib', 'returncode', 'final_pair', 'parameters',
                           'pairs_used', 'start_winner', 'won'}
+    if '-floors' in row['backend']:
+        floor_fields = {'floored_vertices', 'floor_seconds'}
+        measurement_fields.update(floor_fields)
+        if row['outcome'] in ('complete', 'partial') or floor_fields.intersection(row):
+            count, seconds = row.get('floored_vertices'), row.get('floor_seconds')
+            if (type(count) is not int or count < 0 or type(seconds) not in (int, float)
+                    or not 0 <= seconds < float('inf')):
+                raise ValueError(f'Invalid prefix floor stats for {game}, {row["backend"]}')
     scc = SKIP_CHAIN.get(row['backend']) == 'skip-chain-scc'
     if scc:
         measurement_fields.add('scc_probe')
@@ -412,8 +424,8 @@ def visited_maxima(rows):
         if not row['final_pair'] or row['winner_check'] == 'contradiction':
             continue
         endpoint = tuple(row['final_pair'])
-        if row['backend'] == 'pm-strahler':
-            # The cold PM run emits only its endpoint. Replay its bounded integer-ratio heap.
+        if row['backend'] in PLAIN_PM:
+            # Ratio-ordered PM emits only its endpoint. Replay its bounded integer-ratio heap.
             t_cap = sum(row['won']).bit_length() - 1
             k_cap = min(t_cap + 2, row['parameters']['odd']['depth'] + 1)
             order = ratio_order(k_cap, max(1, t_cap))

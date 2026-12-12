@@ -54,13 +54,17 @@ def commands(backends=BACKENDS):
     result = {}
     for name in (*backends, 'zielonka'):
         order = ORDERS.get(name)
-        base = name.replace('-' + order, '') if order else name
+        base = name.replace('-floors', '')
+        if order:
+            base = base.replace('-' + order, '')
         b = specs['pm-strahler+iter' if name == 'pm-strahler-adaptive+iter' else base]
         flags = list(b.options)
         if order:
             flags.append('--search=' + order)
         elif name == 'pm-strahler-adaptive+iter':
             flags.append('--search=lexicographic')
+        if '-floors' in name:
+            flags.append('--prefix-floors')
         if name.startswith('lifting'):
             flags.append(f'--max-host-leaves={keiren.MAX_HOST_LEAVES}')
         result[name] = [b.binary, *flags, '--format=stats']
@@ -209,7 +213,7 @@ def stats_summary(name, path, outcome, vertices, command=()):
     fields = ('k', 't', 'depth') if pm else ('H', 'K', 't')
     parameters, won, rounds = {}, [0, 0], []
     scc = SKIP_CHAIN.get(name) == 'skip-chain-scc'
-    probe_fields = {'scc_probe': None} if scc else {}
+    extra = {'scc_probe': None} if scc else {}
     rank = bounds = None
     accounted = 0
     start = endpoint = passes = None
@@ -224,7 +228,7 @@ def stats_summary(name, path, outcome, vertices, command=()):
                     raise ValueError('Invalid SCC rank report')
                 rank = int(match[1])
                 if match[2] is not None:
-                    probe_fields['scc_probe'] = [int(match[2]), int(match[3])]
+                    extra['scc_probe'] = [int(match[2]), int(match[3])]
                 continue
             if scc and label == 'lifting' and 'height=' in body:
                 values = dict(re.findall(r'(\w+)=(\w+)', body))
@@ -240,7 +244,7 @@ def stats_summary(name, path, outcome, vertices, command=()):
             side = label.rsplit(' ', 1)[-1]
             if side not in PLAYERS and label not in ('iter-shave', 'start'):
                 continue
-            values = dict(re.findall(r'(\w+)=(\w+)', body))
+            values = dict(re.findall(r'(\w+)=(\S+)', body))
             if label == 'start':
                 start = values['winner']
             elif label == 'iter-shave' and 'round' in values:  # AD
@@ -254,6 +258,10 @@ def stats_summary(name, path, outcome, vertices, command=()):
                 if name != 'zielonka':
                     parameters[side] = {key: int(values[key]) for key in fields}
                 if pm:
+                    if '-floors' in name:
+                        # Sum both players across the rounds printed by --format=stats.
+                        extra['floored_vertices'] = extra.get('floored_vertices', 0) + int(values['floored_vertices'])
+                        extra['floor_seconds'] = extra.get('floor_seconds', 0.0) + float(values['floor_seconds'])
                     won[i] += int(values['non_top']) + int(values['attracted'])
                     if iterative and side == 'odd':
                         total = sum(won)
@@ -274,7 +282,7 @@ def stats_summary(name, path, outcome, vertices, command=()):
         rounds = lexicographic_rounds(rounds)
     if scc:
         k_cap, leaf_limit = kt_maps.ad_host_caps(command)
-        probe = probe_fields['scc_probe']
+        probe = extra['scc_probe']
         # We check consistency without recomputing rank, so probe=none fits the same history
         # when the probe is the first table pair after the chain (such as (2,1) with --tree-k=2).
         if probe is not None:
@@ -292,13 +300,13 @@ def stats_summary(name, path, outcome, vertices, command=()):
         if rank is None and any(pair != [1, 0] for pair, _ in rounds):
             raise ValueError('Missing SCC rank report after chain stall')
         if bounds and outcome != 'complete':
-            probe_fields['schedule_bounds'] = bounds
+            extra['schedule_bounds'] = bounds
     if not finished:
         # A killed PM can have printed earlier rounds. AD prints its history at the end.
         if rounds and (pm or scc or len(parameters) == 2):
             return dict(pairs_used=list(dict.fromkeys(tuple(pair) for pair, _ in rounds)),
-                        **probe_fields)
-        return probe_fields
+                        **extra)
+        return extra
     terminal = joint_pair(parameters, k_field)
     if name.startswith('lifting-sym-lexicographic') and outcome == 'complete' and endpoint != terminal:
         raise ValueError('Search line and terminal parameters disagree')
@@ -321,7 +329,7 @@ def stats_summary(name, path, outcome, vertices, command=()):
     if outcome == 'complete' and final is None:
         raise ValueError('Complete run has no productive pair')
     return dict(final_pair=final if outcome == 'complete' else None, parameters=parameters,
-                pairs_used=used, start_winner=start, won=won, **probe_fields)
+                pairs_used=used, start_winner=start, won=won, **extra)
 
 
 def knor_info(pg):
@@ -367,7 +375,7 @@ def solve(name, command, game, directory, seconds, vertices, check, file_limit, 
     err = directory / (name + '.err')
     try:
         row = run_native(command, game, stdout, err, seconds, check, file_limit)
-        if row['outcome'] in ('complete', 'partial') or (name.endswith('+iter') and err.exists()):
+        if row['outcome'] in ('complete', 'partial') or (name.endswith(('+iter', '-floors')) and err.exists()):
             try:
                 row.update(stats_summary(name, err, row['outcome'], vertices, command))
             except (KeyError, ValueError) as error:
