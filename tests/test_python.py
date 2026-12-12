@@ -524,6 +524,34 @@ def test_trace_requires_both_players(options):
             assert run.state(-1).trees == run.result.trees
 
 
+def test_deep_zielonka_witness_round_trip():
+    n = 600
+    text = f'parity {n - 1};\n' + ''.join(f'{v} {2 * v} 0 {v};\n' for v in range(n))
+    output = cli('pg2adot', ['--format=json', '--algorithm=zielonka'], text)
+    assert output.returncode == 0, output.stderr
+    with strahler.Game.from_text(text) as game:
+        result = strahler.decompose(game, 'zielonka')
+        assert result.to_json() == output.stdout
+        node, other = result.trees
+        assert other is None and result.regions[0] == frozenset(range(n))
+        for v in reversed(range(n)):
+            assert node.h == 2 * v and node.H == {v}
+            if v:
+                node, = node.children
+        assert not node.children and node.path == (0,) * (n - 1)
+        assert strahler.check(game, result.trees[0], 0).ok
+        assert strahler.check(game, result.data['trees'][0], 0).ok
+
+        tree = result.trees[0].to_dict()
+        leaf = tree
+        while leaf['children']:
+            leaf, = leaf['children']
+        leaf['T'], leaf['H'] = leaf['H'], []
+        rejected = strahler.check(game, tree, 0)
+        assert not rejected.ok and rejected.condition == strahler.Condition.TOP
+        assert rejected.path == node.path == rejected.violations[0].path
+
+
 def test_deep_prefix_rejected_without_crashing():
     completed = subprocess.run([sys.executable, '-c', '''
 import resource

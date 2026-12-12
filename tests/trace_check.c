@@ -92,6 +92,7 @@ int main(int argc, char *argv[]) {
     bool const valid =
         ad_tree_check(&game, &domain, (PGPlayer)player, node, &verification);
     printf("%d %d\n", (int)valid, (int)verification.condition);
+    free(verification.long_path);
     ad_node_destroy(node);
     pg_set_destroy(&domain);
   }

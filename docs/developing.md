@@ -606,12 +606,12 @@ preserve parity. The following bounds refer to the compact maximum `d`.
   bit budget. The priority index in each entry is a signed `int`. The solver
   requires `d < INT_MAX` and has never needed the 1024 guard. When the
   depth or parameters exceed the packed SIMD format, scalar lifting handles
-  the same measures. The separate
-  nesting limits for externally supplied JSON and leaf streams apply to the
-  library's input readers.
+  the same measures. The library limits leaf stream inputs to 1025 components
+  per path.
 
 To supplement a journal, point the collector at a provenance-stamped build
-of the updated solvers and select the backends whose skips you want to fill.
+of the updated solvers. By default it checks every backend recorded in the source
+journal. Use `--backends` to narrow the selection.
 
 ```sh
 python scripts/build_family_tools.py local --revision HEAD
@@ -620,10 +620,13 @@ python scripts/kt_heatmap.py --set keiren --build-dir .cache/family-tools/local 
   --backends lifting lifting-adaptive+iter --output keiren-priority-backfill.jsonl
 ```
 
-The collector selects exact game/backend pairs with the historical outcome
-`priority depth limit`. The new journal pins the selection and source journal
-digest. Repeating the command resumes the supplement. Use `--validate` on
-the supplement to check coverage of those pairs offline.
+The collector selects game/backend pairs with the historical outcome
+`priority depth limit` that pass the current admission checks. The supplement
+pins the selected pairs and source journal digest. Repeating the command resumes
+the supplement. Use `--validate` to check its coverage offline.
+
+Resuming an ordinary journal retains its committed skips. Its collector
+fingerprint excludes the skip policy.
 
 ### `pg2pmdot`
 
@@ -1328,7 +1331,7 @@ is necessary because result documents intentionally contain only counts:
 
 Tree checking accepts `null` or `{h,H,T,S,children}`, with integer external
 vertex IDs in each set; `subgame_json` is an ID array, or NULL for all vertices.
-The decoder bounds nesting and rejects malformed JSON, duplicate keys, unknown
+The iterative decoder rejects malformed JSON, duplicate keys, unknown
 IDs, duplicate IDs within a set, negative/fractional/overflowing integers,
 and invalid input shapes. Its string vocabulary is ASCII (including escaped
 ASCII); tree keys, part names, and host leaf streams need nothing else.

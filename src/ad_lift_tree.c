@@ -180,6 +180,11 @@ bool ad_lift_full_tree_size(size_t const arity, size_t const levels,
   if (arity == 0 || levels == 0 || nodes == nullptr || leaves == nullptr) {
     return false;
   }
+  if (arity == 1) {
+    *nodes = levels;
+    *leaves = 1;
+    return true;
+  }
   size_t level_size = 1;
   size_t total = 1;
   for (size_t level = 1; level < levels; level++) {
