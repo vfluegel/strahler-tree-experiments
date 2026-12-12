@@ -1203,6 +1203,25 @@ def worker_checkout(tmp_path):
     return tmp_path
 
 
+def test_compact_nester_resume_checks_host_size_source(worker_checkout, case_request):
+    scripts = worker_checkout / 'scripts'
+    for name in ('nester_compact_fixed.py', 'gen_keiren.py', 'gen_decomp.py'):
+        shutil.copyfile(ROOT / 'scripts' / name, scripts / name)
+    output = worker_checkout / 'compact.json'
+    fixture = ROOT / 'jupyter-examples/nester/Nestern=1_compact.gm.bz2'
+    command = [sys.executable, scripts / 'nester_compact_fixed.py', fixture,
+               '--n', '1', '--build-dir', case_request['build_dir'], '--pairs', '1:0', '--backends', 'AD-sym',
+               '--output', output]
+    subprocess.run(command, check=True)
+    source = scripts / 'gen_host_order.py'
+    assert json.loads(output.read_text())['tool_sha256']['scripts/gen_host_order.py'] == family.sha256(source)
+    subprocess.run(command, check=True)
+    with source.open('a') as stream:
+        stream.write('\n')
+    resume = subprocess.run(command, capture_output=True, text=True)
+    assert resume.returncode != 0 and 'Recording settings differ' in resume.stderr
+
+
 def test_worker_bundle_pins_imports(tmp_path, monkeypatch, worker_checkout):
     monkeypatch.setattr(family, 'ROOT', worker_checkout)
     cache = tmp_path / 'workers'

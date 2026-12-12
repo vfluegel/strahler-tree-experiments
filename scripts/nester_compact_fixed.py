@@ -66,7 +66,7 @@ def main():
     for name in ('pg2adot', 'pg2pmdot'):
         binaries[name], stamps[name] = fb.pin_binary(args.build_dir / name, cache / 'tools', name)
     tools = (Path(__file__), Path(fb.__file__), ROOT / 'jupyter-examples/family_pair_plan.py',
-             ROOT / 'jupyter-examples/lexicographic_nester.py')
+             ROOT / 'jupyter-examples/lexicographic_nester.py', ROOT / 'scripts/gen_host_order.py')
     config = dict(family='nester', game=game, timeout_seconds=args.seconds, memory_gib=args.memory_gib,
                   memory_cap='RLIMIT_AS on the family_benchmarks worker and its native child',
                   machine=machine_info(), build_provenance=stamps,
