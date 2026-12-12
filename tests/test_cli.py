@@ -159,8 +159,9 @@ else:
             if posix:
                 env['POSIXLY_CORRECT'] = '1'
             for operand in ('-', str(source / 'tests/games/strahler_two.pg')):
-                before = run('--stats', operand, input=game, env=env)
-                after = run(operand, '--stats', input=game, env=env)
+                flags = ['--stats'] if program == 'pg2adot' else ['--no-prefix-floors', '--stats']
+                before = run(*flags, operand, input=game, env=env)
+                after = run(operand, *flags, input=game, env=env)
                 if posix:
                     message = ('Unknown option or invalid argument; use --name=value'
                                if program == 'pg2adot' else

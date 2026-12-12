@@ -123,6 +123,9 @@ sanitize_output() {
 echo "Generating golden files into tests/golden/ ..."
 while IFS='|' read -r name fixture flags; do
   read -r -a arguments <<< "$flags"
+  if [[ "$name" == compress_* ]]; then
+    arguments=(--no-iter-shave "${arguments[@]}")
+  fi
   "$PG2ADOT_BIN" "${arguments[@]}" "tests/games/$fixture.pg" \
     > "tests/golden/pg2adot_$name.out" 2>&1
 done <<'CASES'
@@ -145,6 +148,9 @@ CASES
 for algorithm in strahler succinct; do
   while IFS='|' read -r name fixture flags; do
     read -r -a arguments <<< "$flags"
+    if [[ "$algorithm" == strahler && ( "$name" == sets || "$name" == stats ) ]]; then
+      arguments=(--no-iter-shave --no-prefix-floors "${arguments[@]}")
+    fi
     if [[ "$name" == partial* ]]; then
       if [ "$algorithm" = strahler ]; then
         arguments=(--k=1 --t=1 "${arguments[@]}")
@@ -247,23 +253,23 @@ echo "  $PGFILT_BIN --priority-mode=compact --normalize < tests/games/priority_g
 "$PGFILT_BIN" --priority-mode=compact --normalize < tests/games/priority_gap_start.pg > tests/golden/pgfilt_gap_compact_normalize.out 2>&1
 sanitize_output "tests/golden/pgfilt_gap_compact_normalize.out" "$PGFILT_BIN"
 
-echo "  $PG2ADOT_BIN tests/games/ordered_two_children.pg > tests/golden/pg2adot_counts.out"
-"$PG2ADOT_BIN" tests/games/ordered_two_children.pg > tests/golden/pg2adot_counts.out 2>&1
+echo "  $PG2ADOT_BIN --no-iter-shave tests/games/ordered_two_children.pg > tests/golden/pg2adot_counts.out"
+"$PG2ADOT_BIN" --no-iter-shave tests/games/ordered_two_children.pg > tests/golden/pg2adot_counts.out 2>&1
 sanitize_output "tests/golden/pg2adot_counts.out" "$PG2ADOT_BIN"
-echo "  $PG2ADOT_BIN --labels=sets --max-set-items=1 tests/games/ordered_two_children.pg > tests/golden/pg2adot_sets.out"
-"$PG2ADOT_BIN" --labels=sets --max-set-items=1 tests/games/ordered_two_children.pg > tests/golden/pg2adot_sets.out 2>&1
+echo "  $PG2ADOT_BIN --no-iter-shave --labels=sets --max-set-items=1 tests/games/ordered_two_children.pg > tests/golden/pg2adot_sets.out"
+"$PG2ADOT_BIN" --no-iter-shave --labels=sets --max-set-items=1 tests/games/ordered_two_children.pg > tests/golden/pg2adot_sets.out 2>&1
 sanitize_output "tests/golden/pg2adot_sets.out" "$PG2ADOT_BIN"
-echo "  $PG2ADOT_BIN --view=tree-relative tests/games/ordered_two_children.pg > tests/golden/pg2adot_tree_relative_counts.out"
-"$PG2ADOT_BIN" --view=tree-relative tests/games/ordered_two_children.pg > tests/golden/pg2adot_tree_relative_counts.out 2>&1
+echo "  $PG2ADOT_BIN --no-iter-shave --view=tree-relative tests/games/ordered_two_children.pg > tests/golden/pg2adot_tree_relative_counts.out"
+"$PG2ADOT_BIN" --no-iter-shave --view=tree-relative tests/games/ordered_two_children.pg > tests/golden/pg2adot_tree_relative_counts.out 2>&1
 sanitize_output "tests/golden/pg2adot_tree_relative_counts.out" "$PG2ADOT_BIN"
-echo "  $PG2ADOT_BIN --view=tree-relative --labels=sets --max-set-items=1 tests/games/ordered_two_children.pg > tests/golden/pg2adot_tree_relative_sets.out"
-"$PG2ADOT_BIN" --view=tree-relative --labels=sets --max-set-items=1 tests/games/ordered_two_children.pg > tests/golden/pg2adot_tree_relative_sets.out 2>&1
+echo "  $PG2ADOT_BIN --no-iter-shave --view=tree-relative --labels=sets --max-set-items=1 tests/games/ordered_two_children.pg > tests/golden/pg2adot_tree_relative_sets.out"
+"$PG2ADOT_BIN" --no-iter-shave --view=tree-relative --labels=sets --max-set-items=1 tests/games/ordered_two_children.pg > tests/golden/pg2adot_tree_relative_sets.out 2>&1
 sanitize_output "tests/golden/pg2adot_tree_relative_sets.out" "$PG2ADOT_BIN"
-echo "  $PG2ADOT_BIN --view=jurdzinski tests/games/ordered_two_children.pg > tests/golden/pg2adot_jurdzinski_counts.out"
-"$PG2ADOT_BIN" --view=jurdzinski tests/games/ordered_two_children.pg > tests/golden/pg2adot_jurdzinski_counts.out 2>&1
+echo "  $PG2ADOT_BIN --no-iter-shave --view=jurdzinski tests/games/ordered_two_children.pg > tests/golden/pg2adot_jurdzinski_counts.out"
+"$PG2ADOT_BIN" --no-iter-shave --view=jurdzinski tests/games/ordered_two_children.pg > tests/golden/pg2adot_jurdzinski_counts.out 2>&1
 sanitize_output "tests/golden/pg2adot_jurdzinski_counts.out" "$PG2ADOT_BIN"
-echo "  $PG2ADOT_BIN --view=jurdzinski --labels=sets --max-set-items=1 tests/games/ordered_two_children.pg > tests/golden/pg2adot_jurdzinski_sets.out"
-"$PG2ADOT_BIN" --view=jurdzinski --labels=sets --max-set-items=1 tests/games/ordered_two_children.pg > tests/golden/pg2adot_jurdzinski_sets.out 2>&1
+echo "  $PG2ADOT_BIN --no-iter-shave --view=jurdzinski --labels=sets --max-set-items=1 tests/games/ordered_two_children.pg > tests/golden/pg2adot_jurdzinski_sets.out"
+"$PG2ADOT_BIN" --no-iter-shave --view=jurdzinski --labels=sets --max-set-items=1 tests/games/ordered_two_children.pg > tests/golden/pg2adot_jurdzinski_sets.out 2>&1
 sanitize_output "tests/golden/pg2adot_jurdzinski_sets.out" "$PG2ADOT_BIN"
 echo "  $PG2ADOT_BIN tests/games/priority_gap_start.pg > tests/golden/pg2adot_gap_original.out"
 "$PG2ADOT_BIN" tests/games/priority_gap_start.pg > tests/golden/pg2adot_gap_original.out 2>&1
@@ -295,8 +301,8 @@ sanitize_output "tests/golden/pg2adot_incremental_stats.out" "$PG2ADOT_BIN"
 echo "  $PG2ADOT_BIN --adaptive-t --max-host-leaves=1 --labels=none tests/games/strahler_two.pg > tests/golden/pg2adot_adaptive_limit.out"
 "$PG2ADOT_BIN" --adaptive-t --max-host-leaves=1 --labels=none tests/games/strahler_two.pg > tests/golden/pg2adot_adaptive_limit.out 2>&1
 sanitize_output "tests/golden/pg2adot_adaptive_limit.out" "$PG2ADOT_BIN"
-echo "  $PG2ADOT_BIN --max-host-leaves=5 tests/games/strahler_two.pg > tests/golden/pg2adot_host_limit.out"
-"$PG2ADOT_BIN" --max-host-leaves=5 tests/games/strahler_two.pg > tests/golden/pg2adot_host_limit.out 2>&1
+echo "  $PG2ADOT_BIN --no-iter-shave --max-host-leaves=5 tests/games/strahler_two.pg > tests/golden/pg2adot_host_limit.out"
+"$PG2ADOT_BIN" --no-iter-shave --max-host-leaves=5 tests/games/strahler_two.pg > tests/golden/pg2adot_host_limit.out 2>&1
 sanitize_output "tests/golden/pg2adot_host_limit.out" "$PG2ADOT_BIN"
 echo "  $PG2ADOT_BIN --tree-file=tests/trees/invalid.tree tests/games/strahler_two.pg > tests/golden/pg2adot_invalid_tree.out"
 "$PG2ADOT_BIN" --tree-file=tests/trees/invalid.tree tests/games/strahler_two.pg > tests/golden/pg2adot_invalid_tree.out 2>&1

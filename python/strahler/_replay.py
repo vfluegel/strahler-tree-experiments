@@ -164,7 +164,14 @@ class Replay:
                 if arg == '--':
                     break
                 key, _, value = arg.partition('=')
-                options[key] = value
+                if key in ('--no-iter-shave', '--no-prefix-floors'):
+                    options.pop(key.replace('--no-', '--'), None)
+                else:
+                    options[key] = value
+            if 'default_search' in event:
+                options.update({'--search': event['default_search'], '--iter-shave': ''})
+                if event.get('algorithm') == 'strahler':
+                    options['--prefix-floors'] = ''
             self.scc_probe = options.get('--search') == 'skip-chain-scc'
             if event.get('algorithm') == 'strahler':
                 self.pm_floored_vertices = [0, 0]

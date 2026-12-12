@@ -2,7 +2,8 @@
 
 `pg2pmdot --algorithm=strahler --prefix-floors` uses two local steps at the
 start of each player pass. Both scalar and packed lifts start from the same
-host labels.
+host labels. The default `skip-chain-tab` search enables these floors. Pass
+`--no-prefix-floors` to run the same search from bottom.
 
 ## Order and progress in one pass
 

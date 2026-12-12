@@ -125,7 +125,7 @@ def test_pm_prefix_floors_replay(tmp_path):
     build = Path(os.environ.get('STRAHLER_BUILD_DIR', ROOT / 'build'))
     game = ROOT / 'tests/games/shave_wcwc.pg'
     trace = tmp_path / 'floors.jsonl'
-    searches = [[], ['--iter-shave'], ['--initial-shave=all'], ['--k=1', '--t=0'],
+    searches = [[], ['--no-iter-shave'], ['--iter-shave'], ['--initial-shave=all'], ['--k=1', '--t=0'],
                 ['--k=1', '--t=0', '--iter-shave', '--repeat-fixed'],
                 ['--search=lexicographic', '--start-k=2', '--start-t=99']]
     for mode in ('ratio', 'lexicographic', 'table', 'monotone-tab', 'skip-chain', 'skip-chain-tab'):
@@ -146,7 +146,7 @@ def test_pm_prefix_floors_replay(tmp_path):
         assert events[-1]['result'] == {'rounds': rows[-1]['round'], 'complete': rows[-1]['complete']}
         phases = events[1:-1]
         assert len(phases) == 2 * rows[-1]['round']
-        if not search:
+        if search == ['--no-iter-shave']:
             assert rows[0]['round'] > 1 and phases[0]['round_pair'] == [1, 1]
             for round_number, wrong in [(1, [1, 0]), (2, [1, 1])]:
                 assert phases[2 * (round_number - 1)]['scheduled_pair'] != wrong
@@ -266,6 +266,7 @@ def figure_state(binary, directory):
     for algorithm in ('zielonka-sym', 'lifting'):
         trace = directory / 'figure.jsonl'
         subprocess.run([str(binary), f'--algorithm={algorithm}',
+                        *(['--no-iter-shave'] if algorithm == 'lifting' else []),
                         f'--trace={trace}', str(game)],
                        capture_output=True, check=True, timeout=30)
         replay = Replay()
@@ -357,8 +358,8 @@ def limits(binary, directory):
                   'vertex': 1, 'path': [], 'part': 'S', 'h': 2})
     assert replay.tree(0) == {'h': 2, 'H': [], 'T': [], 'S': [1], 'children': []}
     assert replay.materialized(0) is None
-    for option in ('--trace=x', '--trace-limit=1'):
-        result = subprocess.run([str(binary.parent / 'pg2pmdot'), option, str(game)],
+    for option in (f'--trace={trace}', '--trace-limit=1'):
+        result = subprocess.run([str(binary.parent / 'pg2pmdot'), '--no-prefix-floors', option, str(game)],
                                 capture_output=True, timeout=30)
         assert result.returncode == 2
     for option in ('--bits=2', '--format=leaves', '--algorithm=succinct'):
@@ -403,7 +404,7 @@ def limits(binary, directory):
     malformed = directory / 'malformed.pg'
     malformed.write_text('not a parity game')
     failures = [([str(malformed)], 3, 'invalid game input'),
-                (['--max-host-leaves=1', str(game)], 4, 'solver or verification failed'),
+                (['--no-iter-shave', '--max-host-leaves=1', str(game)], 4, 'solver or verification failed'),
                 ([str(directory / 'missing.pg')], 5, 'cannot open game input'),
                 (['--tree-file=' + str(malformed), str(game)], 2, 'invalid host input'),
                 (['--tree-file=' + str(directory / 'missing.tree'), str(game)],

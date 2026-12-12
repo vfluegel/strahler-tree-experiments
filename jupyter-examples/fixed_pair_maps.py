@@ -107,7 +107,8 @@ def worker(request):
     del raw
     backend, options = request['backend'], dict(request['options'])
     iterate = backend.endswith('+iter')
-    options['iter_shave'] = iterate
+    if iterate:
+        options['iter_shave'] = True
     pm = backend.startswith('PM')
     if pm:
         os.environ['STRAHLER_PM_BACKEND'] = 'simd'

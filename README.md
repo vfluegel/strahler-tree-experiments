@@ -47,11 +47,33 @@ dot -Tsvg decomposition.dot > decomposition.svg
 ./build/pg2pmdot --algorithm=succinct --format=json tests/games/strahler_two.pg > measures.json
 ```
 
-Both solvers accept `-` or no filename to read standard input. Add
-`--initial-shave=all` to remove simple dominions before solving, `--iter-shave`
-to remove solved regions between lifting runs, or `--compress` to merge
-consecutive distinct priorities of the same parity. Each binary's `--help`
-lists its options.
+Both solvers read standard input when the filename is omitted or `-`.
+With no host, search or shaving options, the three algorithms below start at
+`(k,t)=(1,0)` and remove certified dominions between rounds.
+
+| Algorithm | Default search | Prefix floors |
+| --- | --- | --- |
+| `pg2pmdot --algorithm=strahler` | `skip-chain-tab` | On |
+| `pg2adot --algorithm=lifting` | `skip-chain-scc` | — |
+| `pg2adot --algorithm=lifting-sym` | `skip-chain-tab` | — |
+
+To reproduce the original PM ratio queue without shaving or floors, or the
+original AD single pass on the full host, use these commands.
+
+```sh
+pg2pmdot --algorithm=strahler --no-iter-shave --no-prefix-floors game.pg
+pg2adot --algorithm=lifting --no-iter-shave game.pg
+pg2adot --algorithm=lifting-sym --no-iter-shave game.pg
+```
+
+The escape hatches reproduce the original DOT, leaves and statistics.
+JSON and trace headers record the actual arguments and build version.
+Omit `--search` for the original PM queue. Explicit `--search=ratio` uses
+different parameter caps. Use `--no-prefix-floors` alone to run the default
+PM search from bottom. With an explicit host, search or shaving option,
+select `--iter-shave` and `--prefix-floors` explicitly when wanted.
+`--initial-shave=all` removes simple dominions before solving. `--compress`
+merges consecutive distinct priorities of the same parity.
 
 To generate a tree, count its leaves, or inspect the compiled example:
 

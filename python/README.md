@@ -76,9 +76,19 @@ with Game.from_file('tests/games/strahler_two.pg') as game:
     result = decompose(game, args=['--tree-file=tests/trees/one_child.tree'])
 ```
 
-Use these calls while `game` is open. Keyword underscores become hyphens,
-`True` emits a flag, and `False`/`None` omit it. Raw `args` are appended.
-All lifting hosts are available: full/default, `tree_k` (optionally with
+Use these calls while `game` is open. Keyword underscores become hyphens.
+`True` emits the flag. For `iter_shave` and `prefix_floors`, `False` emits
+the corresponding `--no-` flag. Other false values and `None` omit the flag.
+Raw `args` are appended.
+
+The CLI defaults also apply in Python. Without host, search or shaving options,
+`lifting` uses `skip-chain-scc`, and `lifting-sym` and Strahler PM use
+`skip-chain-tab`. All three shave between rounds. PM also uses prefix floors.
+Use `decompose(game, 'lifting', iter_shave=False)` for one pass on the full
+host. Use `progress_measures(game, iter_shave=False, prefix_floors=False)`
+for the original PM ratio queue.
+
+Other host choices include `tree_k` (optionally with
 `tree_t`), `kary`, `tree_file`,
 `adaptive_t=True`, and `adaptive_t='incremental'`; iterative shaving is
 `iter_shave=True`. Symmetric lifting supports adaptive hosts through

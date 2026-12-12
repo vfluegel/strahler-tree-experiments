@@ -136,7 +136,8 @@ class Runner:
     def run(self, game, algorithm='lifting', extra=()):
         result = subprocess.run(
             [*self.prefix, self.binary, '--labels=sets', f'--max-set-items={len(game)}',
-             '--priority-mode=compact', '--stats', f'--algorithm={algorithm}', *extra],
+             '--priority-mode=compact', '--stats', f'--algorithm={algorithm}',
+             *(['--no-iter-shave'] if algorithm == 'lifting' else []), *extra],
             input=game_text(game), text=True, capture_output=True, timeout=self.timeout)
         if result.returncode:
             raise RuntimeError(result.stderr)
@@ -293,6 +294,7 @@ def main():
                 try:
                     result = subprocess.run(
                         [str(args.binary.resolve()), f'--algorithm={algorithm}',
+                         *(['--no-iter-shave'] if algorithm == 'lifting' else []),
                          '--labels=none', '--stats', str(path)],
                         capture_output=True, text=True, timeout=args.timeout)
                     counts[str(path)][f'{algorithm}:exit_{result.returncode}'] += 1

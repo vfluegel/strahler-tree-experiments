@@ -137,7 +137,7 @@ def test_tree_render_and_interaction(page, mode, kind):
     with strahler.Game.from_file(ROOT / 'tests/games/otj22-fig1.gm') as game:
         data = dict(decomposition=strahler.decompose(game, 'zielonka').trees[0],
                     strahler=strahler.genstree(2, 3, 1), prefix=strahler.pms_tree('0,e|1,e|'),
-                    measures=strahler.progress_measures(game)['rounds'][-1]['trees'][0],
+                    measures=strahler.progress_measures(game, iter_shave=False)['rounds'][-1]['trees'][0],
                     empty={'tree': None})[kind]
         game_view = GameView(game)
         view = TreeView(data, game_view, mode=mode)

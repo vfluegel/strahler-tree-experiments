@@ -1,13 +1,14 @@
 digraph progress_measures {
   ordering=out;
   node [shape=box];
+  label="round 1";
   result [label="result (synthetic)"];
   result -> n1;
-  n1 [label="Even (complete)\nstrahler k=1 t=1 depth=1"];
-  n1 -> n2 [label="0"];
+  n1 [label="Even (complete)\nstrahler k=1 t=0 depth=1"];
+  n1 -> n2 [label=""];
   n2 [label=""];
   result -> n3;
-  n3 [label="Odd (complete)\nstrahler k=1 t=1 depth=1"];
-  n3 -> n4 [label="0"];
+  n3 [label="Odd (complete)\nstrahler k=1 t=0 depth=1"];
+  n3 -> n4 [label=""];
   n4 [label=""];
 }

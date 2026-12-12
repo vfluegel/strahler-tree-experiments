@@ -515,7 +515,10 @@ standard input. The default algorithm is attractor-decomposition lifting.
 - `--no-verify` skips the decomposition and shaved-region closure checks and
   is intended for debugging.
 
-Verification is on by default; shaving, compression and statistics are off.
+With no host, search or shaving option, lifting uses `--iter-shave` with
+`--search=skip-chain-scc`. Symmetric lifting uses `--search=skip-chain-tab`
+with `--iter-shave`. Both respect `--max-host-leaves`. Explicit host, search and
+shaving options select their own modes. Verification is enabled by default.
 Host choices are mutually exclusive, except `--tree-k` can cap adaptive `K`.
 `--start-t` requires adaptive search. Both Zielonka variants reject host options.
 
@@ -532,7 +535,7 @@ Algorithm 9 runs on a fixed pair of hosts. With restricted hosts, Theorem F's
 returned set is only a separator: final short lifts certify the two dominions,
 leaving other vertices Unresolved. Universal hosts give complete results.
 
-By default, `pg2adot` lifts in a Strahler tree that is guaranteed to contain a
+With `--no-iter-shave` alone, `pg2adot` makes one pass in a full Strahler tree that is guaranteed to contain a
 decomposition of each winning region, so the result is complete. That host
 grows quickly: for thousands of vertices and more than a few priorities it
 exceeds the leaf limit, and `pg2adot` stops with an error. Use `--adaptive-t`,
@@ -598,14 +601,16 @@ priority of each component, on the original scale by default. Preprocessing
 keeps shaved vertices in separate shaded nodes; they have no progress measure.
 An empty remaining game produces empty trees and empty leaf streams.
 
-By default, each player starts from bottom on the full remaining game at every
-parameter choice. Neither player's dominion is removed before the other's
-run. Search stops at the first choice whose non-top sets cover the remaining
-game.
+With no host, search or shaving option, Strahler PM uses
+`--search=skip-chain-tab --iter-shave --prefix-floors`. Use
+`--no-prefix-floors` to disable local floors. For the original full-game
+ratio queue, use `pg2pmdot --algorithm=strahler --no-iter-shave --no-prefix-floors game.pg`.
+Each player then lifts on the full remaining game at every parameter choice.
+Search stops at the first choice whose non-top sets cover that game.
 Oink's counter player is the opponent of the winner named on our tree:
 Even's tree uses odd counters and Odd's tree uses even counters.
 
-Strahler search starts at `(k,t)=(1,1)` and uses Oink's priority queue with its
+The original Strahler queue starts at `(k,t)=(1,1)` and uses Oink's priority queue with its
 integer `max(k,t)/min(k,t)` comparison, pushing `(k+1,t)` before `(k,t+1)`.
 `t_max=floor(log2(n))`. Full-game mode bounds `k` by
 `min(t_max+2, max_depth+1)`, including the measure tree's extra root.
@@ -646,11 +651,11 @@ The lift count can rise when seeding changes the order of PM jumps.
 removal order: run odd counters first, remove Even's non-top dominion and its
 attractor, then run even counters on the remaining game. Each pass thus
 removes its certified wins before the opponent can use them as seeds.
-PM therefore starts each lift cold under `--iter-shave`.
+With iterative shaving, a fresh PM pass can still use local prefix floors.
 It prints a separate DOT graph for every round. Roots
 show that round's parameters; an `attracted` node lists removed vertices that
 have no finite measure. Succinct repeats a bit budget if it made progress;
-Strahler keeps Oink's original outer bound
+With `--iter-shave` as its only search or shaving flag, Strahler keeps Oink's original outer bound
 `k_max=min(t_max+2,max_depth)` and can end partial when that search is
 exhausted. Fixed parameters request just one round. Each graph describes that
 round's remaining game; the trees do not accumulate wins from earlier rounds.
@@ -698,7 +703,7 @@ page 19 of [the paper](https://arxiv.org/pdf/2003.08627).
 
 ### Complete and partial results
 
-The default host, `--algorithm=zielonka`, and `--algorithm=zielonka-sym` always
+The full host, `--algorithm=zielonka`, and `--algorithm=zielonka-sym` always
 give a complete result: the Even and Odd roots decompose the two winning
 regions. A restricted host from `--tree-k`, `--kary`, `--tree-file`, or a capped
 or interrupted `--adaptive-t` search still certifies that each root region is
@@ -981,7 +986,9 @@ build/pg2adot --algorithm=zielonka-sym --trace=steps.jsonl tests/games/otj22-fig
 
 Every line is one JSON object. The header has `event: "header"`,
 `schema: "strahler-trace/1"`, `version`, `algorithm`, and `options` (the command
-arguments). Algorithm events have consecutive `step` numbers starting at 1, `event`,
+arguments). When the solver selects a default search, the header also records
+its name in `default_search` so recordings can replay across default changes.
+Algorithm events have consecutive `step` numbers starting at 1, `event`,
 `player` (0 Even, 1 Odd), and `path` (zero-based child indices, root `[]`).
 On a successful run the last and only `result` event contains the final result.
 The header is outside the event budget; `truncated` replaces the first event
@@ -1069,7 +1076,7 @@ continues to emit every event. It uses the backend's
 actual options and host budget. Deliberately restricted budgets have separate
 `test_trace_host-errors` and lifecycle tests.
 Games and examples are split by backend to bound each test's sanitizer runtime.
-The `thesis_f4.pg` lifting cases also use counting: their real default host
+The `thesis_f4.pg` lifting cases also use counting: their full host
 solves successfully, but serializing its millions of lifts exceeds
 the default test budget. The other game fixtures retain JSON replay coverage
 for every backend option combination.
@@ -1098,7 +1105,7 @@ The cabp adaptive runs exceed 20 seconds even without tracing in release builds
 DOT/JSON comparisons; keeping them in the default examples tests exceeds the
 120-second CI budget under debug ASan/UBSan. The four full-host F₄ invariance
 tests exceed 120 seconds under ASan even using the counting observer. These
-invariance tests retain their real default host budgets and successful solves.
+invariance tests retain their full host budgets and successful solves.
 
 The slow DOT/JSON comparisons for `cabp_swp.ehoa.pg/pm-strahler+iter` and
 `cabp_swp.ehoa.pg/pm-strahler+pre+iter` use explicit `--k=1 --t=1` budgets to

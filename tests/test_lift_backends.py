@@ -54,9 +54,9 @@ def main():
         ['--algorithm=lifting-sym', '--search=lexicographic', '--iter-shave'],
         ['--algorithm=lifting', '--search=skip-chain-tab', '--iter-shave'],
         ['--algorithm=lifting-sym', '--search=skip-chain-tab', '--iter-shave'],
-        ['--algorithm=lifting-sym'],
+        ['--algorithm=lifting-sym', '--initial-shave=none'],
     ]
-    pm_modes = [['--k=2', '--t=0'], ['--k=2', '--t=1'], ['--k=3', '--t=2'], [],
+    pm_modes = [['--k=2', '--t=0'], ['--k=2', '--t=1'], ['--k=3', '--t=2'], ['--initial-shave=none'],
                 ['--iter-shave'], ['--search=lexicographic', '--iter-shave'],
                 ['--search=skip-chain-tab', '--iter-shave'],
                 ['--algorithm=succinct', '--bits=4'], ['--k=10', '--t=1'],

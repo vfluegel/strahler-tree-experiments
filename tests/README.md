@@ -134,10 +134,13 @@ See [reading attractor decompositions](../docs/developing.md#reading-attractor-d
 for the output labels and complete/partial result conventions.
 
 The goldens come from the lifting solver unless they name Zielonka. On
-`ordered_two_children.pg` and the priority-gap games, lifting and Zielonka
-produce identical DOT, so `pg2adot_counts.out` also serves as the legacy
-Zielonka regression. `lifted_shape.pg` shows a game where the least lifted
-decomposition differs from the Zielonka one. `strahler_two.pg` needs a
+`ordered_two_children.pg`, a single full-host lifting pass and Zielonka
+produce identical DOT. `pg2adot_counts.out` pins the full-host escape hatch
+for both lifting algorithms. `pm_strahler_stats.out` pins the original PM
+ratio queue, including its leaf stream and lift counts. The default PM JSON
+golden includes every round and normalizes elapsed floor time to zero.
+`lifted_shape.pg` shows how the lifting and Zielonka decompositions differ.
+`strahler_two.pg` needs a
 Strahler-2 decomposition for Even, so `--tree-k=1` gives a partial result.
 
 `disagree_*.pg` and their paired JSON goldens compare the complete ordered

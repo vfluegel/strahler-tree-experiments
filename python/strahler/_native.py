@@ -117,6 +117,8 @@ def options(args, keywords, algorithm=None):
         flag = '--' + key.replace('_', '-')
         if value is True:
             flags.append(flag)
+        elif value is False and key in ('iter_shave', 'prefix_floors'):
+            flags.append('--no-' + key.replace('_', '-'))
         elif value is not False and value is not None:
             flags.append(f'{flag}={os.fspath(value) if isinstance(value, os.PathLike) else value}')
     flags.extend(args or ())

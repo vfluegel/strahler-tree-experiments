@@ -1,17 +1,32 @@
 digraph progress_measures {
   ordering=out;
   node [shape=box];
-  result [label="result (synthetic)"];
+  label="round 1";
+  result [label="result (synthetic; partial)"];
   result -> n1;
-  n1 [label="Even (complete)\nstrahler k=2 t=1 depth=1\nno non-top measures\n|V|=0"];
+  n1 [label="Even (partial)\nstrahler k=1 t=0 depth=1\nno non-top measures\n|V|=0"];
   result -> n2;
-  n2 [label="Odd (complete)\nstrahler k=2 t=1 depth=2\np=2"];
-  n2 -> n3 [label="00"];
+  n2 [label="Odd (partial)\nstrahler k=1 t=0 depth=2\np=2"];
+  n2 -> n3 [label=""];
   n3 [label="p=0"];
   n3 -> n4 [label=""];
   n4 [label="\n|V|=1"];
-  n2 -> n5 [label="0"];
-  n5 [label="p=0"];
-  n5 -> n6 [label=""];
-  n6 [label="\n|V|=2"];
+  n5 [style=filled, fillcolor=lightgrey, label="attracted (Odd)\n|W|=1"];
+  n2 -> n5 [style=dashed];
+  unresolved [style=dashed, label="Unresolved\n|U|=1"];
+  result -> unresolved [style=dashed];
+}
+digraph progress_measures {
+  ordering=out;
+  node [shape=box];
+  label="round 2";
+  result [label="result (synthetic)"];
+  result -> n1;
+  n1 [label="Even (complete)\nstrahler k=1 t=0 depth=1\nno non-top measures\n|V|=0"];
+  result -> n2;
+  n2 [label="Odd (complete)\nstrahler k=1 t=0 depth=2\np=2"];
+  n2 -> n3 [label=""];
+  n3 [label="p=0"];
+  n3 -> n4 [label=""];
+  n4 [label="\n|V|=1"];
 }

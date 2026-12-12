@@ -355,7 +355,7 @@ class KeirenTests(unittest.TestCase):
         for algorithm in ("lifting", "lifting-sym"):
             with self.subTest(algorithm=algorithm):
                 result = keiren.execute([BUILD_DIR / "pg2adot", f"--algorithm={algorithm}",
-                    f"--max-host-leaves={keiren.MAX_HOST_LEAVES}"], self.game,
+                    "--no-iter-shave", f"--max-host-leaves={keiren.MAX_HOST_LEAVES}"], self.game,
                     self.work / "out", self.work / "err", time.monotonic() + 5, memory)
                 diagnostic = (self.work / "err").read_text()
                 self.assertGreater(result.code, 0, diagnostic)

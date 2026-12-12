@@ -83,7 +83,9 @@ BACKENDS = tuple(
     Backend(backend.name + ("+pre" if pre else "") +
             ("+iter" if iterative else ""), backend.binary,
             backend.options + (("--initial-shave=all", "--compress") if pre else ())
-            + (("--iter-shave",) if iterative else ()))
+            + (("--iter-shave",) if iterative else ())
+            + (("--no-iter-shave",) if not pre and not iterative and
+               backend.name in ("lifting", "lifting-sym", "pm-strahler") else ()))
     for backend in BASE_BACKENDS
     for iterative in ((False,) if backend.name.startswith("zielonka")
                       else (False, True))

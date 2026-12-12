@@ -32,6 +32,51 @@ def as_dict(node):
     return None if node is None else node.to_dict()
 
 
+@pytest.mark.parametrize('algorithm,search', [('lifting', 'skip-chain-scc'),
+                                              ('lifting-sym', 'skip-chain-tab'),
+                                              ('strahler', 'skip-chain-tab')])
+def test_default_search_matches_explicit(algorithm, search):
+    text = (ROOT / 'tests/games/shave_strahler_three.pg').read_text()
+    with strahler.Game.from_text(text) as game:
+        options = dict(search=search, iter_shave=True)
+        if algorithm == 'strahler':
+            def rounds(**flags):
+                rows = strahler.progress_measures(game, **flags)['rounds']
+                for row in rows:
+                    for tree in row['trees']:
+                        assert tree.pop('floor_seconds') >= 0
+                return rows
+            assert rounds() == rounds(prefix_floors=True, **options)
+            cold = strahler.progress_measures(game, prefix_floors=False)['rounds']
+            assert cold == strahler.progress_measures(game, **options)['rounds']
+        else:
+            implicit = strahler.trace(game, algorithm)
+            explicit = strahler.trace(game, algorithm, **options)
+            assert implicit.events[0]['default_search'] == search
+            assert implicit.events[1:] == explicit.events[1:]
+            assert implicit.state(-1).trees == explicit.result.trees
+
+
+@pytest.mark.parametrize('tool,algorithm,flags,fixture,golden', [
+    ('pg2adot', algorithm, ['--no-iter-shave'], 'ordered_two_children', 'pg2adot_counts.out')
+    for algorithm in ('lifting', 'lifting-sym')
+] + [('pg2pmdot', 'strahler', ['--no-iter-shave', '--no-prefix-floors', '--stats', '--format=leaves'],
+      'pm_cycle', 'pm_strahler_stats.out')])
+def test_original_output_bytes(tool, algorithm, flags, fixture, golden):
+    run = subprocess.run([BUILD / tool, '--algorithm=' + algorithm, *flags, ROOT / f'tests/games/{fixture}.pg'],
+                         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=True)
+    assert run.stdout == (ROOT / 'tests/golden' / golden).read_bytes()
+
+
+def test_original_pm_queue_on_singleton():
+    # The explicit ratio order excludes t=1 when floor(log2(n)) is zero.
+    text = '0 0 0 0;'
+    assert cli('pg2pmdot', ['--search=ratio'], text).returncode == 4
+    with strahler.Game.from_text(text) as game:
+        row, = strahler.progress_measures(game, iter_shave=False, prefix_floors=False)['rounds']
+        assert row['complete'] and row['trees'][0]['parameters']['t'] == 1
+
+
 @pytest.mark.parametrize('radix,names', [(',', ('de_DE.UTF-8', 'fr_FR.UTF-8', 'nl_NL.UTF-8')),
                                         ('.', ('C.UTF-8', 'C.utf8'))])
 def test_json_numeric_locale(radix, names):

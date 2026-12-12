@@ -18,14 +18,22 @@
   },
   "rounds": [
     {
-      "round": 2,
-      "complete": true,
-      "unresolved": [],
+      "round": 1,
+      "complete": false,
+      "unresolved": [
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ],
       "trees": [
         {
           "parameters": {
-            "k": 2,
-            "t": 1,
+            "k": 1,
+            "t": 0,
             "bits": 0,
             "depth": 2
           },
@@ -34,7 +42,7 @@
             "vertices": null,
             "children": [
               {
-                "label": "00",
+                "label": "",
                 "node": {
                   "priority": 3,
                   "vertices": null,
@@ -52,9 +60,52 @@
                     }
                   ]
                 }
-              },
+              }
+            ]
+          },
+          "shaved": [],
+          "attracted": [
+            2
+          ],
+          "floored_vertices": 4,
+          "floor_seconds": 0.0
+        },
+        {
+          "parameters": {
+            "k": 1,
+            "t": 0,
+            "bits": 0,
+            "depth": 2
+          },
+          "tree": null,
+          "shaved": [],
+          "attracted": [],
+          "floored_vertices": 7,
+          "floor_seconds": 0.0
+        }
+      ]
+    },
+    {
+      "round": 2,
+      "complete": false,
+      "unresolved": [
+        8,
+        9
+      ],
+      "trees": [
+        {
+          "parameters": {
+            "k": 1,
+            "t": 0,
+            "bits": 0,
+            "depth": 2
+          },
+          "tree": {
+            "priority": 5,
+            "vertices": null,
+            "children": [
               {
-                "label": "0",
+                "label": "",
                 "node": {
                   "priority": 3,
                   "vertices": null,
@@ -64,7 +115,6 @@
                       "node": {
                         "priority": null,
                         "vertices": [
-                          2,
                           3,
                           4,
                           5,
@@ -75,9 +125,49 @@
                     }
                   ]
                 }
-              },
+              }
+            ]
+          },
+          "shaved": [],
+          "attracted": [
+            7
+          ],
+          "floored_vertices": 2,
+          "floor_seconds": 0.0
+        },
+        {
+          "parameters": {
+            "k": 1,
+            "t": 0,
+            "bits": 0,
+            "depth": 2
+          },
+          "tree": null,
+          "shaved": [],
+          "attracted": [],
+          "floored_vertices": 0,
+          "floor_seconds": 0.0
+        }
+      ]
+    },
+    {
+      "round": 3,
+      "complete": true,
+      "unresolved": [],
+      "trees": [
+        {
+          "parameters": {
+            "k": 1,
+            "t": 0,
+            "bits": 0,
+            "depth": 2
+          },
+          "tree": {
+            "priority": 5,
+            "vertices": null,
+            "children": [
               {
-                "label": "01",
+                "label": "",
                 "node": {
                   "priority": 3,
                   "vertices": null,
@@ -87,7 +177,6 @@
                       "node": {
                         "priority": null,
                         "vertices": [
-                          7,
                           8,
                           9
                         ],
@@ -100,18 +189,22 @@
             ]
           },
           "shaved": [],
-          "attracted": []
+          "attracted": [],
+          "floored_vertices": 0,
+          "floor_seconds": 0.0
         },
         {
           "parameters": {
-            "k": 2,
-            "t": 1,
+            "k": 1,
+            "t": 0,
             "bits": 0,
             "depth": 2
           },
           "tree": null,
           "shaved": [],
-          "attracted": []
+          "attracted": [],
+          "floored_vertices": 0,
+          "floor_seconds": 0.0
         }
       ]
     }

@@ -1,5 +1,10 @@
 # Universal AD caps and search endpoints on Keiren and SYNTCOMP
 
+The commands in each journal header belong to its pinned binaries. On newer
+binaries the collector adds `--no-iter-shave` to plain AD and plain PM runs,
+including plain PM with prefix floors. Offline validation reads the recorded
+commands directly.
+
 Notebook 12 reads five full-set journals per dataset offline. Each allowed 60 s and 2 GiB per solver run. All used two concurrent jobs except the one-job Keiren run described below. If a main journal is missing, the notebook labels the five-second smoke sample separately. [Keiren main](keiren.jsonl) · [SYNTCOMP main](syntcomp.jsonl)
 
 Plain AD (`lifting`) runs once on the universal host without searching. For a game with N vertices it sets
@@ -22,7 +27,7 @@ The search endpoint is the pair (k,t) that completed the run. Each heat-map cell
 
 | Backend | Search |
 | --- | --- |
-| Plain PM (`pm-strahler`) | The `pg2pmdot` default uses an Oink-style ratio-ordered best-first queue starting at (1,1). After an incomplete solve it queues (k+1,t) and (k,t+1) within the caps. Every pair starts cold on the whole game, without shaving. The first successful pair in queue order is a whole-game witness. [Search loop](../../../src/pm_solve.c#L100-L217) · [Queue ordering](../../../src/parameter_queue.h#L35-L103) |
+| Plain PM (`pm-strahler`) | The recorded `pg2pmdot` default uses an Oink-style ratio-ordered best-first queue starting at (1,1). After an incomplete solve it queues (k+1,t) and (k,t+1) within the caps. Every pair starts cold on the whole game, without shaving. The first successful pair in queue order is a whole-game witness. [Search loop](../../../src/pm_solve.c#L100-L217) · [Queue ordering](../../../src/parameter_queue.h#L35-L103) |
 | AD+iter (`lifting-adaptive+iter`) | `--adaptive-t --iter-shave` searches only t, starting at 0. Each player's original height H gives K = min(H, t+1). The k axis shows the larger derived K. [Host selection](../../../src/ad_lift_solve.c#L425-L448) · [Shaving loop](../../../src/ad_lift_solve.c#L713-L844) |
 | PM+iter (`pm-strahler-adaptive+iter`) | `--search=lexicographic --iter-shave` starts at (1,0) and repeats productive pairs. When shaving stalls it advances t at fixed k, moving to (k+1,0) after the t cap. [PM search loop](../../../src/pm_solve.c#L100-L204) |
 
