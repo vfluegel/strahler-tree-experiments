@@ -54,6 +54,22 @@ theorem le_maximum {f : α → Label l} {w : α} {ws : List α} (hw : w ∈ ws) 
     · exact left_le_max
     · exact le_trans (ih ht) right_le_max
 
+theorem minimum_le {f : α → Label l} {w : α} {ws : List α} (hw : w ∈ ws) :
+    extremum true f ws ≤ f w := by
+  induction ws with
+  | nil => simp at hw
+  | cons z ws ih =>
+    rcases List.mem_cons.mp hw with rfl | ht
+    · exact min_le_left
+    · exact le_trans min_le_right (ih ht)
+
+theorem maximum_le {f : α → Label l} {a : Label l} {ws : List α}
+    (h : ∀ w ∈ ws, f w ≤ a) : extremum false f ws ≤ a := by
+  induction ws with
+  | nil => exact Nat.zero_le _
+  | cons w ws ih =>
+    exact max_le_iff.mpr ⟨h w (by simp), ih (fun z hz => h z (by simp [hz]))⟩
+
 def Game.requirement (g : Game n) (H : Host l) (x : State n l) (v : Fin n) : Label l :=
   if g.active v then extremum (g.owned v) (fun w => H.step (g.priority v) (x w)) (g.succ v)
   else 0

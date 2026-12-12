@@ -43,15 +43,17 @@ theorem transition_top (xs : Domain) (r strict) :
     transition xs r strict (top xs.length) = top xs.length := by
   simp [transition, top, Fin.last]
 
+theorem leaf_mono {xs : Domain} (sorted : xs.Pairwise (· < ·)) {i j : Nat}
+    (h : i ≤ j) (hj : j < xs.length) : xs[i] ≤ xs[j] := by
+  rcases Nat.eq_or_lt_of_le h with rfl | lt
+  · exact le_refl _
+  · exact le_of_lt (List.pairwise_iff_getElem.mp sorted _ _ _ _ lt)
+
 theorem transition_mono {xs : Domain} (sorted : xs.Pairwise (· < ·)) (r strict)
     {x y : Label xs.length} (le : x ≤ y) : transition xs r strict x ≤ transition xs r strict y := by
   by_cases hy : y.val < xs.length
   · have hx : x.val < xs.length := Nat.lt_of_le_of_lt le hy
-    have order : xs[x.val] ≤ xs[y.val] := by
-      rcases Nat.eq_or_lt_of_le le with eq | lt
-      · simp [eq]
-      · exact le_of_lt (List.pairwise_iff_getElem.mp sorted _ _ hx hy lt)
-    have hp := cut_mono order r
+    have hp := cut_mono (leaf_mono sorted le hy) r
     simp only [transition, dite_eq_left hx, dite_eq_left hy, Fin.mk_le_mk]
     apply List.findIdx_le_findIdx
     intro w _ hw

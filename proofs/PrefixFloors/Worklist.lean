@@ -16,13 +16,6 @@ theorem edge_le_requirement (g : Game n) (H : Host l) (x : State n l) {v w}
     exact le_maximum (f := fun z => H.step (g.priority v) (x z)) edge
   · exact le_refl _
 
-private theorem maximum_le {f : α → Label l} {a : Label l} {ws : List α}
-    (h : ∀ w ∈ ws, f w ≤ a) : extremum false f ws ≤ a := by
-  induction ws with
-  | nil => exact Nat.zero_le _
-  | cons w ws ih =>
-    exact max_le_iff.mpr ⟨h w (by simp), ih (fun z hz => h z (by simp [hz]))⟩
-
 private theorem valid_of_edges (g : Game n) (H : Host l) (x : State n l)
     (h : ∀ v, g.active v → ∀ w ∈ g.succ v, edgeRequirement g H x v w ≤ x v) :
     Valid (g.requirement H) x := by

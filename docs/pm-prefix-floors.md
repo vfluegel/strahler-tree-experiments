@@ -67,26 +67,43 @@ in A. The sweeps perform no full-measure comparisons or successor operations.
 ## Exactness across seeds and shaves
 
 A vertex certified for the opponent by an earlier dominion and attractor
-in the same game has μ = TOP on this host. Otherwise its finite progress
-measure would certify a win for P. Taking the pointwise maximum of that
-seed and the local floor therefore stays below μ. Each ordinary lift is
-inflationary and monotone, so induction keeps every label at most μ. The
-first full sweep sees all installed floors. The predecessor worklist then
-rechecks constraints affected by later increases. At termination all
-constraints hold, so leastness also gives μ ≤ the terminal labelling.
+in the same residual game has μ = TOP on every current Strahler host.
+In any valid labelling, P can choose a successor attaining the minimum.
+From a finite label that choice and every opponent move preserve finiteness.
+Against a positional opponent the play repeats a cycle. At the cutoff of
+its highest priority, the label prefixes never increase around the cycle.
+If that priority had the opponent's parity, its edge would strictly decrease
+the prefix, contradicting the return to the same vertex. Thus the finite
+region of an earlier valid opponent pass is an opponent dominion. In the
+current pass every vertex of that dominion must have label TOP. The
+attractor preserves TOP because an opponent-owned vertex needs just one TOP
+successor and a P-owned vertex needs all active successors to be TOP.
 
-After preprocessing or any iterative shave, apply this proof to the newly
-induced total game with the priorities and host used by that pass. Only
-active edges enter its quantifiers. This covers the Odd pass immediately
-after Even's removal as well as a repeated host after a productive round.
-The solver's existing known-empty shortcut already supplies the exact all-TOP
-answer. Empty, skipped and fully TOP-seeded passes need no floor scan.
+Taking the pointwise maximum of the TOP seed and the local floor stays
+below μ. Each lift is inflationary and bounded by a full lift, so induction
+keeps every label at most μ. The initial sweep checks every active
+constraint, and predecessor notifications recheck constraints whose
+requirements rise. At termination all constraints hold, so leastness also
+gives μ ≤ the terminal labelling.
 
-Lean 4 proves that the two-step floor and certified TOP seeds reach the cold
-least labelling on every effective Strahler host. The proof derives both host
-facts from the U/V leaf generator and checks the cumulative-count
-counterexample below. The [proof guide](../proofs/README.md) maps the theorems
-to the C functions and gives the build and axiom-audit command.
+After preprocessing or any iterative shave, each pass uses its newly
+induced total game. This includes Odd's pass immediately after Even's
+removal. For the
+known-empty shortcut, the previous pass for P must have found no finite
+labels on the same host and priority map, with only opponent attractors
+removed since. Every surviving opponent vertex keeps all its active moves,
+and every surviving P vertex keeps at least one. Extending the new least
+labelling by TOP on removed vertices satisfies the old constraints. Thus
+old μ ≤ new μ on survivors, and the previous all-TOP answer remains exact
+after any number of such shaves. Empty, skipped and fully TOP-seeded passes
+need no floor scan.
+
+Lean checks these seed and shortcut arguments, the two local host facts,
+worklist exactness under the stated sweep and notification rules, and the
+cumulative-count counterexample below. Applying the results to C assumes
+the passes implement the model, including the attractor and seed sets, the
+shortcut guard, and the scalar or SIMD worklist trace. The theorem-to-C
+mapping and build instructions are in the [Lean proof guide](../proofs/README.md).
 
 ## Cumulative prefix count (b)
 
