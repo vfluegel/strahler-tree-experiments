@@ -400,6 +400,25 @@ def test_kt_heatmap_saved_sym_scc_matches_journals():
     assert next(panels, None) is None
 
 
+def test_kt_heatmap_head_to_head_solved_counts():
+    from kt_maps import LABELS, SETS, ZIELONKA, outcomes, read_recording, release_games
+
+    doc = json.loads((EXAMPLES / '12-kt-heatmap.ipynb').read_bytes())
+    cell = next(c for c in doc['cells'] if c['id'] == 'zielonka-comparison')
+    totals = [t for t in saved_html(cell) if t.findtext('thead/tr/th') == 'Backend']
+    backends = ('pm-strahler-skip-chain-tab+iter', 'lifting-skip-chain-scc+iter',
+                'lifting-sym-skip-chain-tab+iter', *ZIELONKA)
+    expected = {'keiren': (981, 950, 970, 985, 986), 'syntcomp': (452, 401, 394, 384, 389)}
+    for dataset, table in zip(SETS, totals, strict=True):
+        assert [(tr[0].text, int(tr[1].text)) for tr in table.findall('tbody/tr')] == [
+            (LABELS[b], n) for b, n in zip(backends, expected[dataset], strict=True)]
+        catalog = release_games(dataset)
+        path = EXAMPLES / 'data/kt-heatmap' / f'{dataset}-zielonka.jsonl'
+        _, runs = read_recording(path, dataset, strict=True, catalog=catalog, backends=ZIELONKA)
+        for b, n in zip(ZIELONKA, expected[dataset][-2:], strict=True):
+            assert runs[b].keys() == catalog and outcomes(runs[b], len(catalog))['Solved'] == n
+
+
 def test_saved_compact_nester8_probes_match_recording():
     rows = []
     for name in ('fixed-ad-sym-compact-n8-3600s.json', 'fixed-ad-sym-compact-n8-5-4-6gib-3600s.json'):

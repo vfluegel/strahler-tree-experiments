@@ -38,21 +38,22 @@ def test_published_backend_commands():
         with path.open() as stream:
             header = json.loads(stream.readline())
         recorded = header['commands']
-        # The cc5058e supplements pin explicit plain passes for both binaries.
+        # The depth supplements and Zielonka journals pin explicit plain passes.
         explicit = {name for name, stamp in header['binaries'].items()
-                    if stamp['source_commit'].startswith('cc5058e')}
+                    if stamp['source_commit'].startswith(('cc5058e', 'f377aa8'))}
         assert kt.commands(recorded, explicit_plain=explicit) == recorded, path.name
 
 
 @pytest.mark.parametrize('path', sorted(kt.DATA.glob('*.jsonl')), ids=lambda path: path.stem)
 def test_published_default_validation(path, monkeypatch, capsys):
-    # Default --validate at 0027fc3: games attempted and backend outcomes, or just pairs for supplements.
+    # Default --validate reports games attempted and backend outcomes, or just pairs for supplements.
     expected = {
         'keiren-extra': ((1037, 1037), (4148, 8296)),
         'keiren-skip-chain-tab-p2': ((1037, 1037), (2074, 6222)),
         'keiren-skip-chain-tab': ((1037, 1037), (2074, 6222)),
         'keiren-sym-skip-chain-scc-deep': ((230, 230),),
         'keiren-sym-skip-chain-scc': ((1037, 1037), (2074, 6222)),
+        'keiren-zielonka': ((1037, 1037), (2074, 2074)),
         'keiren': ((1037, 1037), (4148, 4148)),
         'smoke-keiren': ((5, 1037), (20, 4148)),
         'smoke-syntcomp': ((6, 484), (24, 1936)),
@@ -61,6 +62,7 @@ def test_published_default_validation(path, monkeypatch, capsys):
         'syntcomp-skip-chain-tab': ((484, 484), (968, 2904)),
         'syntcomp-sym-skip-chain-scc-deep': ((116, 116),),
         'syntcomp-sym-skip-chain-scc': ((484, 484), (968, 2904)),
+        'syntcomp-zielonka': ((484, 484), (968, 968)),
         'syntcomp': ((484, 484), (1936, 1936)),
     }[path.stem]
     with path.open() as stream:

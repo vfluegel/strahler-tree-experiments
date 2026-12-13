@@ -52,6 +52,8 @@ class NotebooksZip(unittest.TestCase):
             subprocess.run(validate, cwd=root, check=True)
             subprocess.run([*validate, '--output', f'data/kt-heatmap/{dataset}-sym-skip-chain-scc-deep.jsonl'],
                            cwd=root, check=True)
+            subprocess.run([*validate, '--output', f'data/kt-heatmap/{dataset}-zielonka.jsonl',
+                            '--backends', 'zielonka', 'zielonka-sym'], cwd=root, check=True)
 
     def test_contents_and_rejected_inputs(self):
         with tempfile.TemporaryDirectory() as directory:
