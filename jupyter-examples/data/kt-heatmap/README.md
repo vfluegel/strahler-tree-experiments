@@ -5,7 +5,7 @@ binaries the collector adds `--no-iter-shave` to plain AD and plain PM runs,
 including plain PM with prefix floors. Offline validation reads the recorded
 commands directly.
 
-Notebook 12 reads five full-set journals and one priority-depth supplement per dataset offline. Each allowed 60 s and 2 GiB per solver run. The full-set journals used two concurrent jobs except the one-job Keiren run described below. Both supplements used one job. If a main journal is missing, the notebook labels the five-second smoke sample separately. [Keiren main](keiren.jsonl) · [SYNTCOMP main](syntcomp.jsonl)
+Notebook 12 reads six full-set journals and one priority-depth supplement per dataset offline. Each allowed 60 s and 2 GiB per solver run. The full-set journals used two concurrent jobs except for both Zielonka runs and the Keiren AD-sym/SCC run, which used one job. Both supplements used one job. If a main journal is missing, the notebook labels the five-second smoke sample separately. [Keiren main](keiren.jsonl) · [SYNTCOMP main](syntcomp.jsonl)
 
 Plain AD (`lifting`) runs once on the universal host without searching. For a game with N vertices it sets
 `t = floor(log2 N)` and chooses `K = min(H, t+1)` for each player's priority-derived
@@ -31,6 +31,13 @@ After #64 removed the 1,024-priority limit, `kt_heatmap.py --only-skipped-in` co
 | Keiren | `lifting-sym-skip-chain-tab+iter` | 108 | 7 | 970 / 1,037 |
 | SYNTCOMP | `lifting-skip-chain-scc+iter` | 32 | 26 | 401 / 484 |
 | SYNTCOMP | `lifting-sym-skip-chain-tab+iter` | 29 | 29 | 394 / 484 |
+
+The 4-CPU, 7.6 GiB machine ran the opt-in backends from #67 on build `f377aa8` with the host-diagnostics patch. The collector used `--backends zielonka zielonka-sym --seconds 60 --jobs 1` and 2 GiB per solver. Each journal covers its full release. Collector validation found zero winner disagreements. [Keiren Zielonka](keiren-zielonka.jsonl) · [SYNTCOMP Zielonka](syntcomp-zielonka.jsonl)
+
+| Set | Games | `zielonka` solved | `zielonka-sym` solved |
+| --- | ---: | ---: | ---: |
+| Keiren | 1,037 | 985 | 986 |
+| SYNTCOMP | 484 | 384 | 389 |
 
 The search endpoint is the pair (k,t) that completed the run. Each heat-map cell counts games with that search endpoint.
 
@@ -87,6 +94,8 @@ for set in keiren syntcomp; do
   python3 scripts/kt_heatmap.py --set "$set" --validate --output "$data/$set-sym-skip-chain-scc.jsonl" \
     --backends lifting-sym-skip-chain-tab+iter lifting-skip-chain-scc+iter
   python3 scripts/kt_heatmap.py --set "$set" --validate --output "$data/$set-sym-skip-chain-scc-deep.jsonl"
+  python3 scripts/kt_heatmap.py --set "$set" --validate --output "$data/$set-zielonka.jsonl" \
+    --backends zielonka zielonka-sym
 done
 ```
 
