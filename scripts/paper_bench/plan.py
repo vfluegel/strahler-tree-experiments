@@ -7,8 +7,10 @@ from . import GIB, NS, digest, require
 
 SEED = "cav27-r3-019e769-v1"
 SIMD = ("strpm-simd", "sspm-simd")
-OINK = ("zlk", "tl", "npp", "bsspm", "gpm-strahler", *SIMD)
+BASELINES = ("zlk", "tl", "npp", "bsspm", "gpm-strahler")
+OINK = (*BASELINES, *SIMD)
 RQ1 = (*OINK, "Z", "A0", "Y0", "P0")
+ORDERS = ("lexicographic", "ratio", "table", "monotone-tab")
 RQ4 = ("P.scalar", "P.simd", "A.scalar", "A.fused", "A.packed", "A.dirty")
 STUDIES = ("rq1", "rq2", "rq3", "rq4", "rq5")
 CEILING = 540000
@@ -84,8 +86,7 @@ def fixed(k, t):
 
 
 def shaving():
-    return [f"{m}.{order}.{s}" for order, m, s in product(
-        ("lexicographic", "ratio", "table", "monotone-tab"), "PA", ("off", "on"))] + [
+    return [f"{m}.{order}.{s}" for order, m, s in product(ORDERS, "PA", ("off", "on"))] + [
         "P.skip-chain-tab.on", "A.skip-chain-tab.on", "A.skip-chain-scc.on", "P0"]
 
 

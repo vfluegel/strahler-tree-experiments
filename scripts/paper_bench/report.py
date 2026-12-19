@@ -1,13 +1,13 @@
 """Read-only joins over frozen inputs, attempts and original-ID partitions."""
 from collections import Counter, defaultdict
-from itertools import combinations
+from itertools import combinations, product
 from math import ceil, log
 from statistics import median
 
 from . import NS, digest, encode, publish, require, sha
 from .check import RECORD
 from .outcome import dispatch, read_json
-from .plan import SIMD
+from .plan import BASELINES, ORDERS, SIMD
 from .run import intact, journal, outstanding
 
 
@@ -233,11 +233,28 @@ def pilot(rows, ranks=()):
                 recommended_seconds=20 if n and timeouts>=.2*n and rescues>=.05*n else 15)
 
 
+CONTRASTS = {
+    "rq1": [*product((*SIMD,"P0","A0","Y0"), (*BASELINES,"Z")), SIMD, ("P0","A0"), ("P0","Y0")],
+    "rq2": [("P.1.0","A.1.0"), ("P.upper","A.upper")],
+    "rq3": ([(f"{m}.{o}.off", f"{m}.{o}.on") for m,o in product("PA",ORDERS)] +
+            [(f"{m}.{a}.{s}", f"{m}.{b}.{s}") for m,s,(a,b) in product("PA",("on","off"),combinations(ORDERS,2))] +
+            [(f"{m}.monotone-tab.on", f"{m}.skip-chain-tab.on") for m in "PA"] +
+            [("A.skip-chain-tab.on","A.skip-chain-scc.on"), ("P.skip-chain-tab.on","P0")]),
+    "rq4": [("P.scalar","P.simd"), ("A.scalar","A.fused"), ("A.fused","A.dirty"), ("A.packed","A.dirty")],
+    "rq5": [(a,"zlk") for a in ("P0","Y0",*SIMD)],
+}
+
+
 def pairs(rows, delta):
     results = defaultdict(list)
     for (series,s,g), block in groups(rows, lambda r:(r["series"],r["input"]["set"],r["input"]["key"])).items():
-        for (a,x),(b,y) in combinations(sorted(groups(block,lambda r:r["arm"]).items()),2):
-            if [r["repetition"] for r in x] != [r["repetition"] for r in y]:
+        arms = groups(block,lambda r:key(r)[2])
+        study = "rq4" if series.startswith("rq4") else series
+        suffix = series.removeprefix(study).replace("-", ".")
+        for left,right in CONTRASTS.get(study,()):
+            a,b = left+suffix,right+suffix
+            x,y = arms[a],arms[b]
+            if not x or [r["repetition"] for r in x] != [r["repetition"] for r in y]:
                 continue
             row = dict(key=g, left=x[0]["classification"],right=y[0]["classification"],
                        statuses=[x[0]["status"],y[0]["status"]], runs=[r["run_id"] for r in x+y])
