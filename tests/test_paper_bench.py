@@ -372,32 +372,50 @@ def test_fake_solver_resume_and_tables(tmp_path,solver):
 
 def test_round_and_coverage(solver,tmp_path):
     cfg,job,called = solver
-    other = dict(job,job_id="other",arm="sspm-simd",order=1)
-    crash = dict(job,job_id="failed",arm="bsspm",order=2)
-    pending = dict(job,job_id="pending",input=dict(job["input"],key="next"))
     missing = dict(job["input"],key="lost",prep_status="missing_input")
-    schedule = dict(jobs=[job,other,crash,pending],slots=[job["input"],pending["input"],missing])
+    schedule = plan.plan([job["input"],dict(job["input"],key="next"),missing],"p","main",studies=["rq1","rq2"])
     (tmp_path/"main-plan.json").write_bytes(encode(schedule))
-    run.Campaign(cfg,"main").execute(schedule["jobs"][:3],"p")
+    first = {j["arm"]:j for j in schedule["jobs"] if j["input"]["key"]=="test" and report.first(j)}
+    run.Campaign(cfg,"main").execute([first[a] for a in (*plan.SIMD,"bsspm")],"p")
     assert called==["--strpm-simd","--sspm-simd","--bsspm","-m","-m"]
     tables,summary = report.generate(tmp_path,"main")
     assert sum(c["route_unknown"] for c in summary["handoffs"])==1
     counts = {r["arm"]:r for r in map(json.loads,(tables/"coverage.jsonl").read_text().splitlines()) if r["group"]=="all"}
     assert counts["strpm-simd"]["classes"]==dict(verified_complete=1,pending=1,unprepared=1)
+    assert counts["P.upper"]["classes"]==dict(pending=2,unprepared=1)
     assert counts["sspm-simd"]["verified"]==0 and counts["bsspm"]["statuses"]["crash"]==1
 
 
-def test_split_block(solver,tmp_path):
+def test_no_prepared_slots(tmp_path):
+    games = [dict(g,prep_status="invalid_input") for g in pool(1)]
+    (tmp_path/"main-plan.json").write_bytes(encode(plan.plan(games,"p","main",studies=["rq1","rq2"])))
+    tables,_ = report.generate(tmp_path,"main")
+    rows = [r for r in map(json.loads,(tables/"coverage.jsonl").read_text().splitlines()) if r["group"]=="all"]
+    assert len(rows)==2*(len(plan.RQ1)+4) and all(r["classes"]=={"unprepared":1} for r in rows)
+
+
+def test_split_block(solver,tmp_path,monkeypatch):
     cfg,job,_ = solver
+    command = plan.command
+    monkeypatch.setattr(plan,"command",lambda paths,arm,*args: command(paths,"zlk",*args))
     jobs = [dict(plan.job("p","main","rq4",job["input"],arm,rep,15),order=2*rep+i)
-            for rep in range(4) for i,arm in enumerate(("zlk","strpm-simd"))]
-    run.Campaign(cfg,"main").execute(jobs[:3],"p")
+            for rep in range(4) for i,arm in enumerate(("P.scalar","P.simd"))]
+    (tmp_path/"main-plan.json").write_bytes(encode(dict(jobs=jobs)))
+    original = run.Campaign(cfg,"main")
+    original.execute(jobs[:3],"p")
+    trial = original.last[jobs[2]["job_id"]]["run_id"]
+    partial = run.Campaign(cfg,"main")
+    partial.check(partial.invoke(jobs[0],"p",restart=True))
+    tables,summary = report.generate(tmp_path,"main")
+    assert summary["split_blocks"]==[jobs[0]["block_id"]] and not (tables/"repeats.jsonl").read_bytes()
     runner = run.Campaign(cfg,"main")
     runner.execute(jobs,"p")
     attempts = [r for r in runner.rows if r["stage"]=="solver" and r["session_id"]==runner.session]
     assert [r["order"] for r in attempts]==list(range(8)) and attempts[0]["warmup"] and attempts[0]["supersedes"]
     tables,summary = report.generate(tmp_path,"main")
-    assert summary["split_blocks"]==[jobs[0]["block_id"]] and not (tables/"repeats.jsonl").read_bytes()
+    pair = json.loads((tables/"repeats.jsonl").read_text())["points"][0]
+    assert "log_wall_ns" in pair and set(pair["runs"])=={r["run_id"] for r in attempts[2:]}
+    assert trial in (tables/"points.jsonl").read_text() and trial in (tables/"coverage.jsonl").read_text()
 
 
 def test_decision_rules():

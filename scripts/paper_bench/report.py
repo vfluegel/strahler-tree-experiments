@@ -7,8 +7,8 @@ from statistics import median
 from . import NS, digest, encode, publish, require, sha
 from .check import RECORD
 from .outcome import dispatch, read_json
-from .plan import SIMD, RQ1
-from .run import journal, outstanding
+from .plan import SIMD
+from .run import intact, journal, outstanding
 
 
 def groups(rows, key):
@@ -138,7 +138,7 @@ def wall(r):
 def point(r):
     g, result = r["input"], r["result"]
     return dict(set=g["set"], family=g["family"], key=g["key"], series=r["series"], arm=r["arm"],
-                run_id=r["run_id"], n=g["n"], m=g["m"], repaired=bool(g.get("repair_id")),
+                run_id=r["run_id"], supersedes=r["supersedes"], n=g["n"], m=g["m"], repaired=bool(g.get("repair_id")),
                 stratum=g.get("stratum"), classification=r["classification"], status=r["status"],
                 block_id=r["block_id"], solve_ns=result["timing_parts_ns"].get("solving"),
                 wall_ns=r["observed"].get("wall_ns"), cpu_ns=r["observed"].get("cpu_ns"),
@@ -151,19 +151,18 @@ def point(r):
 
 
 def key(r):
-    return r["series"],r["input"]["set"],r["arm"]
+    series, arm = r["series"], r["arm"]
+    if series in ("pilot","rq2") and arm.startswith(("P.2.","A.2.")):
+        arm = arm[0]+".upper"
+    return series,r["input"]["set"],arm
 
 
 def export_bytes(row):
     return sum(a["raw_bytes"] for k,a in row["artifacts"].items() if k in ("solution.part","result.json.part"))
 
 
-def distribution(rows, slots):
+def distribution(rows):
     for (series,s,arm), block in sorted(groups(rows,key).items()):
-        # Only full-panel arms have a defined request on an unprepared input.
-        if series in ("rq1","rq5") or series=="pilot" and arm in RQ1 or series=="rq2" and arm.endswith(".1.0"):
-            block.extend(dict(input=g,classification="unprepared",status=g.get("prep_status","unprepared"))
-                         for g in slots if g["set"]==s and g.get("prep_status")!="ready" and not g.get("extra"))
         split = [("all",block)]
         for field in ("stratum","family"):
             split.extend((f"{field}={name}",items) for name,items in
@@ -274,19 +273,28 @@ def frontier(rows):
 def generate(root, phase):
     rows = joined(root,phase)
     active = [r for r in rows if not r["warmup"] and r["status"]!="interrupted"]
-    split = {bid for bid, block in groups((r for r in rows if r["rq"]=="rq4"),lambda r:r["block_id"]).items()
-             if len({r["session_id"] for r in block})>1}
     schedule = read_json(root/f"{phase}-plan.json",{})
-    done = {r["job_id"]:r for r in active if first(r)}
+    jobs = schedule.get("jobs",[])
+    slots = schedule.get("slots",[]) or read_json(root/f"{phase}-prepared.json",[])
+    done = {r["job_id"]:r for r in reversed(rows) if first(r)}
     coverage = [done.get(j["job_id"]) or dict(j,status="pending",classification="pending")
-                for j in schedule.get("jobs",[]) if first(j)]
-    initial = [r for r in done.values() if r["block_id"] not in split]
+                for j in jobs if first(j)]
+    for series,(limit,arms) in schedule.get("full",{}).items():
+        coverage.extend(dict(series=series,arm=a,input=g,classification="unprepared",status=g.get("prep_status","unprepared"),
+                             limits=dict(wall_limit_ns=limit*NS)) for g in slots
+                        if (series=="rq5") == (g["set"]=="F") and not g.get("extra") and g.get("prep_status")!="ready"
+                        for a in arms)
+    superseded = {r["supersedes"] for r in rows}
+    live = groups((r for r in rows if r["run_id"] not in superseded), lambda r:r["block_id"])
+    expected = groups((j for j in jobs if j["rq"]=="rq4"),lambda j:j["block_id"])
+    split = {bid for bid,block in live.items() if block[0]["rq"]=="rq4" and not intact(expected[bid],block)}
+    matched = [r for r in active if r["run_id"] not in superseded and r["block_id"] not in split]
+    initial = [r for r in matched if first(r)]
     if phase=="pilot":
         pilot_report = pilot(active,read_json(root/"pilot-conversion.json",{}).get("ranks",[]))
     else:
         pilot_report = read_json(root/"pilot-decision-input.json",{})
     delta = pilot_report.get("delta", log(1.05))
-    slots = read_json(root/f"{phase}-prepared.json",schedule.get("slots",[]))
     summary = dict(slots=Counter(g["set"] for g in slots),ready=Counter(g["set"] for g in slots
                    if g.get("prep_status")=="ready" and not g.get("extra")), handoffs=handoffs(rows),
                    statuses=Counter(r["classification"] for r in coverage), split_blocks=sorted(split),
@@ -301,13 +309,11 @@ def generate(root, phase):
     table("excluded", (point(r) for r in rows if not success(r) or r["warmup"]))
     table("inputs", slots)
     table("new-ehoa", (g for g in slots if g.get("new_bytes")))
-    table("coverage", distribution(coverage,slots))
+    table("coverage", distribution(coverage))
     table("pairs", pairs(initial,delta))
     repeated = []
-    rounds = read_json(root/"decision.json",{}).get("rounds",3)
-    for block in groups(active, lambda r:(*key(r),r["input"]["key"])).values():
-        expected = range(1,rounds+1) if block[0]["rq"]=="rq4" else range(3)
-        if block[0]["block_id"] not in split and [r["repetition"] for r in block]==list(expected):
+    for block in groups(matched, lambda r:(*key(r),r["input"]["key"])).values():
+        if block[0]["rq"]=="rq4" or [r["repetition"] for r in block]==[0,1,2]:
             repeated.extend(block)
     table("repeats", pairs(repeated,delta))
     table("witnesses", frontier(initial))

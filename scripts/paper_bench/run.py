@@ -280,6 +280,12 @@ def finish(root, work, row, interrupted=False):
     return row
 
 
+def intact(jobs, rows):
+    return (len({r["session_id"] for r in rows}) == 1 and
+            Counter(r["job_id"] for r in rows if r["termination"]["status"]!="interrupted") ==
+            Counter(j["job_id"] for j in jobs))
+
+
 class Campaign:
     def __init__(self, config, phase, lock_fd=None):
         self.config, self.phase, self.lock_fd = config, phase, lock_fd
@@ -316,8 +322,7 @@ class Campaign:
         for _, block in groupby(jobs, lambda j:j["block_id"]):
             block = list(block)
             prior = [self.last[j["job_id"]] for j in block if j["job_id"] in self.last]
-            restart = block[0]["rq"]=="rq4" and prior and (
-                len(prior)<len(block) or any(r["termination"]["status"]=="interrupted" for r in prior))
+            restart = block[0]["rq"]=="rq4" and prior and not intact(block,prior)
             if restart:
                 self.reserve(plan.cost(block))
             for _, trial in groupby(block, lambda j:j["repetition"]):

@@ -163,7 +163,7 @@ def job(protocol, phase, series, g, arm, rep, seconds):
 def plan(games, protocol, phase, seconds=15, rounds=3, studies=STUDIES, preparation=False):
     pilot = phase == "pilot"
     require(seconds in (15, 20) and rounds in (3, 5) and set(studies) <= set(STUDIES), "bad plan")
-    log, skipped, jobs = [], [], []
+    log, skipped, jobs, full = [], [], [], {}
     pools = [[g for g in games if g["set"] == s] for s in ("K", "S2")]
     if pilot and preparation:
         chosen = [g for pool in pools for g in draw(pool, "pilot", 4, 4, log)]
@@ -181,6 +181,8 @@ def plan(games, protocol, phase, seconds=15, rounds=3, studies=STUDIES, preparat
         return [g for pool in pools for g in draw(pool, stage, bins, quota, log, depth=stage=="rq4")]
 
     def blocks(stage, pool, arms, limit=seconds, repeats=None, count=1):
+        if stage in ("pilot","rq1","rq2","rq5"):
+            full[stage] = (limit, arms(None, 0) if callable(arms) else arms)
         for g in sorted(pool, key=lambda g: rank(stage, "game", g["set"], g["key"])):
             for rep in range(count if repeats is None or g["key"] in repeats else 1):
                 choices = arms(g, rep) if callable(arms) else arms
@@ -188,7 +190,7 @@ def plan(games, protocol, phase, seconds=15, rounds=3, studies=STUDIES, preparat
                     jobs.append(job(protocol, phase, stage, g, arm, rep, limit))
 
     def upper(g):
-        return fixed(2, min(7, g["n"].bit_length()-1))
+        return fixed(2, min(7, g["n"].bit_length()-1)) if g else ["P.upper","A.upper"]
 
     if preparation:
         blocks(phase+"-conversion", [g for g in games if g["set"] == "S2"], ["knor"], 60)
@@ -227,7 +229,8 @@ def plan(games, protocol, phase, seconds=15, rounds=3, studies=STUDIES, preparat
             if 180*len(primary)*len(families) > available:
                 skipped.append(dict(reason="budget", series="rq5"))
                 families = []
-            blocks("rq5", families, primary, 180)
+            else:
+                blocks("rq5", families, primary, 180)
             extra = [g for g in families if g.get("extension")]
             ladders = [g for g in families if g["family"] in ("ladder", "recursiveladder")]
             skipped.append(dict(reason="padding hook absent", series="rq5-padded"))
@@ -247,7 +250,7 @@ def plan(games, protocol, phase, seconds=15, rounds=3, studies=STUDIES, preparat
                           OVERHEAD + PILOT + (0 if preparation else 432*60))
     require(worst <= (PILOT if pilot else CEILING), f"oversubscribed plan {worst}s")
     return dict(jobs=jobs, counts=dict(Counter(j["series"] for j in jobs)), ranks=log, skipped=skipped,
-                worst_seconds=worst, slots=games)
+                worst_seconds=worst, slots=games, full=full)
 
 
 def cost(jobs):
