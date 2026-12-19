@@ -217,7 +217,7 @@ def pilot(rows, ranks=()):
     rescues = sum(success(r) and 15<wall(r)<=20 for r in initial)
     p90 = quantile(relative,.9)
     blocked = [r["run_id"] for r in rows if r["classification"] in ("quarantined","native_only","route_unknown")
-               or r["status"] in ("native_check_failed","infrastructure_error","invalid_output")]
+               or r["status"] in ("native_check_failed","native_rejected","infrastructure_error","invalid_output")]
     return dict(triples=triples,eligible=len(deviations)//3,attempted_triples=attempted,occupancy=occupancy,
                 timeout20=sum(r["status"]=="timeout" for r in initial),
                 status_flips=flips,p90_relative=p90,delta=max(log(1.05),quantile(deviations,.9) or 0),

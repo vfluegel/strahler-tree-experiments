@@ -44,7 +44,7 @@
     },
     "termination": {
       "type":"object","required":["exit_code","signal","errno","deadline_hit","oom_kill","interrupted","output_complete","status","reason","failed_phase"],
-      "properties":{"status":{"enum":["complete","partial","timeout","oom","allocation_failed","host_limit","unsupported","invalid_input","invalid_output","schedule_exhausted","crash","native_check_failed","independent_check_failed","disagreement","interrupted","infrastructure_error","converted","conversion_error","unsupported_acceptance","malformed_pg","malformed_ehoa"]},
+      "properties":{"status":{"enum":["complete","partial","timeout","oom","allocation_failed","host_limit","unsupported","invalid_input","invalid_output","schedule_exhausted","crash","native_check_failed","native_rejected","semantic_rejected","resource_refused","independent_check_failed","disagreement","interrupted","infrastructure_error","converted","conversion_error","unsupported_acceptance","malformed_pg","malformed_ehoa"]},
         "deadline_hit":{"type":"boolean"},"oom_kill":{"type":"boolean"},"interrupted":{"type":"boolean"},"output_complete":{"type":"boolean"}}
     },
     "result": {

@@ -39,11 +39,11 @@ def dispatch(arm, log, n):
     return evidence
 
 
-def classify(observed, diagnostic, stage, solver=None):
+def classify(observed, diagnostic, stage, solver=None, acceptance=None):
     code = observed.get("code")
     events = observed.get("events_delta") or {}
     oom = bool(events.get("oom_kill") or events.get("oom_group_kill"))
-    hit = observed.get("killed") == "timeout" or observed.get("overshoot_ns", 0) > 0
+    hit = observed.get("killed") == "timeout" or (observed.get("overshoot_ns") or 0) > 0
     interrupted = observed.get("killed") == "interrupted"
     if interrupted:
         status = "interrupted"
@@ -53,18 +53,31 @@ def classify(observed, diagnostic, stage, solver=None):
         status = "oom"
     elif code is None or observed.get("errno"):
         status = "infrastructure_error"
-    elif not code:
-        status = "complete"
     elif code < 0:
         status = "crash"
-    elif events.get("oom"):
-        status = "allocation_failed"
+    elif code and events.get("oom"):
+        status = "resource_refused" if solver in ("pm","ad") else "allocation_failed"
     elif stage == "conversion":
-        status = "conversion_error"
+        # parseHoa, isParityGFG and knor.cpp. Process exits truncate 300 and -1.
+        if code in (1,2,3) or not code and acceptance == "":
+            status = "malformed_ehoa"
+        elif 100 <= code <= 103 or not code and acceptance and acceptance.split()[0] != "parity":
+            status = "unsupported_acceptance"
+        elif code in (200,201,202,300 % 256,255):
+            status = "semantic_rejected"
+        else:
+            status = "conversion_error" if code else "complete"
+    elif not code:
+        status = "complete"
     elif stage == "checker":
         status = {2:"independent_check_failed", 3:"unsupported"}.get(code, "crash")
+    elif solver == "oink" and code == 255 and "verification error:" in diagnostic:
+        status = "native_rejected"
     elif solver == "oink":
         status = "invalid_input" if code == 255 and "parsing error:" in diagnostic else "crash"
+    elif re.search("failed to allocate|cannot allocate memory", diagnostic, re.I) or code == 4 and re.search(
+            r"--max-host-leaves|host tree is too large|leaves, more than the limit|within the leaf limit|budget_exhausted=yes", diagnostic):
+        status = "resource_refused"
     else:
         status = {2:"infrastructure_error", 3:"invalid_input", 5:"infrastructure_error"}.get(code, "crash")
     return dict(status=status, reason=status, failed_phase=stage if status != "complete" else None,
@@ -105,16 +118,6 @@ def native(row, work, stdout, err, log=""):
         row["checks"]["native"] = "passed"
         term.update(output_complete=True, status="complete" if complete else "partial")
         result["complete"] = complete
-
-
-def conversion(game, term):
-    if term["status"] not in ("complete", "conversion_error"):
-        return
-    name = game.get("acceptance")
-    if name == "":
-        term.update(status="malformed_ehoa", reason="invalid HOA header")
-    elif name and name.split()[0] != "parity":
-        term.update(status="unsupported_acceptance", reason=name)
 
 
 def read_json(path, default=None):

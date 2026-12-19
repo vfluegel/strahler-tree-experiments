@@ -153,9 +153,11 @@ def test_graph_and_conversion(tmp_path):
     (tmp_path/"knor.out").write_text("diagnostic")
     (tmp_path/"observed.json").write_text('{"code":0}')
     assert run.finish(tmp_path,tmp_path,row)["termination"]["status"]=="malformed_pg"
-    term = {"status":"conversion_error"}
-    outcome.conversion({"acceptance":"Buchi"},term)
-    assert term["status"]=="unsupported_acceptance"
+    assert outcome.classify({"code":0},"","conversion",acceptance="Buchi")["status"]=="unsupported_acceptance"
+    for codes,status in [((1,2,3),"malformed_ehoa"), (range(100,104),"unsupported_acceptance"),
+                         ((200,201,202,44,255),"semantic_rejected")]:
+        for code in codes:
+            assert outcome.classify({"code":code},"","conversion","knor","parity max even")["status"]==status
 
 
 def test_strategy_and_thresholds(tmp_path):
@@ -231,8 +233,11 @@ def test_outcomes_and_journal(tmp_path):
             ({},"","infrastructure_error")]:
         assert outcome.classify(obs,err,"solver")["status"]==expected
     assert outcome.classify({"code":255},"parsing error: bad PG","solver","oink")["status"]=="invalid_input"
-    term = outcome.classify({"code":-11},"","conversion")
-    outcome.conversion({"acceptance":"Buchi"},term)
+    assert outcome.classify({"code":255},"verification error: bad","solver","oink")["status"]=="native_rejected"
+    for code,err in [(3,"failed to allocate the graph edges"), (4,"Failed to allocate memory"),
+                     (4,"Use --adaptive-t, --tree-k, --kary, a larger --max-host-leaves")]:
+        assert outcome.classify({"code":code},err,"solver","ad")["status"]=="resource_refused"
+    term = outcome.classify({"code":-11},"","conversion",acceptance="Buchi")
     assert term["status"]=="crash" and term["signal"]==11
     path = tmp_path/"runs.jsonl"
     path.write_bytes(b'{"id":1}\n{"torn"')

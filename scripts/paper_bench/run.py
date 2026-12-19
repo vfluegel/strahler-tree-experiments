@@ -115,9 +115,10 @@ def preflight(paths, jobs, root, launcher=()):
             with stdout.open("wb") as out:
                 proc = subprocess.run(argv, cwd=work, stdin=subprocess.DEVNULL, stdout=out,
                                       stderr=subprocess.PIPE, timeout=8, text=True)
-            term = outcome.classify({"code":proc.returncode}, "", "solver", spec["solver"])
+            log = stdout.read_text() if arm in plan.OINK else ""
+            term = outcome.classify({"code":proc.returncode}, log or proc.stderr, "solver", spec["solver"])
             row = dict(input=meta, arm=arm, exec=spec, result={}, checks={}, termination=term)
-            outcome.native(row, work, stdout, proc.stderr, stdout.read_text() if arm in plan.OINK else "")
+            outcome.native(row, work, stdout, proc.stderr, log)
             require(term["output_complete"], f"preflight {arm}: {term['status']} {proc.stderr}")
             spec.update(pg_sha256=meta["pg_sha256"], native_start=row["result"].get("native_start"))
             audit = check.audit(TINY, proof if arm in plan.OINK else stdout, spec, work)
@@ -221,26 +222,23 @@ def finish(root, work, row, interrupted=False):
     if interrupted and not observed:
         observed["killed"] = "interrupted"
     observed.update(read_json(work/"watchdog.json", {}))
-    if admission and (reaped := read_json(work/"reaped.json")):
-        observed["overshoot_ns"] = max(0, reaped-admission["admitted_ns"]-row["limits"]["wall_limit_ns"])
     observed.update(read_json(work/"exec-error.json", {}))
     observed["watchdog_fired"] = observed.get("killed") == "timeout"
     solver = row.get("exec", {}).get("solver")
     stdout = work/row["stdout"]
     log = stdout.read_text(errors="replace") if solver=="oink" and stdout.is_file() else ""
-    term = outcome.classify(observed, log, stage, solver)
+    err = (work/"err").read_text(errors="replace") if stage=="solver" and (work/"err").exists() else ""
+    term = outcome.classify(observed, log or err, stage, solver, g.get("acceptance"))
     result = row["result"]
     files = artifacts(root, work)
     row.update(observed=observed, termination=term, artifacts=files)
     if stage == "solver":
-        err = (work/"err").read_text(errors="replace") if "err" in files else ""
         outcome.native(row, work, stdout, err, log)
         result["stats_ref"] = files.get("err", {}).get("path")
         ref, name = ("solution_ref","solution.part") if solver=="oink" else ("cert_ref",row["stdout"])
         result[ref] = files.get(name, {}).get("path")
     elif stage == "conversion":
         result.update(acceptance=g["acceptance"], stdout_sha256=files.get(row["stdout"], {}).get("raw_sha256"))
-        outcome.conversion(g, term)
         if term["status"] == "complete":
             try:
                 part = work/"game.part"
@@ -331,7 +329,7 @@ class Campaign:
                 for row in captures:
                     audit = self.check(row)
                     if self.phase=="pilot":
-                        require(row["termination"]["status"] not in ("invalid_output","native_check_failed")
+                        require(row["termination"]["status"] not in ("invalid_output","native_check_failed","native_rejected")
                                 and (not audit or audit["termination"]["status"] in ("complete","partial")),
                                 f"pilot stopped at {row['run_id']}")
 
