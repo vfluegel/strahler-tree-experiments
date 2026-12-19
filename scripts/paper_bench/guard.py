@@ -51,25 +51,31 @@ def snapshot(group):
 def setup(limits, parent):
     scope = CG / read(Path("/proc/self/cgroup")).split("0::/")[1]
     memory = str(limits["memory_max_bytes"])
-    if (scope.parent != Path(parent) or read(scope/"memory.max") != memory or
-            read(scope/"pids.max") != "64" or os.sched_getaffinity(0) != {0}):
-        raise RuntimeError("capped scope, affinity or limits mismatch")
+    if scope.parent != Path(parent) or os.sched_getaffinity(0) != {0}:
+        raise RuntimeError("capped scope or affinity mismatch")
+    available = (scope/"cgroup.controllers").read_text().split()
+    missing = {"memory", "pids"}.difference(available)
+    if missing:
+        raise RuntimeError(f"missing required cgroup controllers: {', '.join(sorted(missing))}")
+    if read(scope/"memory.max") != memory or read(scope/"pids.max") != "64":
+        raise RuntimeError("capped scope limits mismatch")
     control, group = scope/"supervisor", scope/"measured"
     control.mkdir()
     group.mkdir()
     (control/"cgroup.procs").write_text(str(os.getpid()))
-    available = (scope/"cgroup.controllers").read_text().split()
-    wanted = {"memory", "pids", "cpuset"} | ({"cpu", "io"} & set(available))
+    wanted = {"memory", "pids", "cpuset", "cpu", "io"}.intersection(available)
     (scope/"cgroup.subtree_control").write_text(" ".join("+"+k for k in sorted(wanted)))
-    values = {"memory.max": memory, "memory.swap.max": "0", "memory.oom.group": "1", "pids.max": "64",
-              "cpuset.mems": read(scope/"cpuset.mems.effective"), "cpuset.cpus": "0"}
+    values = {"memory.max": memory, "memory.swap.max": "0", "memory.oom.group": "1", "pids.max": "64"}
+    if "cpuset" in wanted:
+        values["cpuset.mems"] = read(scope/"cpuset.mems.effective")
+        values["cpuset.cpus"] = "0"
     if "cpu" in wanted:
         values["cpu.max"] = "100000 100000"
     for name, value in values.items():
         (group/name).write_text(value)
         if read(group/name) != value:
             raise RuntimeError(f"cannot enforce {name}")
-    if read(group/"cpuset.cpus.effective") != "0":
+    if "cpuset" in wanted and read(group/"cpuset.cpus.effective") != "0":
         raise RuntimeError("CPU 0 not delegated")
     if not os.access(group/"cgroup.kill", os.W_OK) or read(group/"cgroup.procs"):
         raise RuntimeError("unusable cgroup leaf")
@@ -79,7 +85,10 @@ def setup(limits, parent):
         cap = settings["memory.max"]
         if cap and cap != "max" and int(cap) < int(memory):
             raise RuntimeError(f"insufficient memory limit at {ancestor}")
-    return group, dict(values=values, ancestors=ancestors, controllers=available, affinity=[0])
+    config = dict(values=values, ancestors=ancestors, controllers=available, affinity=[0])
+    if "cpuset" not in wanted:
+        config["cpuset"] = "unavailable"
+    return group, config
 
 
 def measure(request):

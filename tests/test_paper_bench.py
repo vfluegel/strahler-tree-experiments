@@ -534,6 +534,46 @@ def test_watchdog_reap(tmp_path,solver,reservation,file,contents,empty):
     assert "strpm-simd 0/1" in (tables/"rq1-K.svg").read_text()
 
 
+@pytest.mark.parametrize("controllers", ["cpu memory pids", "cpuset cpu io memory pids"])
+def test_guard_optional_cpuset(tmp_path,monkeypatch,controllers):
+    from paper_bench import guard
+    scope = tmp_path/"scope"
+    scope.mkdir()
+    limits = plan.limits(1)
+    (scope/"memory.max").write_text(str(limits["memory_max_bytes"]))
+    (scope/"pids.max").write_text("64")
+    (scope/"cgroup.controllers").write_text(controllers)
+    if "cpuset" in controllers:
+        (scope/"cpuset.mems.effective").write_text("0-1")
+
+    read = guard.read
+    effective = scope/"measured"/"cpuset.cpus.effective"
+    reads = set()
+
+    def fake_read(path):
+        reads.add(path)
+        if path == Path("/proc/self/cgroup"):
+            return "0::/scope"
+        if path == effective and "cpuset" in controllers:
+            return "0"
+        return read(path)
+
+    monkeypatch.setattr(guard,"CG",tmp_path)
+    monkeypatch.setattr(guard,"read",fake_read)
+    monkeypatch.setattr(os,"sched_getaffinity",lambda pid: {0})
+    monkeypatch.setattr(os,"access",lambda path,mode: path == scope/"measured"/"cgroup.kill")
+    group, config = guard.setup(limits,tmp_path)
+    assert read(scope/"cgroup.subtree_control").split() == ["+"+k for k in sorted(controllers.split())]
+    assert (effective in reads) == ("cpuset" in controllers)
+    if "cpuset" in controllers:
+        assert read(group/"cpuset.cpus") == "0"
+        assert read(group/"cpuset.mems") == "0-1"
+        assert "cpuset" not in config
+    else:
+        assert not list(group.glob("cpuset.*"))
+        assert config["cpuset"] == "unavailable"
+
+
 def test_packed_request_limits_and_cap_failure():
     from paper_bench import guard
     with pytest.raises(RuntimeError,match="scope"):
