@@ -69,19 +69,17 @@ def setup(limits, parent):
     group.mkdir()
     (control/"cgroup.procs").write_text(str(os.getpid()))
     available = (scope/"cgroup.controllers").read_text().split()
-    wanted = {"memory", "pids"} | ({"cpu", "cpuset", "io"} & set(available))
+    wanted = {"memory", "pids", "cpuset"} | ({"cpu", "io"} & set(available))
     (scope/"cgroup.subtree_control").write_text(" ".join("+"+k for k in sorted(wanted)))
     values = {"memory.max": memory, "memory.swap.max": "0", "memory.oom.group": "1", "pids.max": "64"}
     if "cpu" in wanted:
         values["cpu.max"] = "100000 100000"
-    if "cpuset" in wanted:
-        values["cpuset.mems"] = read(scope/"cpuset.mems.effective")
-        values["cpuset.cpus"] = "0"
+    values.update({"cpuset.mems": read(scope/"cpuset.mems.effective"), "cpuset.cpus": "0"})
     for name, value in values.items():
         (group/name).write_text(value)
         if read(group/name) != value:
             raise RuntimeError(f"cannot enforce {name}")
-    if "cpuset" in wanted and read(group/"cpuset.cpus.effective") != "0":
+    if read(group/"cpuset.cpus.effective") != "0":
         raise RuntimeError("CPU 0 not delegated")
     if not os.access(group/"cgroup.kill", os.W_OK) or read(group/"cgroup.procs"):
         raise RuntimeError("unusable cgroup leaf")
@@ -92,17 +90,6 @@ def setup(limits, parent):
         if cap and cap != "max" and int(cap) < int(memory):
             raise RuntimeError(f"insufficient memory limit at {ancestor}")
     return group, dict(values=values, ancestors=ancestors, controllers=available, affinity=[0])
-
-
-def lock_pin():
-    # A user scope often lacks cpuset delegation. Prevent Lace and descendants widening the mask.
-    lib = ctypes.CDLL("libseccomp.so.2")
-    lib.seccomp_init.restype = ctypes.c_void_p
-    ctx = ctypes.c_void_p(lib.seccomp_init(0x7fff0000))  # SCMP_ACT_ALLOW
-    call = lib.seccomp_syscall_resolve_name(b"sched_setaffinity")
-    if not ctx or call < 0 or lib.seccomp_rule_add(ctx, 0x50001, call, 0) or lib.seccomp_load(ctx):
-        raise RuntimeError("cannot lock CPU affinity")
-    lib.seccomp_release(ctx)
 
 
 def measure(request):
@@ -116,8 +103,6 @@ def measure(request):
         try:
             os.dup2(stdout.fileno(), 1)
             os.dup2(stderr.fileno(), 2)
-            if "cpuset.cpus" not in config["values"]:
-                lock_pin()
             os.kill(os.getpid(), signal.SIGSTOP)
             argv = request["argv"]
             os.execve(argv[0], argv, request["env"])
@@ -152,13 +137,9 @@ def measure(request):
                 if child == pid:
                     code = os.waitstatus_to_exitcode(status)
                 continue
-            if killed is None:
-                if Path("stop").exists():
-                    killed = "interrupted"
-                elif CLOCK() >= deadline or numbers(group/"cpu.stat")["usage_usec"]*1000 >= limits["cpu_limit_ns"]:
-                    killed = "timeout"
-                if killed:
-                    (group/"cgroup.kill").write_text("1")
+            if not killed and (CLOCK() >= deadline or numbers(group/"cpu.stat")["usage_usec"]*1000 >= limits["cpu_limit_ns"]):
+                killed = "timeout"
+                (group/"cgroup.kill").write_text("1")
             signal.sigtimedwait({signal.SIGCHLD}, min(.05, max(.0001, (deadline-CLOCK())/1e9)))
         end = CLOCK()
         if numbers(group/"cgroup.events")["populated"]:
@@ -166,11 +147,12 @@ def measure(request):
         after = counters(group)
         delta = {kind: {k: v-before[kind].get(k, 0) for k, v in data.items()} for kind,data in after.items()}
         cpu, io = delta["cpu_stat"], delta["io"]
+        swap = read(group/"memory.swap.peak")
         save("observed.json", dict(start_utc=start_utc, end_utc=utc(), start_ns=start, end_ns=end,
              wall_ns=end-start, overshoot_ns=max(0,end-deadline), cpu_ns=cpu["usage_usec"]*1000,
              cpu_user_ns=cpu["user_usec"]*1000, cpu_system_ns=cpu["system_usec"]*1000,
              rss_peak_bytes=rss, memory_peak_bytes=int(read(group/"memory.peak")),
-             swap_peak_bytes=int(read(group/"memory.swap.peak") or 0), read_bytes=io.get("rbytes"),
+             swap_peak_bytes=int(swap) if swap is not None else None, read_bytes=io.get("rbytes"),
              write_bytes=io.get("wbytes"), events_delta=delta["events"], cpu_stat_delta=cpu,
              code=code, killed=killed, host=snapshot(group)))
     finally:
@@ -184,7 +166,7 @@ def measure(request):
 
 
 if __name__ == "__main__":
-    with open("owner", "a") as owner:
-        fcntl.flock(owner, fcntl.LOCK_EX)
-        if not Path("stop").exists():
-            measure(json.loads(Path("request.json").read_bytes()))
+    request = json.loads(Path("request.json").read_bytes())
+    # The inherited open file description keeps the global flock across controller exit.
+    fcntl.flock(request["lock_fd"], fcntl.LOCK_EX | fcntl.LOCK_NB)
+    measure(request)

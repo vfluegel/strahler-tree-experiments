@@ -141,24 +141,27 @@ def main():
                 counts = report.handoffs(r for r in rows if not args.rq or r["rq"]==args.rq)
                 for item in counts:
                     print(json.dumps(item,sort_keys=True))
-                require(not any(c["route_unknown"] for c in counts), "verified SIMD route unknown")
             else:
                 print(report.generate(root,args.phase)[0])
             run.append(run.journal(root,"events")[0],dict(type="debit",phase=args.phase,
+                                                         run_id=digest([os.getpid(),start,run.guard.utc()]),
                                                          cpu_ns=run.controller_ns()-start))
+            if args.action=="handoffs":
+                require(not any(c["route_unknown"] for c in counts), "verified SIMD route unknown")
             return
-        campaign = run.Campaign(cfg,args.phase)
-        try:
+        with run.CAPPED.open() as serial:
+            fcntl.flock(serial,fcntl.LOCK_EX | fcntl.LOCK_NB)
             if args.action not in ("plan","inventory"):
-                serial = run.CAPPED.open()
-                fcntl.flock(serial,fcntl.LOCK_EX | fcntl.LOCK_NB)
                 allowed = os.sched_getaffinity(0)
                 require(0 in allowed and allowed-{0}, "need CPU 0 and a separate supervisor CPU")
                 os.sched_setaffinity(0,allowed-{0})
                 signal.signal(signal.SIGTERM,signal.default_int_handler)
-            run_phase(args,cfg,root,campaign)
-        finally:
-            campaign.debit()
+            campaign = run.Campaign(cfg,args.phase,serial.fileno())
+            try:
+                run_phase(args,cfg,root,campaign)
+            finally:
+                if not campaign.pending:
+                    campaign.debit()
 
 
 if __name__=="__main__":

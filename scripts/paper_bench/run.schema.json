@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "CAV 2027 terminal invocation, strahler-bench/1",
   "type": "object",
-  "required": ["schema","campaign","protocol_sha256","plan_sha256","job_id","run_id","stage","rq","series","phase","block_id","arm","order","repetition","attempt","warmup","parent_run_id","supersedes","input","exec","limits","observed","termination","result","checks","artifacts"],
+  "required": ["schema","campaign","protocol_sha256","plan_sha256","job_id","run_id","session_id","stage","rq","series","phase","block_id","arm","order","repetition","attempt","warmup","parent_run_id","supersedes","input","exec","limits","observed","termination","result","checks","artifacts"],
   "properties": {
     "schema": {"const":"strahler-bench/1"},
     "campaign": {"type":"string"},
@@ -10,6 +10,7 @@
     "plan_sha256": {"$ref":"#/$defs/hash"},
     "job_id": {"$ref":"#/$defs/hash"},
     "run_id": {"$ref":"#/$defs/hash"},
+    "session_id": {"$ref":"#/$defs/hash"},
     "block_id": {"$ref":"#/$defs/hash"},
     "stage": {"enum":["solver","conversion","checker"]},
     "phase": {"enum":["pilot","main"]},

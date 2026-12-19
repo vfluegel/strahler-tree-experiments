@@ -1,6 +1,5 @@
 """One writer. Every reserve has exactly one durable terminal record before advancing."""
 from collections import Counter
-import fcntl
 import gzip
 import json
 import os
@@ -8,6 +7,7 @@ from pathlib import Path
 import platform
 import resource
 import shutil
+import signal
 import re
 import subprocess
 import sys
@@ -43,7 +43,10 @@ def journal(root, name, phase=None):
 
 def append(path, record):
     fresh = not path.exists()
-    with path.open("ab") as stream:
+    with path.open("a+b") as stream:
+        if stream.tell():
+            stream.seek(-1, os.SEEK_END)
+            require(stream.read() == b"\n", "torn journal, resume in a new segment")
         stream.write(encode(record)+b"\n")
         stream.flush()
         os.fsync(stream.fileno())
@@ -132,12 +135,25 @@ def run_guard(work, request):
             sys.executable, str(HERE/"guard.py")]
     with (work/"supervisor.log").open("xb") as log:
         proc = subprocess.Popen(argv, cwd=work, stdin=subprocess.DEVNULL, stdout=log,
-                                stderr=log, start_new_session=True)
+                                stderr=log, start_new_session=True, pass_fds=(request["lock_fd"],))
         try:
             proc.wait(timeout=30+request["limits"]["wall_limit_ns"]/NS)
-        except (KeyboardInterrupt, subprocess.TimeoutExpired):
-            (work/"stop").touch()
-            proc.wait()
+        except (KeyboardInterrupt, subprocess.TimeoutExpired) as exc:
+            killed = "timeout" if isinstance(exc, subprocess.TimeoutExpired) else "interrupted"
+            admission = read_json(work/"admission.json")
+            publish(work/"watchdog.json", encode(dict(killed=killed, outer_watchdog=killed=="timeout")))
+            try:
+                if admission:
+                    (Path(admission["cgroup"]).parent/"cgroup.kill").write_text("1")
+                else:
+                    os.killpg(proc.pid, signal.SIGKILL)
+            except OSError:
+                proc.kill()
+            try:
+                proc.wait(timeout=5)
+            except subprocess.TimeoutExpired as drain:
+                raise RuntimeError(f"scope still running at {work}") from drain
+            publish(work/"reaped.json", encode(time.monotonic_ns()))
             raise
 
 
@@ -192,18 +208,8 @@ def reconcile(root, events, rows, path):
         work = root/event["cwd_ref"]
         row = read_json(work/"terminal.json")
         if row is None:
-            (work/"stop").touch()
-            # A detached guard may still be draining a timed process after a controller crash.
-            with (work/"owner").open("a") as owner:
-                fcntl.flock(owner, fcntl.LOCK_EX)
-                admission = read_json(work/"admission.json", {})
-                if admission:
-                    group = Path(admission["cgroup"])
-                    if group.exists() and guard.numbers(group/"cgroup.events")["populated"]:
-                        (group/"cgroup.kill").write_text("1")
-                        while group.exists() and guard.numbers(group/"cgroup.events")["populated"]:
-                            time.sleep(.01)
-                row = finish(root, work, read_json(work/"row.json"), interrupted=True)
+            # The global lock excludes a live guard, even after controller exit.
+            row = finish(root, work, read_json(work/"row.json"), interrupted=True)
         require(row["run_id"] == event["run_id"], "attempt identity mismatch")
         verify_artifacts(root, row)
         append(path, row)
@@ -223,7 +229,11 @@ def finish(root, work, row, interrupted=False):
                              config_sha256=digest(admission["config"]))
     if not observed and interrupted:
         observed["killed"] = "interrupted"
+    observed.update(read_json(work/"watchdog.json", {}))
+    if admission and (reaped := read_json(work/"reaped.json")):
+        observed["overshoot_ns"] = max(0, reaped-admission["admitted_ns"]-row["limits"]["wall_limit_ns"])
     observed.update(read_json(work/"exec-error.json", {}))
+    observed["watchdog_fired"] = observed.get("killed") == "timeout"
     err = (work/"err").read_text(errors="replace") if (work/"err").exists() else ""
     solver = row.get("exec", {}).get("solver")
     diagnostic = (work/"oink.log").read_text(errors="replace") if solver == "oink" and observed.get("code") == 255 else ""
@@ -284,8 +294,10 @@ def finish(root, work, row, interrupted=False):
 
 
 class Campaign:
-    def __init__(self, config, phase):
-        self.config, self.phase = config, phase
+    def __init__(self, config, phase, lock_fd=None):
+        self.config, self.phase, self.lock_fd = config, phase, lock_fd
+        self.session = digest([guard.utc(), os.getpid()])
+        self.pending = None
         self.root = root = Path(config["results"])
         self.start = controller_ns()
         self.path, self.rows = journal(root, "runs")
@@ -304,23 +316,24 @@ class Campaign:
         for e in events:
             if e["type"] == "debit":
                 self.debits[e["phase"]] += e["cpu_ns"]
-                charged.add(e.get("run_id"))
+                charged.add(e["run_id"])
         for e in events:
             if e["type"] == "reserve" and e["run_id"] not in charged:
                 self.debits[e["phase"]] += e["reserved_ns"]
         self.debits["main"] += config.get("prior_cpu_seconds", 0)*NS
         self.previous = next((r["arm"] for r in reversed(self.rows) if r["stage"]=="solver"), None)
         append(self.log, dict(type="session", phase=phase, boot=guard.read(Path("/proc/sys/kernel/random/boot_id")),
-                              utc=guard.utc(), protocol=self.protocol))
+                              utc=guard.utc(), protocol=self.protocol, session_id=self.session))
 
-    def debit(self, run_id=None, minimum=0):
+    def debit(self, minimum=0):
         now = controller_ns()
         amount = max(minimum, now-self.start)
         self.debits[self.phase] += amount
-        append(self.log, dict(type="debit", phase=self.phase, cpu_ns=amount, run_id=run_id))
-        self.start = now
+        append(self.log, dict(type="debit", phase=self.phase, cpu_ns=amount, run_id=self.pending or self.session))
+        self.start, self.pending = now, None
 
     def reserve(self, seconds):
+        require(seconds > 0, "positive reservation required")
         self.debit()
         required = (seconds+self.config["guard_seconds"])*NS
         require(sum(self.debits.values())+required <= plan.CEILING*NS and
@@ -368,14 +381,15 @@ class Campaign:
                       first_difference_ref=None, missing_reason=None)
         row = dict(job, input=g.copy(), limits=job["limits"].copy(),
                    schema=SCHEMA, campaign=cfg["campaign"], protocol_sha256=self.protocol, plan_sha256=plan_id,
-                   previous_arm=self.previous, realized_order=len(self.rows),
+                   previous_arm=self.previous, realized_order=len(self.rows), session_id=self.session,
                    attempt=attempt, run_id=rid, parent_run_id=parent and parent["run_id"],
                    supersedes=old and old["run_id"], stdout=stdout, checks=checks, result={}, exec=spec)
         publish(work/"row.json", encode(row))
         sync(work.parent)
+        self.pending = rid
         append(self.log, dict(type="reserve", phase=self.phase, run_id=rid, cwd_ref=spec["cwd_ref"],
                               reserved_ns=reserved, utc=guard.utc()))
-        request = dict(limits=job["limits"], parent=cfg["cgroup_parent"], supervisor=sorted(os.sched_getaffinity(0)),
+        request = dict(lock_fd=self.lock_fd, limits=job["limits"], parent=cfg["cgroup_parent"], supervisor=sorted(os.sched_getaffinity(0)),
                        stdout=stdout, argv=spec["argv"], env=spec["env"])
         interrupted = False
         try:
@@ -383,9 +397,9 @@ class Campaign:
         except (OSError, KeyboardInterrupt, subprocess.TimeoutExpired) as exc:
             publish(work/"runner-error", str(exc).encode())
             interrupted = isinstance(exc, KeyboardInterrupt)
+        self.debit(read_json(work/"observed.json", {}).get("cpu_ns") or reserved)
         row = finish(root, work, row, interrupted)
         append(self.path, row)
-        self.debit(rid, row["observed"].get("cpu_ns") or reserved)
         self.last[jid] = row
         self.attempts[jid] += 1
         self.rows.append(row)
@@ -416,7 +430,7 @@ def prepare(campaign, schedule, plan_id):
         if ref.exists():
             prepared[key] = read_json(ref)
             continue
-        campaign.reserve(0)
+        campaign.reserve(campaign.config["check_seconds"])
         work = root/phase/"staging"
         work.mkdir(exist_ok=True, parents=True)
         try:

@@ -222,6 +222,8 @@ def test_outcomes_and_journal(tmp_path):
     path.write_bytes(b'{"id":1}\n{"torn"')
     new,rows = run.journal(tmp_path,"runs")
     assert rows==[dict(id=1)] and new!=path
+    with pytest.raises(ValueError,match="torn"):
+        run.append(path,{"id":2})
     run.append(new,{"id":2})
     assert run.journal(tmp_path,"runs")[1]==[dict(id=1),dict(id=2)]
     assert path.read_bytes().endswith(b'{"torn"')
@@ -274,6 +276,13 @@ if arm!="--npp": pathlib.Path(sys.argv[sys.argv.index("-o")+1]).write_text("pari
     return cfg,job,invocations
 
 
+def test_no_execution_filter(monkeypatch):
+    from paper_bench.__main__ import main
+    monkeypatch.setattr(sys,"argv",["bench","config","main","--rq","rq4"])
+    with pytest.raises(ValueError,match="handoffs"):
+        main()
+
+
 def test_preflight(solver,tmp_path):
     cfg, job, _ = solver
     run.preflight(cfg["paths"],[job,job],tmp_path)
@@ -290,6 +299,11 @@ def test_fake_solver_resume_and_tables(tmp_path,solver):
     assert row["termination"]["status"]=="complete"
     assert row["result"]["timing_parts_ns"]["solving"]==123000
     runner = run.Campaign(cfg,"main")
+    events = run.journal(tmp_path,"events")[1]
+    charges = {e["run_id"]:e["cpu_ns"] for e in events if e["type"]=="debit"}
+    assert charges[row["run_id"]] and runner.debits["main"]==sum(charges.values())
+    with pytest.raises(ValueError,match="positive"):
+        runner.reserve(0)
     assert runner.invoke(job,"p")==row
     runner.check(row)
     runner.check(row)
@@ -417,7 +431,7 @@ def test_conversion_union_keeps_preparation_only(tmp_path):
     def converted(job,plan_id):
         assert job["input"]["acceptance"]=="parity max even 1"
         return dict(run_id="converted",result=dict(game=dict(job["input"],prep_status="ready")))
-    campaign = SimpleNamespace(phase="pilot",config={"cache":str(tmp_path)},root=tmp_path,
+    campaign = SimpleNamespace(phase="pilot",config={"cache":str(tmp_path),"check_seconds":1},root=tmp_path,
                                reserve=lambda _s:None,invoke=converted)
     prepared = run.prepare(campaign,dict(slots=[g],jobs=[dict(input=g)]),"test")
     assert prepared[0]["extra"]
