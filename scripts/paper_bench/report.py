@@ -281,7 +281,8 @@ def frontier(rows):
 
 def generate(root, phase):
     rows, totals = handoff_summary(root,phase)
-    active = [r for r in rows if not r["warmup"] and r["status"]!="interrupted"]
+    non_trials = {"interrupted", "infrastructure_error", "not_started"}
+    active = [r for r in rows if not r["warmup"] and r["status"] not in non_trials]
     schedule = read_json(root/f"{phase}-plan.json",{})
     jobs = schedule.get("jobs",[])
     slots = schedule.get("slots",[]) or read_json(root/f"{phase}-prepared.json",[])

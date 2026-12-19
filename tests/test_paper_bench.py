@@ -475,6 +475,17 @@ def test_recovery_before_guard(tmp_path,solver,reservation):
     assert row["attempt"]==1 and row["run_id"]!=reservation.name and calls==["--strpm-simd"]
 
 
+def test_infrastructure_error_leaves_slot_pending(tmp_path,solver,reservation):
+    cfg, _, _ = solver
+    (reservation/"observed.json").write_bytes(encode(dict(wall_ns=None)))
+    row, = run.Campaign(cfg,"main").rows
+    assert row["termination"]["status"]=="infrastructure_error"
+    tables, _ = report.generate(tmp_path,"main")
+    coverage = json.loads((tables/"coverage.jsonl").read_text().splitlines()[0])
+    assert coverage["statuses"]=={"pending":1}
+    assert coverage["par2"] is None
+
+
 def test_first_measured_trial_after_interruption(tmp_path,solver,reservation):
     cfg, job, _ = solver
     (reservation/"admission.json").write_bytes(encode(dict(cgroup=cfg["cgroup_parent"],config={})))
