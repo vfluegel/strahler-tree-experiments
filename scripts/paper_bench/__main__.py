@@ -47,8 +47,7 @@ def show_plan(cfg, root, schedule, plan_id):
 def run_phase(args, cfg, root, campaign):
     phase = args.phase
     if args.action == "inventory":
-        inventory(root,cfg)
-        return
+        return inventory(root,cfg)
     if args.action == "check":
         for row in list(campaign.rows):
             if row["phase"] == phase:
@@ -56,9 +55,8 @@ def run_phase(args, cfg, root, campaign):
         return
     pilot = phase=="pilot"
     prep = args.action=="prepare" or args.action=="plan" and args.preparation
-    prepared = root/f"{phase}-prepared.json"
-    games = run.read_json(prepared)
-    if args.action==phase and not (root/f"{phase}-plan.json").exists():
+    games = run.read_json(root/f"{phase}-prepared.json")
+    if args.action==phase:
         prep = games is None or any(g.get("prep_status")=="missing_input" for g in games)
     policy = dict(seconds=15,rounds=3,studies=plan.STUDIES)
     if not pilot:
@@ -72,18 +70,16 @@ def run_phase(args, cfg, root, campaign):
         require(games, "inventory required")
         schedule = plan.plan(games,protocol,phase,preparation=True)
         if args.action=="plan":
-            show_plan(cfg,root,schedule,digest(schedule))
-            return
-        plan_id = freeze(root/f"{phase}-conversion.json",schedule)
-        games = run.prepare(campaign,schedule,plan_id)
+            return show_plan(cfg,root,schedule,digest(schedule))
+        games = run.prepare(campaign,schedule,freeze(root/f"{phase}-conversion.json",schedule))
         if args.action=="prepare":
             print(f"Prepared {len(games)} slots")
             return
     require(games, f"prepare --phase {phase} first")
     schedule = plan.plan(games,protocol,phase,policy["seconds"],policy["rounds"],policy.get("studies",plan.STUDIES))
     if args.action=="plan":
-        show_plan(cfg,root,schedule,digest(schedule))
-        return
+        return show_plan(cfg,root,schedule,digest(schedule))
+    require(not any(g.get("prep_status")=="missing_input" for g in games), "restore missing inputs and resume before freezing")
     plan_id = freeze(root/f"{phase}-plan.json",schedule)
     receipt = root/f"{phase}-preflight.json"
     if run.read_json(receipt) != plan_id:
@@ -124,7 +120,6 @@ def main():
             section[field] = str(Path(section[field]).expanduser().resolve())
     root = Path(cfg["results"])
     run.validate_config(next(p for p in (root,*root.parents) if p.exists()),cfg)
-    require(not root.is_relative_to("/tmp"), "no results in /tmp")
     root.mkdir(exist_ok=True,parents=True)
     with (root/"lock").open("a") as lock:
         fcntl.flock(lock,fcntl.LOCK_EX | fcntl.LOCK_NB)

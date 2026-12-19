@@ -1,5 +1,6 @@
 """Supervisor inside capped's scope, outside the measured leaf. Linux cgroup v2."""
 import ctypes
+from contextlib import suppress
 import fcntl
 from datetime import datetime, timezone
 import json
@@ -8,6 +9,10 @@ from pathlib import Path
 import signal
 import sys
 import time
+
+if __name__ == "__main__":
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from paper_bench import encode, publish
 
 CLOCK = time.monotonic_ns
 CG = Path("/sys/fs/cgroup")
@@ -18,10 +23,8 @@ def utc():
 
 
 def read(path):
-    try:
+    with suppress(FileNotFoundError):
         return path.read_text().strip()
-    except FileNotFoundError:
-        return None
 
 
 def numbers(path):
@@ -45,19 +48,6 @@ def snapshot(group):
                 memory=read(Path("/proc/meminfo")).splitlines()[:4])
 
 
-def save(name, value):
-    path = Path(name)
-    part = path.with_suffix(".part")
-    with part.open("x") as stream:
-        json.dump(value, stream)
-        stream.flush()
-        os.fsync(stream.fileno())
-    part.rename(path)
-    fd = os.open(".", os.O_DIRECTORY)
-    os.fsync(fd)
-    os.close(fd)
-
-
 def setup(limits, parent):
     scope = CG / read(Path("/proc/self/cgroup")).split("0::/")[1]
     memory = str(limits["memory_max_bytes"])
@@ -71,10 +61,10 @@ def setup(limits, parent):
     available = (scope/"cgroup.controllers").read_text().split()
     wanted = {"memory", "pids", "cpuset"} | ({"cpu", "io"} & set(available))
     (scope/"cgroup.subtree_control").write_text(" ".join("+"+k for k in sorted(wanted)))
-    values = {"memory.max": memory, "memory.swap.max": "0", "memory.oom.group": "1", "pids.max": "64"}
+    values = {"memory.max": memory, "memory.swap.max": "0", "memory.oom.group": "1", "pids.max": "64",
+              "cpuset.mems": read(scope/"cpuset.mems.effective"), "cpuset.cpus": "0"}
     if "cpu" in wanted:
         values["cpu.max"] = "100000 100000"
-    values.update({"cpuset.mems": read(scope/"cpuset.mems.effective"), "cpuset.cpus": "0"})
     for name, value in values.items():
         (group/name).write_text(value)
         if read(group/name) != value:
@@ -107,7 +97,7 @@ def measure(request):
             argv = request["argv"]
             os.execve(argv[0], argv, request["env"])
         except BaseException as exc:
-            save("exec-error.json", dict(errno=getattr(exc, "errno", None), error=str(exc)))
+            publish(Path("exec-error.json"), encode(dict(errno=getattr(exc, "errno", None), error=str(exc))))
             os._exit(127)
     stdout.close()
     stderr.close()
@@ -122,7 +112,7 @@ def measure(request):
         before = counters(group)
         state = dict(cgroup=str(group), config=config, pid=pid, before=before, host=snapshot(group),
                      admitted_ns=CLOCK(), utc=utc())
-        save("admission.json", state)
+        publish(Path("admission.json"), encode(state))
         start_utc, start = utc(), CLOCK()
         deadline = start+limits["wall_limit_ns"]
         os.kill(pid, signal.SIGCONT)
@@ -148,21 +138,20 @@ def measure(request):
         delta = {kind: {k: v-before[kind].get(k, 0) for k, v in data.items()} for kind,data in after.items()}
         cpu, io = delta["cpu_stat"], delta["io"]
         swap = read(group/"memory.swap.peak")
-        save("observed.json", dict(start_utc=start_utc, end_utc=utc(), start_ns=start, end_ns=end,
+        observed = dict(start_utc=start_utc, end_utc=utc(), start_ns=start, end_ns=end,
              wall_ns=end-start, overshoot_ns=max(0,end-deadline), cpu_ns=cpu["usage_usec"]*1000,
              cpu_user_ns=cpu["user_usec"]*1000, cpu_system_ns=cpu["system_usec"]*1000,
              rss_peak_bytes=rss, memory_peak_bytes=int(read(group/"memory.peak")),
              swap_peak_bytes=int(swap) if swap is not None else None, read_bytes=io.get("rbytes"),
              write_bytes=io.get("wbytes"), events_delta=delta["events"], cpu_stat_delta=cpu,
-             code=code, killed=killed, host=snapshot(group)))
+             code=code, killed=killed, host=snapshot(group))
+        publish(Path("observed.json"), encode(observed))
     finally:
         if numbers(group/"cgroup.events")["populated"]:
             (group/"cgroup.kill").write_text("1")
         if not Path("admission.json").exists():
-            try:
+            with suppress(ProcessLookupError):
                 os.kill(pid, signal.SIGKILL)
-            except ProcessLookupError:
-                pass
 
 
 if __name__ == "__main__":

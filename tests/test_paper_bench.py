@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+from types import SimpleNamespace
 import zipfile
 
 import pytest
@@ -118,7 +119,6 @@ def test_repair_and_wrapped_member(tmp_path):
     assert (tmp_path/"inputs"/row["pg_sha256"]).read_bytes()==GAME
     with pytest.raises(ValueError):
         inputs.expand(tmp_path,dict(game,member="unlisted"),io.BytesIO(bz2.compress(data)),tmp_path)
-    from types import SimpleNamespace
     archive = tmp_path/"test.zip"
     game.update(key="k",family="test",source_sha256=hashlib.sha256(buf.getvalue()).hexdigest(),
                 member_sha256=hashlib.sha256(bz2.compress(data)).hexdigest())
@@ -129,7 +129,7 @@ def test_repair_and_wrapped_member(tmp_path):
     archive.write_bytes(buf.getvalue())
     for key in ("source_sha256","member_sha256"):
         with pytest.raises(ValueError,match="hash mismatch"):
-            inputs.extract(tmp_path,tmp_path,{**game,key:"bad"},tmp_path)
+            inputs.extract(tmp_path,tmp_path,{**game,key:"bad"},tmp_path,set())
     assert run.prepare(campaign,schedule,"p")[0]["prep_status"]=="ready"
 
 
@@ -225,7 +225,7 @@ def test_outcomes_and_journal(tmp_path):
             ({"code":-9,"events_delta":{"oom_kill":1}},"","oom"),({"code":3},"line 2","invalid_input"),
             ({},"","infrastructure_error")]:
         assert outcome.classify(obs,err,"solver")["status"]==expected
-    assert outcome.classify({"code":255},"parsing took 1 sec.","solver","oink")["status"]=="crash"
+    assert outcome.classify({"code":255},"parsing error: bad PG","solver","oink")["status"]=="invalid_input"
     term = outcome.classify({"code":-11},"","conversion")
     outcome.conversion({"acceptance":"Buchi"},term)
     assert term["status"]=="crash" and term["signal"]==11
@@ -248,9 +248,9 @@ def solver(tmp_path,monkeypatch):
     fake.write_text("""#!/usr/bin/python3
 import pathlib,sys
 arm = sys.argv[1]
-if arm=="--tl":
-    print("List of solvers:")
-    sys.exit(0)
+if arm in ("--tl","--bsspm"):
+    print("List of solvers:" if arm=="--tl" else "parsing took 1 sec.")
+    sys.exit(0 if arm=="--tl" else 255)
 assert pathlib.Path(sys.argv[-1]).is_file()
 print("parity game with 2 nodes and 2 edges.")
 if arm=="--strpm-simd":
@@ -263,13 +263,12 @@ if arm!="--npp": pathlib.Path(sys.argv[sys.argv.index("-o")+1]).write_text("pari
     fake.chmod(0o755)
     invocations = []
     def fixture_guard(work, request):
-        invocations.append(request["argv"][0])
+        invocations.append(request["argv"][1])
         assert request["limits"]==plan.limits(15)
         with (work/request["stdout"]).open("wb") as out,(work/"err").open("wb") as err:
             result = subprocess.run(request["argv"],cwd=work,env=request["env"],stdin=subprocess.DEVNULL,
                                     stdout=out,stderr=err,timeout=3)
-        assert result.returncode==0,(work/"err").read_text()
-        (work/"observed.json").write_bytes(encode(dict(code=0,wall_ns=1000000,cpu_ns=100000,
+        (work/"observed.json").write_bytes(encode(dict(code=result.returncode,wall_ns=1000000,cpu_ns=100000,
                                                         memory_peak_bytes=2048,events_delta={})))
     monkeypatch.setattr(run,"run_guard",fixture_guard)
     monkeypatch.setattr(run,"CAPPED",fake)
@@ -319,7 +318,7 @@ def test_fake_solver_resume_and_tables(tmp_path,solver):
     assert runner.invoke(job,"p")==row
     runner.check(row)
     runner.check(row)
-    assert invocations==[str(fake),sys.executable]
+    assert invocations==["--strpm-simd","-m"]
     assert len(run.journal(tmp_path,"runs")[1])==2
     assert report.joined(tmp_path,"pilot")==[]
     merged, = report.joined(tmp_path,"main")
@@ -336,16 +335,18 @@ def test_fake_solver_resume_and_tables(tmp_path,solver):
 def test_round_and_coverage(solver,tmp_path):
     cfg,job,called = solver
     other = dict(job,job_id="other",arm="sspm-simd",order=1)
+    crash = dict(job,job_id="failed",arm="bsspm",order=2)
     pending = dict(job,job_id="pending",input=dict(job["input"],key="next"))
     missing = dict(job["input"],key="lost",prep_status="missing_input")
-    (tmp_path/"main-plan.json").write_bytes(encode(dict(jobs=[job,other,pending],slots=[job["input"],pending["input"],missing])))
-    run.Campaign(cfg,"main").execute([job,other],"p")
-    assert called==[cfg["paths"]["oink"]]*2+[sys.executable]*2
+    schedule = dict(jobs=[job,other,crash,pending],slots=[job["input"],pending["input"],missing])
+    (tmp_path/"main-plan.json").write_bytes(encode(schedule))
+    run.Campaign(cfg,"main").execute(schedule["jobs"][:3],"p")
+    assert called==["--strpm-simd","--sspm-simd","--bsspm","-m","-m"]
     tables,summary = report.generate(tmp_path,"main")
     assert sum(c["route_unknown"] for c in summary["handoffs"])==1
     counts = {r["arm"]:r for r in map(json.loads,(tables/"coverage.jsonl").read_text().splitlines()) if r["group"]=="all"}
     assert counts["strpm-simd"]["classes"]==dict(verified_complete=1,pending=1,unprepared=1)
-    assert counts["sspm-simd"]["verified"]==0
+    assert counts["sspm-simd"]["verified"]==0 and counts["bsspm"]["statuses"]["crash"]==1
 
 
 def test_split_block(solver,tmp_path):
@@ -399,7 +400,6 @@ def test_packed_request_limits_and_cap_failure():
     from paper_bench import guard
     with pytest.raises(RuntimeError,match="scope"):
         guard.setup(plan.limits(1),"/not-delegated")
-    # Reporting the requested path must not turn a scalar fallback into SIMD work.
     result = outcome.dispatch("strpm-simd","k <= 9, t <= 7",10)
     assert result["dispatch"]=="unknown"
     term = outcome.classify(dict(code=-9,events_delta={"oom_kill":1},killed="timeout"),"","solver")
@@ -461,7 +461,6 @@ print(digest(plan.plan(games,'protocol','main')))
 
 
 def test_conversion_union_keeps_preparation_only(tmp_path):
-    from types import SimpleNamespace
     archive = tmp_path/"parity.zip"
     data = b"HOA: v1\nacc-name: parity max even 1\n--BODY--\n--END--\n"
     with zipfile.ZipFile(archive,"w") as stream:

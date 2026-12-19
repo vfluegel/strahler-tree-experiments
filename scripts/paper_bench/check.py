@@ -433,9 +433,6 @@ if __name__ == "__main__":
     try:
         print(json.dumps(audit(Path(request["pg"]), Path(request["output"]), request["exec"],
                                Path.cwd(), request["knor"])))
-    except MissingEvidence as error:
-        print(f"unsupported certificate evidence: {error}", file=sys.stderr)
-        sys.exit(3)
-    except (ValueError, KeyError, TypeError, IndexError, AttributeError) as error:
-        print(f"invalid certificate: {error}", file=sys.stderr)
-        sys.exit(2)
+    except (MissingEvidence, ValueError, KeyError, TypeError, IndexError, AttributeError) as error:
+        print(f"certificate check failed: {error}", file=sys.stderr)
+        sys.exit(3 if isinstance(error, MissingEvidence) else 2)

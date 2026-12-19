@@ -41,7 +41,8 @@ def dispatch(arm, log, n):
 
 def classify(observed, diagnostic, stage, solver=None):
     code = observed.get("code")
-    oom = bool(observed.get("events_delta", {}).get("oom_kill"))
+    events = observed.get("events_delta") or {}
+    oom = bool(events.get("oom_kill") or events.get("oom_group_kill"))
     hit = observed.get("killed") == "timeout" or observed.get("overshoot_ns", 0) > 0
     interrupted = observed.get("killed") == "interrupted"
     if interrupted:
@@ -56,6 +57,8 @@ def classify(observed, diagnostic, stage, solver=None):
         status = "complete"
     elif code < 0:
         status = "crash"
+    elif events.get("oom"):
+        status = "allocation_failed"
     elif stage == "conversion":
         status = "conversion_error"
     elif stage == "checker":
@@ -70,9 +73,8 @@ def classify(observed, diagnostic, stage, solver=None):
                 deadline_hit=hit, oom_kill=oom, interrupted=interrupted, output_complete=False)
 
 
-def native(row, work, stdout, err):
+def native(row, work, stdout, err, log=""):
     oink = row["exec"]["solver"] == "oink"
-    log = stdout.read_text(errors="replace") if oink and stdout.exists() else ""
     result, term, g = row["result"], row["termination"], row["input"]
     result.update(dispatch(row["arm"], log+"\n"+err, g["n"]))
     result["partial_stream"] = term["status"] != "complete"

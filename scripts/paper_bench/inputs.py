@@ -170,15 +170,12 @@ def store(root, path, key=None):
 def validate(root, game, path, key=None):
     _, mapping, meta = read_pg(path, knor=game["set"] == "S2", load=False)
     key = store(root, path, key)
-    game = dict(game)
-    game.setdefault("raw_sha256", key)
-    if game.get("historical_pg"):
-        require(game["raw_sha256"] == game["historical_pg"], "Keiren raw PG hash mismatch")
-    if game.get("expected_pg"):
-        require(key == game["expected_pg"], "fixture expanded hash")
+    raw = game.get("raw_sha256", key)
+    require(game.get("historical_pg") in (None,raw), "Keiren raw PG hash mismatch")
+    require(game.get("expected_pg") in (None,key), "fixture expanded hash")
     ref = "map-"+digest(mapping)+".json"
     freeze(root/ref, dict(ids="identity", priorities=mapping))
-    return dict(game, **meta, pg_sha256=key, map_ref=ref, prep_status="ready")
+    return dict(game, **meta, raw_sha256=raw, pg_sha256=key, map_ref=ref, prep_status="ready")
 
 
 def expand(root, game, source, work):
@@ -209,9 +206,8 @@ def extract(root, cache, game, work, verified=None):
             require(sha(source) == game["source_sha256"], "fixture source mismatch")
             with source.open("rb") as stream:
                 return expand(root, game, stream, work)
-        item = validate(root, game, Path(shutil.copyfile(source, work/"pg.part")))
-        require(item["pg_sha256"] == game["source_sha256"], "fixture source mismatch")
-        return item
+        require(game.get("expected_pg") in (None,game["source_sha256"]), "fixture source mismatch")
+        return validate(root, dict(game,expected_pg=game["source_sha256"]), Path(shutil.copyfile(source, work/"pg.part")))
     name = "parity" if game["set"] == "S2" else game["family"]
     part = work/"source.part"
     with zipfile.ZipFile(cache/(name+".zip")) as archive:

@@ -112,18 +112,14 @@ def command(paths, arm, pg, work, series):
                 "--priority-mode=compact", "--format=json", "--stats"]
         info.update(solver=solver, algorithm=algo)
         if arm != "Z":
-            backend = "simd" if pm else "dirty"
-            policy = "skip-chain-tab" if pm or method == "Y0" else "skip-chain-scc"
-            shave, pair = True, None
-            if series.startswith("rq4"):
-                backend = args[0]
-                if len(args) == 3:
-                    pair = args[1:]
-            elif args and args[0].isdigit():
-                pair, shave = args, False
-            elif args:
+            rq4 = series.startswith("rq4")
+            backend = args.pop(0) if rq4 else "simd" if pm else "dirty"
+            pair = args if args and args[0].isdigit() else None
+            policy = "skip-chain-tab" if pm or method=="Y0" else "skip-chain-scc"
+            shave = rq4 or not args
+            if args and not pair:
                 policy, mode = args
-                shave = mode == "on"
+                shave = mode=="on"
             env["STRAHLER_" + solver.upper() + "_BACKEND"] = backend
             env["STRAHLER_BACKEND_REPORT"] = "1"
             info.update(backend_request=backend, iter_shave=shave)
@@ -199,8 +195,7 @@ def plan(games, protocol, phase, seconds=15, rounds=3, studies=STUDIES, preparat
     else:
         core = seconds == 20
         if "rq1" in studies:
-            repeats = sample("rq1", 3, 10)
-            selected = {g["key"]: g for g in repeats}
+            selected = {g["key"]: g for g in sample("rq1", 3, 10)}
             blocks("rq1", [selected.get(g["key"], g) for g in panels], RQ1, seconds, set(selected), 3)
         if "rq2" in studies:
             blocks("rq2", panels, lambda g, _: fixed(1, 0) + upper(g))

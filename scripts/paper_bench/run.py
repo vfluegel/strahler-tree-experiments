@@ -1,4 +1,4 @@
-"""One writer. Every reserve has exactly one durable terminal record before advancing."""
+"""Serial capture and recovery. Finalize solver artifacts between timed rounds."""
 from collections import Counter
 import gzip
 from itertools import groupby
@@ -6,14 +6,14 @@ import json
 import os
 from pathlib import Path
 import platform
+import re
 import resource
 import shutil
 import signal
-import re
 import subprocess
 import sys
-import time
 import tempfile
+import time
 import zipfile
 
 from . import GIB, HERE, NS, ROOT, digest, encode, freeze, publish, require, sha, sync
@@ -22,14 +22,15 @@ from .outcome import read_json
 
 CAPPED = Path.home()/".local/bin/capped"
 SCHEMA = "strahler-bench/1"
+TINY = ROOT/"tests/games/split_winners.pg"
 
 
 def journal(root, name, phase=None):
     """Continue torn tails in a new segment. No byte of a prior file is edited."""
-    paths = sorted(root.glob(name+"*.jsonl"))
+    paths = sorted(root.glob(name+"*.jsonl"), key=lambda p:p.stem)
     active = root/(name+".jsonl")
     records = []
-    for path in sorted(paths, key=lambda p: (p != active, p.name)):
+    for path in paths:
         active = path
         with path.open("rb") as stream:
             for line in stream:
@@ -73,7 +74,7 @@ def provenance(config):
     for key in ("library", "knor", "oink", "upstream"):
         require(re.fullmatch("[0-9a-f]{40}", config["commits"][key]), f"full {key} commit required")
     require(config["commits"]["knor"] == "9910afe5c31c4595381965ed3236762dd7653609", "Knor commit")
-    harness = {p.name: sha(p) for p in [*HERE.glob("*.py"), HERE.parent/"gen_keiren.py"]}
+    harness = {p.name: sha(p) for p in [*HERE.glob("*.py"), HERE.parent/"gen_keiren.py", TINY]}
     attachments = {}
     for name in config.get("build_records", []):
         source = Path(name).expanduser()
@@ -81,8 +82,7 @@ def provenance(config):
         publish(Path(config["results"])/"builds"/key, source.read_bytes())
         attachments[name] = key
     return dict(schema=SCHEMA, protocol=config, machine=machine, binaries=binaries, capped=sha(CAPPED),
-                build_records=attachments,
-                harness_sha256=digest(harness), commits=config["commits"],
+                build_records=attachments, harness_sha256=digest(harness), commits=config["commits"],
                 revision=subprocess.check_output(["git","-C",ROOT,"rev-parse","HEAD"],text=True).strip(),
                 limits=dict(solver=plan.limits(15), knor=plan.limits(60,True), pilot=plan.PILOT, total=plan.CEILING))
 
@@ -100,33 +100,31 @@ def validate_config(root, config):
 
 def preflight(paths, jobs, root, launcher=()):
     """Exercise each distinct solver argv/environment on the same tiny PG."""
-    pg = ROOT/"tests/games/split_winners.pg"
-    meta = check.read_pg(pg, load=False)[2]
+    meta = check.read_pg(TINY, load=False)[2]
     seen = set()
     with tempfile.TemporaryDirectory(dir=root) as directory:
         work = Path(directory)
         for arm, series in dict.fromkeys((j["arm"], j["series"]) for j in jobs):
-            spec = plan.command(paths, arm, pg, work, series)
-            argv = [*launcher, "env", "-i", *(f"{k}={v}" for k,v in spec["env"].items()), *spec["argv"]]
-            if tuple(argv) in seen:
+            spec = plan.command(paths, arm, TINY, work, series)
+            argv = (*launcher, "env", "-i", *(f"{k}={v}" for k,v in spec["env"].items()), *spec["argv"])
+            if argv in seen:
                 continue
-            seen.add(tuple(argv))
-            proof = work/"solution.part"
+            seen.add(argv)
+            proof, stdout = work/"solution.part", work/"stdout"
             proof.unlink(missing_ok=True)
-            stdout = work/"stdout"
             with stdout.open("wb") as out:
                 proc = subprocess.run(argv, cwd=work, stdin=subprocess.DEVNULL, stdout=out,
                                       stderr=subprocess.PIPE, timeout=8, text=True)
             term = outcome.classify({"code":proc.returncode}, "", "solver", spec["solver"])
             row = dict(input=meta, arm=arm, exec=spec, result={}, checks={}, termination=term)
-            outcome.native(row, work, stdout, proc.stderr)
+            outcome.native(row, work, stdout, proc.stderr, stdout.read_text() if arm in plan.OINK else "")
             require(term["output_complete"], f"preflight {arm}: {term['status']} {proc.stderr}")
             spec["native_start"] = row["result"].get("native_start")
-            audit = check.audit(pg, proof if arm in plan.OINK else stdout, spec, work)
+            audit = check.audit(TINY, proof if arm in plan.OINK else stdout, spec, work)
             require(audit["complete"] and row["result"]["complete"], f"preflight {arm}: incomplete solution")
             if arm in plan.SIMD:
                 print(arm, row["result"]["dispatch"])
-    print(f"Preflight passed: {len(seen)} verified command vectors on {pg.name}")
+    print(f"Preflight passed: {len(seen)} verified command vectors on {TINY.name}")
 
 
 def run_guard(work, request):
@@ -141,15 +139,12 @@ def run_guard(work, request):
             proc.wait(timeout=30+request["limits"]["wall_limit_ns"]/NS)
         except (KeyboardInterrupt, subprocess.TimeoutExpired) as exc:
             killed = "timeout" if isinstance(exc, subprocess.TimeoutExpired) else "interrupted"
-            admission = read_json(work/"admission.json")
+            admission = read_json(work/"admission.json", {})
             publish(work/"watchdog.json", encode(dict(killed=killed, outer_watchdog=killed=="timeout")))
             try:
-                if admission:
-                    (Path(admission["cgroup"]).parent/"cgroup.kill").write_text("1")
-                else:
-                    os.killpg(proc.pid, signal.SIGKILL)
-            except OSError:
-                proc.kill()
+                (Path(admission["cgroup"]).parent/"cgroup.kill").write_text("1")
+            except (OSError, KeyError):
+                os.killpg(proc.pid, signal.SIGKILL)
             try:
                 proc.wait(timeout=5)
             except subprocess.TimeoutExpired as drain:
@@ -169,33 +164,30 @@ def verify_artifacts(root, row):
         require(path.stat().st_size == art["bytes"] and sha(path) == art["sha256"], f"corrupt {path}")
 
 
-def artifacts(root, work, hashes):
+def artifacts(root, work):
     result = {}
     for path in sorted(work.iterdir()):
-        if path.name in ("terminal.json", "terminal.json.part"):
+        if path.name in ("terminal.json", "terminal.json.part", "game.part"):
             continue
         sync(path)
-        key, size = hashes.get(path.name) or sha(path), path.stat().st_size
-        name, codec = path.name, "raw"
-        if name in ("solution.part", "result.json.part", "err", "oink.log", "partition",
-                    "passes.json"):
-            codec = "gzip" if name != "partition" else "raw"
-            target = root/"objects"/(key+(".gz" if codec == "gzip" else ""))
+        key, size, name = sha(path), path.stat().st_size, path.name
+        compressed = name in ("solution.part", "result.json.part", "err", "oink.log", "passes.json")
+        if compressed or name=="partition":
+            target = root/"objects"/(key+(".gz" if compressed else ""))
             target.parent.mkdir(exist_ok=True)
             if not target.exists():
-                if codec == "raw":
-                    os.link(path, target)
-                else:
+                if compressed:
                     part = target.with_suffix(".part")
-                    with path.open("rb") as source, part.open("wb") as file:
-                        with gzip.GzipFile(filename="", mode="wb", fileobj=file, mtime=0) as compressed:
-                            shutil.copyfileobj(source, compressed)
+                    with path.open("rb") as source, gzip.GzipFile(part, "wb", mtime=0) as out:
+                        shutil.copyfileobj(source, out)
                     sync(part)
                     part.rename(target)
+                else:
+                    os.link(path, target)
                 sync(target.parent)
             path = target
-        result[name] = dict(path=str(path.relative_to(root)), sha256=sha(path) if codec == "gzip" else key, bytes=path.stat().st_size,
-                            raw_sha256=key, raw_bytes=size, codec=codec)
+        result[name] = dict(path=str(path.relative_to(root)), sha256=sha(path) if compressed else key,
+                            bytes=path.stat().st_size, raw_sha256=key, raw_bytes=size, codec="gzip" if compressed else "raw")
     sync(work)
     return result
 
@@ -219,39 +211,35 @@ def reconcile(root, events, rows, path):
 
 def finish(root, work, row, interrupted=False):
     stage, g, checks = row["stage"], row["input"], row["checks"]
-    for field in ("release","source_sha256","raw_sha256","pg_sha256","prep_id","prep_status",
-                  "repair_id","aliases_ref","map_ref","stratum","selection_rank","n","m",
-                  "priority_count","priority_max","start_id"):
+    for field in ("raw_sha256","pg_sha256","prep_status","n","m","start_id"):
         g.setdefault(field,None)
     observed = read_json(work/"observed.json", {})
     admission = read_json(work/"admission.json")
     if admission:
         row["limits"].update(cgroup=admission["cgroup"], verified=admission["config"],
                              config_sha256=digest(admission["config"]))
-    if not observed and interrupted:
+    if interrupted and not observed:
         observed["killed"] = "interrupted"
     observed.update(read_json(work/"watchdog.json", {}))
     if admission and (reaped := read_json(work/"reaped.json")):
         observed["overshoot_ns"] = max(0, reaped-admission["admitted_ns"]-row["limits"]["wall_limit_ns"])
     observed.update(read_json(work/"exec-error.json", {}))
     observed["watchdog_fired"] = observed.get("killed") == "timeout"
-    err = (work/"err").read_text(errors="replace") if (work/"err").exists() else ""
     solver = row.get("exec", {}).get("solver")
-    diagnostic = (work/"oink.log").read_text(errors="replace") if solver == "oink" and observed.get("code") == 255 else ""
-    term = outcome.classify(observed, diagnostic, stage, solver)
-    result = row["result"]
-    row.update(observed=observed, termination=term)
     stdout = work/row["stdout"]
+    log = stdout.read_text(errors="replace") if solver=="oink" and stdout.is_file() else ""
+    term = outcome.classify(observed, log, stage, solver)
+    result = row["result"]
+    files = artifacts(root, work)
+    row.update(observed=observed, termination=term, artifacts=files)
     if stage == "solver":
-        outcome.native(row, work, stdout, err)
-        for field in ("complete","even","odd","unresolved","start_winner","winner_sha256",
-                      "partition_ref","rounds","removals","host","occupied","passes_ref"):
-            result.setdefault(field,None)
-        result["stats_ref"] = str((work/"err").relative_to(root))
-        ref = "solution_ref" if row["exec"]["solver"] == "oink" else "cert_ref"
-        result[ref] = str(((work/"solution.part") if ref == "solution_ref" else stdout).relative_to(root))
+        err = (work/"err").read_text(errors="replace") if "err" in files else ""
+        outcome.native(row, work, stdout, err, log)
+        result["stats_ref"] = files.get("err", {}).get("path")
+        ref, name = ("solution_ref","solution.part") if solver=="oink" else ("cert_ref",row["stdout"])
+        result[ref] = files.get(name, {}).get("path")
     elif stage == "conversion":
-        result.update(acceptance=g["acceptance"], stdout_sha256=sha(stdout) if stdout.exists() else None)
+        result.update(acceptance=g["acceptance"], stdout_sha256=files.get(row["stdout"], {}).get("raw_sha256"))
         outcome.conversion(g, term)
         if term["status"] == "complete":
             try:
@@ -266,10 +254,10 @@ def finish(root, work, row, interrupted=False):
     elif term["status"] == "complete":
         try:
             result.update(read_json(stdout))
-            require(sha(work/"partition") == result["winner_sha256"] and
-                    (work/"partition").stat().st_size == 9*g["n"], "partition size or digest")
-            result.update(partition_ref=str((work/"partition").relative_to(root)),
-                          passes_ref=str((work/"passes.json").relative_to(root)))
+            partition = files["partition"]
+            require(partition["sha256"] == result["winner_sha256"] and partition["bytes"] == 9*g["n"],
+                    "partition size or digest")
+            result.update(partition_ref=partition["path"], passes_ref=files["passes.json"]["path"])
             checks["independent"] = "passed"
             term.update(status="complete" if result["complete"] else "partial", output_complete=True)
         except (ValueError, KeyError, TypeError, FileNotFoundError) as exc:
@@ -279,14 +267,9 @@ def finish(root, work, row, interrupted=False):
         checks["missing_reason"] = term["reason"]
     else:
         term.update(reason=term["status"], failed_phase=None)
-    for field in ("start_utc","end_utc","start_ns","end_ns","wall_ns","cpu_ns","cpu_user_ns",
-                  "cpu_system_ns","overshoot_ns","rss_peak_bytes","memory_peak_bytes","read_bytes",
-                  "write_bytes","events_delta","cpu_stat_delta"):
+    for field in ("wall_ns","cpu_ns","rss_peak_bytes","memory_peak_bytes","swap_peak_bytes","overshoot_ns",
+                  "events_delta","cpu_stat_delta"):
         observed.setdefault(field,None)
-    row["artifacts"] = artifacts(root, work, {row["stdout"]:result.get("stdout_sha256")})
-    for field in ("solution_ref","cert_ref","stats_ref","partition_ref","passes_ref"):
-        if result.get(field):
-            result[field] = row["artifacts"].get(Path(result[field]).name, {}).get("path")
     publish(work/"terminal.json", encode(row))
     for name, art in row["artifacts"].items():
         if art["codec"] == "gzip":
@@ -298,9 +281,8 @@ class Campaign:
     def __init__(self, config, phase, lock_fd=None):
         self.config, self.phase, self.lock_fd = config, phase, lock_fd
         self.session = digest([guard.utc(), os.getpid()])
-        self.pending = None
         self.root = root = Path(config["results"])
-        self.start = controller_ns()
+        self.start, self.pending = controller_ns(), None
         self.path, self.rows = journal(root, "runs")
         self.log, events = journal(root, "events")
         self.header = provenance(config)
@@ -310,18 +292,12 @@ class Campaign:
             require(r["protocol_sha256"] == self.protocol, "foreign journal entry")
             for art in r["artifacts"].values():
                 require((root/art["path"]).stat().st_size == art["bytes"], f"changed {art['path']}")
-        self.attempts = Counter(r["job_id"] for r in self.rows)
         self.last = {r["job_id"]: r for r in self.rows}
-        self.debits = Counter()
-        charged = set()
+        self.debits = Counter(main=config.get("prior_cpu_seconds", 0)*NS)
+        charged = {e["run_id"] for e in events if e["type"]=="debit"}
         for e in events:
-            if e["type"] == "debit":
-                self.debits[e["phase"]] += e["cpu_ns"]
-                charged.add(e["run_id"])
-        for e in events:
-            if e["type"] == "reserve" and e["run_id"] not in charged:
-                self.debits[e["phase"]] += e["reserved_ns"]
-        self.debits["main"] += config.get("prior_cpu_seconds", 0)*NS
+            if e["type"]=="debit" or e["type"]=="reserve" and e["run_id"] not in charged:
+                self.debits[e["phase"]] += e.get("cpu_ns", e.get("reserved_ns"))
         self.previous = next((r["arm"] for r in reversed(self.rows) if r["stage"]=="solver"), None)
         append(self.log, dict(type="session", phase=phase, boot=guard.read(Path("/proc/sys/kernel/random/boot_id")),
                               utc=guard.utc(), protocol=self.protocol, session_id=self.session))
@@ -362,14 +338,13 @@ class Campaign:
     def invoke(self, job, plan_id, parent=None, restart=False):
         jid = job["job_id"]
         old = self.last.get(jid)
-        if old and old["termination"]["status"] != "interrupted":
-            require(old["termination"]["status"] != "infrastructure_error",
-                    f"unresolved infrastructure failure {old['run_id']}")
-            if not restart:
-                return old
+        if old and old["termination"]["status"]=="infrastructure_error":
+            raise RuntimeError(f"unresolved infrastructure failure {old['run_id']}")
+        if old and not restart and old["termination"]["status"]!="interrupted":
+            return old
         cfg, root, g = self.config, self.root, job["input"]
         reserved = self.reserve(job["limits"]["wall_limit_ns"]//NS)
-        attempt = self.attempts[jid]+1
+        attempt = old["attempt"]+1 if old else 1
         rid = digest([jid, attempt])
         work = root/"attempts"/rid
         work.mkdir(parents=True, exist_ok=True)
@@ -396,52 +371,46 @@ class Campaign:
         stdout = dict(oink="oink.log", checker="audit-result.json", knor="knor.out").get(spec["solver"], "result.json.part")
         checks = dict(native="unknown", independent="pending", partition_match="unknown", start_match="unknown",
                       reference_quality="published" if g.get("original_answer") else "missing",
-                      adjudication="pending", checker_run_ids=[], peer_run_ids=[], audit_ref=None,
-                      first_difference_ref=None, missing_reason=None)
+                      adjudication="pending", checker_run_ids=[], peer_run_ids=[])
         row = dict(job, input=g.copy(), limits=job["limits"].copy(),
                    schema=SCHEMA, campaign=cfg["campaign"], protocol_sha256=self.protocol, plan_sha256=plan_id,
                    previous_arm=self.previous, realized_order=len(self.rows), session_id=self.session,
                    attempt=attempt, run_id=rid, parent_run_id=parent and parent["run_id"],
                    supersedes=old and old["run_id"], stdout=stdout, checks=checks, result={}, exec=spec)
-        # No reservation can refer to this attempt yet.
         (work/"row.json").write_bytes(encode(row))
         sync(work/"row.json")
+        sync(work)
         sync(work.parent)
         self.pending = rid
         append(self.log, dict(type="reserve", phase=self.phase, run_id=rid, cwd_ref=spec["cwd_ref"],
                               reserved_ns=reserved, utc=guard.utc()))
-        request = dict(lock_fd=self.lock_fd, limits=job["limits"], parent=cfg["cgroup_parent"], supervisor=sorted(os.sched_getaffinity(0)),
-                       stdout=stdout, argv=spec["argv"], env=spec["env"])
+        request = dict(lock_fd=self.lock_fd, limits=job["limits"], parent=cfg["cgroup_parent"], stdout=stdout,
+                       supervisor=sorted(os.sched_getaffinity(0)), argv=spec["argv"], env=spec["env"])
         try:
             run_guard(work, request)
         except (OSError, subprocess.TimeoutExpired) as exc:
             publish(work/"runner-error", str(exc).encode())
         observed = read_json(work/"observed.json", {})
-        self.debit(observed.get("cpu_ns") or reserved)
+        self.debit(observed.get("cpu_ns", reserved))
         self.last[jid] = row
-        self.attempts[jid] += 1
         self.rows.append(row)
         if job["stage"]=="solver":
             self.previous = row["arm"]
             if observed:
                 return row
-        self.commit(row)
-        return row
+        return self.commit(row)
 
     def commit(self, row):
         work = self.root/row["exec"]["cwd_ref"]
-        finish(self.root, work, row)
-        append(self.path, row)
-        if row["termination"]["status"] in ("interrupted","infrastructure_error"):
-            raise RuntimeError(f"runner failure, inspect {work}")
+        append(self.path, finish(self.root, work, row))
+        require(row["termination"]["status"] not in ("interrupted","infrastructure_error"), f"runner failure, inspect {work}")
+        return row
 
     def check(self, row, replay=None):
-        if row["stage"] != "solver":
-            return
         if "termination" not in row:
             self.reserve(self.config["check_seconds"])
             self.commit(row)
-        if not row["termination"]["output_complete"]:
+        if row["stage"]!="solver" or not row["termination"]["output_complete"]:
             return
         job = {k: row[k] for k in ("input","phase","rq","series","block_id","arm","order","repetition","warmup")}
         job.update(job_id=digest(["check", row["run_id"], replay]), stage="checker", replay=replay,
@@ -453,6 +422,8 @@ def prepare(campaign, schedule, plan_id):
     root, phase = campaign.root, campaign.phase
     cache = Path(campaign.config["cache"])
     prepared, verified = {}, set()
+    work = root/phase/"staging"
+    work.mkdir(exist_ok=True, parents=True)
     for game in schedule["slots"]:
         key = game["key"]
         ref = root/phase/(digest(key)+".json")
@@ -460,8 +431,6 @@ def prepare(campaign, schedule, plan_id):
             prepared[key] = read_json(ref)
             continue
         campaign.reserve(campaign.config["check_seconds"])
-        work = root/phase/"staging"
-        work.mkdir(exist_ok=True, parents=True)
         try:
             item = inputs.extract(root, cache, game, work, verified)
         except (ValueError, KeyError, FileNotFoundError, EOFError, zipfile.BadZipFile) as exc:
@@ -473,17 +442,16 @@ def prepare(campaign, schedule, plan_id):
     for job in schedule["jobs"]:
         key = job["input"]["key"]
         g = prepared[key]
-        if "prep_status" in g:
-            continue
-        row = campaign.invoke(dict(job, input=g), plan_id)
-        result = row["result"].get("game") or dict(g, prep_status=row["termination"]["status"])
-        prepared[key] = dict(result, prep_id=row["run_id"], extra=phase=="pilot" and g.get("stratum") is None)
+        if "prep_status" not in g:
+            row = campaign.invoke(dict(job, input=g), plan_id)
+            g = row["result"].get("game") or dict(g, prep_status=row["termination"]["status"])
+            g = dict(g, prep_id=row["run_id"])
+        prepared[key] = dict(g, extra=phase=="pilot" and g.get("stratum") is None)
     games = list(prepared.values())
     if phase == "main":
         inputs.family_panel(games)
     manifest = root/f"{phase}-prepared.json"
-    if manifest.exists() and not (root/f"{phase}-plan.json").exists() and any(
-            g.get("prep_status")=="missing_input" for g in read_json(manifest)):
+    if any(g.get("prep_status")=="missing_input" for g in read_json(manifest,[])):
         # Keep the old content-addressed snapshot, replace only the staging link.
         manifest.rename(root/f"{phase}-missing-{sha(manifest)}.json")
     freeze(manifest, games)

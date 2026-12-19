@@ -39,12 +39,14 @@ def sync(path):
 
 def publish(path, data):
     """Immutable file. A torn temporary file is never a commit."""
-    if path.exists():
-        require(path.read_bytes() == data, f"changed frozen file {path}")
-        return
     path.parent.mkdir(parents=True, exist_ok=True)
     part = path.with_suffix(path.suffix + ".part")
-    part.write_bytes(data)
+    with part.open("wb") as stream:
+        stream.writelines([data] if isinstance(data,bytes) else data)
+    if path.exists():
+        require(sha(path) == sha(part), f"changed frozen file {path}")
+        part.unlink()
+        return
     sync(part)
     part.rename(path)
     sync(path.parent)

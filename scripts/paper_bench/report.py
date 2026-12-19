@@ -4,7 +4,7 @@ from itertools import combinations
 from math import ceil, log
 from statistics import median
 
-from . import NS, digest, encode, publish, require, sha, sync
+from . import NS, digest, encode, publish, require, sha
 from .check import RECORD
 from .outcome import read_json
 from .plan import SIMD, RQ1
@@ -80,15 +80,13 @@ def joined(root, phase):
                 break
         for row in game:
             peers = [r["run_id"] for r in game if r is not row]
-            row["checks"].update(partition_match="disagreement" if bad else "consistent" if peers else "no_peer",
+            row["checks"].update(adjudication="uncontested", partition_match="disagreement" if bad else "consistent" if peers else "no_peer",
                                  peer_run_ids=peers)
             if bad:
                 row.update(classification="quarantined", status="disagreement", first_difference=bad)
     for row in solvers:
-        if row["classification"] == "quarantined":
+        if row["classification"]=="quarantined":
             row["checks"]["adjudication"] = "quarantined"
-        elif row["classification"].startswith("verified_"):
-            row["checks"]["adjudication"] = "uncontested"
     return solvers
 
 
@@ -134,6 +132,7 @@ def point(r):
     return dict(set=g["set"], family=g["family"], key=g["key"], series=r["series"], arm=r["arm"],
                 run_id=r["run_id"], n=g["n"], m=g["m"], repaired=bool(g.get("repair_id")),
                 stratum=g.get("stratum"), classification=r["classification"], status=r["status"],
+                block_id=r["block_id"], solve_ns=result["timing_parts_ns"].get("solving"),
                 wall_ns=r["observed"].get("wall_ns"), cpu_ns=r["observed"].get("cpu_ns"),
                 check_cpu_ns=r.get("check_cpu_ns"), memory_peak_bytes=r["observed"].get("memory_peak_bytes"),
                 artifact_volume_bytes=sum(a["raw_bytes"] for a in r["artifacts"].values()),
@@ -159,9 +158,8 @@ def distribution(rows, slots):
                          for g in slots if g["set"]==s and g.get("prep_status")!="ready" and not g.get("extra"))
         split = [("all",block)]
         for field in ("stratum","family"):
-            for name, items in groups(block, lambda r:r["input"].get(field)).items():
-                if name is not None:
-                    split.append((field+"="+str(name),items))
+            split.extend((f"{field}={name}",items) for name,items in
+                         groups(block, lambda r:r["input"].get(field)).items() if name is not None)
         split.extend(groups(block, lambda r:"repaired" if r["input"].get("repair_id") else "unmodified").items())
         for label, items in split:
             times = sorted(wall(r) for r in items if success(r))
@@ -274,7 +272,7 @@ def generate(root, phase):
     done = {r["job_id"]:r for r in active if first(r)}
     coverage = [done.get(j["job_id"]) or dict(j,status="pending",classification="pending")
                 for j in schedule.get("jobs",[]) if first(j)]
-    initial = list(done.values())
+    initial = [r for r in done.values() if r["block_id"] not in split]
     if phase=="pilot":
         pilot_report = pilot(active,read_json(root/"pilot-conversion.json",{}).get("ranks",[]))
     else:
@@ -288,20 +286,9 @@ def generate(root, phase):
                    pilot=pilot_report if phase=="pilot" else None)
     version = digest([digest(schedule),slots,delta,[(r["run_id"],r["checks"]["checker_run_ids"]) for r in rows]])
     destination = root/"tables"/phase/version
-    destination.mkdir(parents=True,exist_ok=True)
     def table(name, items):
-        target = destination/(name+".jsonl")
-        part = target.with_suffix(".part")
-        with part.open("wb") as stream:
-            for item in items:
-                stream.write(encode(item)+b"\n")
-        if target.exists():
-            require(sha(part)==sha(target), f"non-reproducible table {name}")
-            part.unlink()
-        else:
-            sync(part)
-            part.rename(target)
-            sync(destination)
+        publish(destination/(name+".jsonl"), (encode(item)+b"\n" for item in items))
+
     table("points", map(point,active))
     table("excluded", (point(r) for r in rows if not success(r) or r["warmup"]))
     table("inputs", slots)
@@ -311,8 +298,7 @@ def generate(root, phase):
     repeated = []
     rounds = read_json(root/"decision.json",{}).get("rounds",3)
     for block in groups(active, lambda r:(*key(r),r["input"]["key"])).values():
-        rq = block[0]["rq"]
-        expected = range(1,rounds+1) if rq=="rq4" else range(3)
+        expected = range(1,rounds+1) if block[0]["rq"]=="rq4" else range(3)
         if block[0]["block_id"] not in split and [r["repetition"] for r in block]==list(expected):
             repeated.extend(block)
     table("repeats", pairs(repeated,delta))
