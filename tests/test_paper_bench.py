@@ -307,9 +307,10 @@ def test_fake_solver_resume_and_tables(tmp_path,solver):
     fake = Path(cfg["paths"]["oink"])
     runner = run.Campaign(cfg,"main")
     row = runner.invoke(job,"p")
-    assert row["termination"]["status"]=="complete"
-    assert row["result"]["timing_parts_ns"]["solving"]==123000
+    assert "artifacts" not in row and not (tmp_path/"objects").exists()
     runner = run.Campaign(cfg,"main")
+    row, = runner.rows
+    assert row["termination"]["status"]=="complete" and row["result"]["timing_parts_ns"]["solving"]==123000
     events = run.journal(tmp_path,"events")[1]
     charges = {e["run_id"]:e["cpu_ns"] for e in events if e["type"]=="debit"}
     assert charges[row["run_id"]] and runner.debits["main"]==sum(charges.values())
@@ -330,6 +331,34 @@ def test_fake_solver_resume_and_tables(tmp_path,solver):
     fake.write_text("# changed")
     with pytest.raises(ValueError,match="changed"):
         run.Campaign(cfg,"main")
+
+
+def test_round_and_coverage(solver,tmp_path):
+    cfg,job,called = solver
+    other = dict(job,job_id="other",arm="sspm-simd",order=1)
+    pending = dict(job,job_id="pending",input=dict(job["input"],key="next"))
+    missing = dict(job["input"],key="lost",prep_status="missing_input")
+    (tmp_path/"main-plan.json").write_bytes(encode(dict(jobs=[job,other,pending],slots=[job["input"],pending["input"],missing])))
+    run.Campaign(cfg,"main").execute([job,other],"p")
+    assert called==[cfg["paths"]["oink"]]*2+[sys.executable]*2
+    tables,summary = report.generate(tmp_path,"main")
+    assert sum(c["route_unknown"] for c in summary["handoffs"])==1
+    counts = {r["arm"]:r for r in map(json.loads,(tables/"coverage.jsonl").read_text().splitlines()) if r["group"]=="all"}
+    assert counts["strpm-simd"]["classes"]==dict(verified_complete=1,pending=1,unprepared=1)
+    assert counts["sspm-simd"]["verified"]==0
+
+
+def test_split_block(solver,tmp_path):
+    cfg,job,_ = solver
+    jobs = [dict(plan.job("p","main","rq4",job["input"],arm,rep,15),order=2*rep+i)
+            for rep in range(4) for i,arm in enumerate(("zlk","strpm-simd"))]
+    run.Campaign(cfg,"main").execute(jobs[:3],"p")
+    runner = run.Campaign(cfg,"main")
+    runner.execute(jobs,"p")
+    attempts = [r for r in runner.rows if r["stage"]=="solver" and r["session_id"]==runner.session]
+    assert [r["order"] for r in attempts]==list(range(8)) and attempts[0]["warmup"] and attempts[0]["supersedes"]
+    tables,summary = report.generate(tmp_path,"main")
+    assert summary["split_blocks"]==[jobs[0]["block_id"]] and not (tables/"repeats.jsonl").read_bytes()
 
 
 def test_decision_rules():

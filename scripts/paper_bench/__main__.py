@@ -90,13 +90,7 @@ def run_phase(args, cfg, root, campaign):
         campaign.reserve(cfg["check_seconds"])
         run.preflight(cfg["paths"], schedule["jobs"], root, (run.CAPPED, "-m", "2G", "taskset", "-c", "0"))
         freeze(receipt, plan_id)
-    for job in schedule["jobs"]:
-        row = campaign.invoke(job,plan_id)
-        audit = campaign.check(row)
-        if pilot:
-            require(row["termination"]["status"] not in ("infrastructure_error","invalid_output","native_check_failed")
-                    and (not audit or audit["termination"]["status"] in ("complete","partial")),
-                    f"pilot stopped at {row['run_id']}")
+    campaign.execute(schedule["jobs"],plan_id)
     if pilot:
         destination, summary = report.generate(root,phase)
         info = summary["pilot"]

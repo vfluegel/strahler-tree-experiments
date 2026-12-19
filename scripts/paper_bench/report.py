@@ -1,6 +1,5 @@
 """Read-only joins over frozen inputs, attempts and original-ID partitions."""
 from collections import Counter, defaultdict
-from html import escape
 from itertools import combinations
 from math import ceil, log
 from statistics import median
@@ -8,7 +7,7 @@ from statistics import median
 from . import NS, digest, encode, publish, require, sha, sync
 from .check import RECORD
 from .outcome import read_json
-from .plan import SIMD
+from .plan import SIMD, RQ1
 from .run import journal
 
 
@@ -137,7 +136,8 @@ def point(r):
                 stratum=g.get("stratum"), classification=r["classification"], status=r["status"],
                 wall_ns=r["observed"].get("wall_ns"), cpu_ns=r["observed"].get("cpu_ns"),
                 check_cpu_ns=r.get("check_cpu_ns"), memory_peak_bytes=r["observed"].get("memory_peak_bytes"),
-                bytes=sum(a["raw_bytes"] for a in r["artifacts"].values()), repetition=r["repetition"],
+                artifact_volume_bytes=sum(a["raw_bytes"] for a in r["artifacts"].values()),
+                export_bytes=export_bytes(r), session_id=r["session_id"], repetition=r["repetition"],
                 order=r["order"], previous_arm=r["previous_arm"], limit_ns=r["limits"]["wall_limit_ns"],
                 k=r["exec"]["k"], t=r["exec"]["t"], result=result, checks=r["checks"],
                 first_difference=r.get("first_difference"))
@@ -147,9 +147,16 @@ def key(r):
     return r["series"],r["input"]["set"],r["arm"]
 
 
-def distribution(rows):
-    output = []
+def export_bytes(row):
+    return sum(a["raw_bytes"] for k,a in row["artifacts"].items() if k in ("solution.part","result.json.part"))
+
+
+def distribution(rows, slots):
     for (series,s,arm), block in sorted(groups(rows,key).items()):
+        # Only full-panel arms have a defined request on an unprepared input.
+        if series in ("rq1","rq5") or series=="pilot" and arm in RQ1 or series=="rq2" and arm.endswith(".1.0"):
+            block.extend(dict(input=g,classification="unprepared",status=g.get("prep_status","unprepared"))
+                         for g in slots if g["set"]==s and g.get("prep_status")!="ready" and not g.get("extra"))
         split = [("all",block)]
         for field in ("stratum","family"):
             for name, items in groups(block, lambda r:r["input"].get(field)).items():
@@ -158,25 +165,25 @@ def distribution(rows):
         split.extend(groups(block, lambda r:"repaired" if r["input"].get("repair_id") else "unmodified").items())
         for label, items in split:
             times = sorted(wall(r) for r in items if success(r))
-            cap = items[0]["limits"]["wall_limit_ns"]/NS
+            cap = block[0]["limits"]["wall_limit_ns"]/NS
             n = len(items)
             cpu = [r["observed"]["cpu_ns"] for r in items if success(r)]
             audited = [r for r in items if r.get("check_cpu_ns") is not None]
             audit_ns = sum(r["check_cpu_ns"] for r in audited)
-            volume = sum(a["raw_bytes"] for r in audited for k,a in r["artifacts"].items()
-                         if k in ("solution.part","result.json.part"))
-            output.append(dict(series=series,set=s,arm=arm,group=label,n=n,verified=len(times),
-                run_ids=[r["run_id"] for r in items], classes=Counter(r["classification"] for r in items),
+            volume = sum(map(export_bytes,audited))
+            classes = Counter(r["classification"] for r in items)
+            planned = n-classes["unprepared"]
+            yield dict(series=series,set=s,arm=arm,group=label,n=n,planned=planned,verified=len(times),
+                keys=[r["input"]["key"] for r in items],run_ids=[r.get("run_id") for r in items], classes=classes,
                 cpu_median_ns=median(cpu) if cpu else None, cpu_p90_ns=quantile(cpu,.9),
                 audit_ns_per_byte=audit_ns/volume if volume else None,
                 audit_ns_per_game=audit_ns/len(audited) if audited else None,
-                peak_bytes=max((r["observed"]["memory_peak_bytes"] or 0 for r in items), default=None),
+                peak_bytes=max((r["observed"]["memory_peak_bytes"] or 0 for r in items if "observed" in r), default=None),
                 statuses=Counter(r["status"] for r in items), median=median(times) if times else None,
                 p90=quantile(times,.9), censored={q:times[ceil(n*q)-1] if len(times)>=ceil(n*q) else None
                                                 for q in (.5,.9)},
                 by={t:sum(time <= t for time in times) for t in (.1,1,5,10,15,20) if t<=cap},
-                par2=(sum(times)+2*cap*(n-len(times)))/n))
-    return output
+                par2=(sum(times)+2*cap*(planned-len(times)))/planned if planned and not classes["pending"] else None)
 
 
 def pilot(rows, ranks=()):
@@ -258,47 +265,28 @@ def frontier(rows):
                                  if not any(a<=k and b<=t and (a,b)!=(k,t) for a,b in good)])
 
 
-def matrix(block):
-    """Same game order across arms. Every cell links its value to an attempt."""
-    arms = sorted({r["arm"] for r in block})
-    games = groups(block, lambda r:r["input"]["key"])
-    keys = sorted(games, key=lambda g:(games[g][0]["input"]["family"], games[g][0]["input"]["n"], g))
-    width = max(900, 420+32*len(arms))
-    svg = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{235+16*len(keys)}">',
-           '<style>text{font:12px sans-serif}</style>',
-           '<text x="12" y="18">Green = verified · blue = verified with TL · gold = partial · '
-           'gray = unavailable · red = quarantined · blank = untested</text>']
-    for i, arm in enumerate(arms):
-        svg.append(f'<text transform="translate({435+32*i} 200) rotate(-65)">{escape(arm)}</text>')
-    for i, key in enumerate(keys):
-        y = 210+16*i
-        svg.append(f'<text x="12" y="{y+12}">{escape(key[-55:])}</text>')
-        for r in games[key]:
-            color = {"verified_complete":"#127856","verified_partial":"#d99b15",
-                     "quarantined":"#c53535"}.get(r["classification"],"#bfc7d1")
-            if success(r) and r["result"].get("handoff"):
-                color = "#2852ba"
-            title = f'{key} {r["arm"]} {r["status"]} {wall(r):.6g} s {r["run_id"]}'
-            svg.append(f'<rect x="{420+32*arms.index(r["arm"])}" y="{y}" width="30" height="14" '
-                       f'fill="{color}"><title>{escape(title)}</title></rect>')
-    return ("".join(svg)+"</svg>").encode()
-
-
 def generate(root, phase):
     rows = joined(root,phase)
     active = [r for r in rows if not r["warmup"] and r["status"]!="interrupted"]
-    initial = [r for r in active if first(r)]
+    split = {bid for bid, block in groups((r for r in rows if r["rq"]=="rq4"),lambda r:r["block_id"]).items()
+             if len({r["session_id"] for r in block})>1}
+    schedule = read_json(root/f"{phase}-plan.json",{})
+    done = {r["job_id"]:r for r in active if first(r)}
+    coverage = [done.get(j["job_id"]) or dict(j,status="pending",classification="pending")
+                for j in schedule.get("jobs",[]) if first(j)]
+    initial = list(done.values())
     if phase=="pilot":
         pilot_report = pilot(active,read_json(root/"pilot-conversion.json",{}).get("ranks",[]))
     else:
         pilot_report = read_json(root/"pilot-decision-input.json",{})
     delta = pilot_report.get("delta", log(1.05))
-    slots = read_json(root/f"{phase}-prepared.json",[])
+    slots = read_json(root/f"{phase}-prepared.json",schedule.get("slots",[]))
     summary = dict(slots=Counter(g["set"] for g in slots),ready=Counter(g["set"] for g in slots
-                   if g["prep_status"]=="ready" and not g.get("extra")), handoffs=handoffs(rows),
-                   statuses=Counter(r["classification"] for r in initial),
+                   if g.get("prep_status")=="ready" and not g.get("extra")), handoffs=handoffs(rows),
+                   statuses=Counter(r["classification"] for r in coverage), split_blocks=sorted(split),
+                   preparation=Counter(g.get("prep_status","unprepared") for g in slots),
                    pilot=pilot_report if phase=="pilot" else None)
-    version = digest([slots,delta,[(r["run_id"],r["checks"]["checker_run_ids"]) for r in rows]])
+    version = digest([digest(schedule),slots,delta,[(r["run_id"],r["checks"]["checker_run_ids"]) for r in rows]])
     destination = root/"tables"/phase/version
     destination.mkdir(parents=True,exist_ok=True)
     def table(name, items):
@@ -318,29 +306,28 @@ def generate(root, phase):
     table("excluded", (point(r) for r in rows if not success(r) or r["warmup"]))
     table("inputs", slots)
     table("new-ehoa", (g for g in slots if g.get("new_bytes")))
-    table("coverage", distribution(initial))
+    table("coverage", distribution(coverage,slots))
     table("pairs", pairs(initial,delta))
     repeated = []
     rounds = read_json(root/"decision.json",{}).get("rounds",3)
     for block in groups(active, lambda r:(*key(r),r["input"]["key"])).values():
         rq = block[0]["rq"]
         expected = range(1,rounds+1) if rq=="rq4" else range(3)
-        if [r["repetition"] for r in block]==list(expected):
+        if block[0]["block_id"] not in split and [r["repetition"] for r in block]==list(expected):
             repeated.extend(block)
     table("repeats", pairs(repeated,delta))
     table("witnesses", frontier(initial))
-    for (series,s), block in groups(initial,lambda r:(r["series"],r["input"]["set"])).items():
-        publish(destination/f"{series}-{s}-outcomes.svg",matrix(block))
     publish(destination/"summary.json", encode(summary))
-    for (series,s,arm), block in groups(initial,key).items():
-        times = sorted(wall(r) for r in block if success(r))
-        limit = block[0]["limits"]["wall_limit_ns"]/NS
-        coords = " ".join(f"{40+700*i/len(block):.2f},{350-300*t/limit:.2f}" for i,t in enumerate(times,1))
-        label = f"{series} {s} {arm} ({len(times)}/{len(block)})"
-        svg = (f'<svg xmlns="http://www.w3.org/2000/svg" width="800" height="400">'
-               f'<text x="40" y="24">{label} · wall seconds (0–{limit:g})</text>'
-               '<path d="M40 50 V350 H740" fill="none" stroke="black"/>'
-               f'<polyline points="40,350 {coords}" stroke="#047" fill="none"/>'
-               '<text x="300" y="380">Verified solves</text></svg>')
-        publish(destination/f"{series}-{s}-{arm}.svg", svg.encode())
+    for collection, panel in groups((r for r in coverage if r["series"]=="rq1"),lambda r:r["input"]["set"]).items():
+        cap = panel[0]["limits"]["wall_limit_ns"]/NS
+        svg = ['<svg xmlns="http://www.w3.org/2000/svg" width="900" height="400">',
+               f'<text x="40" y="24">{collection} · wall seconds (0–{cap:g}) vs verified solves</text>',
+               '<path d="M40 50 V350 H700" fill="none" stroke="black"/>']
+        for i,(arm,block) in enumerate(sorted(groups(panel,lambda r:r["arm"]).items())):
+            times = sorted(wall(r) for r in block if success(r))
+            coords = " ".join(f"{40+660*j/len(block):.2f},{350-300*t/cap:.2f}" for j,t in enumerate(times,1))
+            color = f"hsl({i*137%360},75%,35%)"
+            svg.append(f'<polyline points="40,350 {coords}" stroke="{color}" fill="none"/>'
+                       f'<text x="708" y="{65+25*i}" fill="{color}">{arm} {len(times)}/{len(block)}</text>')
+        publish(destination/f"rq1-{collection}.svg", ("".join(svg)+"</svg>").encode())
     return destination, summary

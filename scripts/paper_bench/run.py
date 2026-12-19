@@ -1,6 +1,7 @@
 """One writer. Every reserve has exactly one durable terminal record before advancing."""
 from collections import Counter
 import gzip
+from itertools import groupby
 import json
 import os
 from pathlib import Path
@@ -341,13 +342,31 @@ class Campaign:
         require(shutil.disk_usage(self.root).free > self.config["disk_reserve_bytes"], "storage reserve exhausted")
         return required
 
-    def invoke(self, job, plan_id, parent=None):
+    def execute(self, jobs, plan_id):
+        for _, block in groupby(jobs, lambda j:j["block_id"]):
+            block = list(block)
+            prior = [self.last[j["job_id"]] for j in block if j["job_id"] in self.last]
+            restart = block[0]["rq"]=="rq4" and prior and (
+                len(prior)<len(block) or any(r["termination"]["status"]=="interrupted" for r in prior))
+            if restart:
+                self.reserve(plan.cost(block))
+            for _, trial in groupby(block, lambda j:j["repetition"]):
+                captures = [self.invoke(j,plan_id,restart=restart) for j in trial]
+                for row in captures:
+                    audit = self.check(row)
+                    if self.phase=="pilot":
+                        require(row["termination"]["status"] not in ("invalid_output","native_check_failed")
+                                and (not audit or audit["termination"]["status"] in ("complete","partial")),
+                                f"pilot stopped at {row['run_id']}")
+
+    def invoke(self, job, plan_id, parent=None, restart=False):
         jid = job["job_id"]
         old = self.last.get(jid)
         if old and old["termination"]["status"] != "interrupted":
             require(old["termination"]["status"] != "infrastructure_error",
                     f"unresolved infrastructure failure {old['run_id']}")
-            return old
+            if not restart:
+                return old
         cfg, root, g = self.config, self.root, job["input"]
         reserved = self.reserve(job["limits"]["wall_limit_ns"]//NS)
         attempt = self.attempts[jid]+1
@@ -384,35 +403,45 @@ class Campaign:
                    previous_arm=self.previous, realized_order=len(self.rows), session_id=self.session,
                    attempt=attempt, run_id=rid, parent_run_id=parent and parent["run_id"],
                    supersedes=old and old["run_id"], stdout=stdout, checks=checks, result={}, exec=spec)
-        publish(work/"row.json", encode(row))
+        # No reservation can refer to this attempt yet.
+        (work/"row.json").write_bytes(encode(row))
+        sync(work/"row.json")
         sync(work.parent)
         self.pending = rid
         append(self.log, dict(type="reserve", phase=self.phase, run_id=rid, cwd_ref=spec["cwd_ref"],
                               reserved_ns=reserved, utc=guard.utc()))
         request = dict(lock_fd=self.lock_fd, limits=job["limits"], parent=cfg["cgroup_parent"], supervisor=sorted(os.sched_getaffinity(0)),
                        stdout=stdout, argv=spec["argv"], env=spec["env"])
-        interrupted = False
         try:
             run_guard(work, request)
-        except (OSError, KeyboardInterrupt, subprocess.TimeoutExpired) as exc:
+        except (OSError, subprocess.TimeoutExpired) as exc:
             publish(work/"runner-error", str(exc).encode())
-            interrupted = isinstance(exc, KeyboardInterrupt)
-        self.debit(read_json(work/"observed.json", {}).get("cpu_ns") or reserved)
-        row = finish(root, work, row, interrupted)
-        append(self.path, row)
+        observed = read_json(work/"observed.json", {})
+        self.debit(observed.get("cpu_ns") or reserved)
         self.last[jid] = row
         self.attempts[jid] += 1
         self.rows.append(row)
         if job["stage"]=="solver":
             self.previous = row["arm"]
-        if interrupted:
-            raise KeyboardInterrupt
-        if row["termination"]["status"] in ("interrupted","infrastructure_error"):
-            raise RuntimeError(f"runner failure, inspect {work}")
+            if observed:
+                return row
+        self.commit(row)
         return row
 
+    def commit(self, row):
+        work = self.root/row["exec"]["cwd_ref"]
+        finish(self.root, work, row)
+        append(self.path, row)
+        if row["termination"]["status"] in ("interrupted","infrastructure_error"):
+            raise RuntimeError(f"runner failure, inspect {work}")
+
     def check(self, row, replay=None):
-        if row["stage"] != "solver" or not row["termination"]["output_complete"]:
+        if row["stage"] != "solver":
+            return
+        if "termination" not in row:
+            self.reserve(self.config["check_seconds"])
+            self.commit(row)
+        if not row["termination"]["output_complete"]:
             return
         job = {k: row[k] for k in ("input","phase","rq","series","block_id","arm","order","repetition","warmup")}
         job.update(job_id=digest(["check", row["run_id"], replay]), stage="checker", replay=replay,
