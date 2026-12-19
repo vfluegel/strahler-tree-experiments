@@ -148,6 +148,29 @@ theorem attr_avoids (opp : p ≠ q)
   obtain ⟨_, _, no, yes⟩ := hp.meet (stay u hd hu) opp
   exact no yes
 
+/-- An induced attractor still forces its target in the ambient game
+if every omitted opponent reply already reaches the ambient target. -/
+theorem ambient_reach (target : ∀ u, D u → T u → U u)
+    (exit : ∀ u, D u → g.owned u ≠ p → ∀ w : g.Move u, ¬ D w.val → U w.val)
+    (h : Attr g p D T v) :
+    Reach g p (whole g) (fun u => Attr g p D T u ∧ ¬ U u) U v := by
+  let R := Reach g p (whole g) (fun u => Attr g p D T u ∧ ¬ U u) U
+  refine (h.induct (C := fun u => Attr g p D T u ∧ R u)
+    (fun u hd ht => ⟨.base hd ht, .base trivial (target u hd ht)⟩) ?_).2
+  intro u hd _ pre
+  have here : Attr g p D T u := .step hd hd (pre.map fun _ _ hw => hw.1)
+  refine ⟨here, ?_⟩
+  by_cases hit : U u
+  · exact .base trivial hit
+  · refine Reach.step trivial ⟨here, hit⟩ ⟨?_, ?_⟩
+    · intro own
+      obtain ⟨w, _, _, hw⟩ := pre.1 own
+      exact ⟨w, trivial, hw⟩
+    · intro no w _
+      by_cases inside : D w.val
+      · exact (pre.2 no w inside).2
+      · exact .base trivial (exit u hd no w inside)
+
 /-- On the full active domain, the generalized attractor agrees with
 the opponent closure used by prefix floors. -/
 theorem opponent_attr_iff : Attr g false (whole g) T v ↔ OpponentAttr g T v := by

@@ -138,25 +138,12 @@ theorem ambient_escape (h : Ready f c.head.val) (hc : f.K.Has c)
   have y := h.right.after my
   have lo (v) (hd : f.D v) : c.head ≤ f.transfer c v :=
     le_trans (show c.head ≤ f.y v from h.frontier v hd) (my.inc v)
-  let R := Reach g f.p (whole g) (fun v => f.escaping c v ∧ c.Core (f.transfer c v))
-    (fun v => c.side ≤ f.transfer c v)
-  refine (Reach.induct esc (C := fun v => f.escaping c v ∧ R v) ?_ ?_).2
-  · intro v hd bad
-    exact ⟨.base hd bad, .base trivial (Std.not_lt.mp fun below => bad ⟨lo _ hd, below⟩)⟩
-  · intro v hd _ pre
-    have here : f.escaping c v := .step hd hd (pre.map fun _ _ hw => hw.1)
-    refine ⟨here, ?_⟩
-    by_cases below : f.transfer c v < c.side
-    · refine Reach.step trivial ⟨here, lo v hd, below⟩ ⟨?_, ?_⟩
-      · intro own
-        obtain ⟨w, _, _, hw⟩ := pre.1 own
-        exact ⟨w, trivial, hw⟩
-      · intro no w _
-        by_cases inside : f.D w.val
-        · exact (pre.2 no w inside).2
-        · exact .base trivial (le_trans (le_of_lt lt)
-            (y.boundary v hd (other_owner no h.opp) w inside))
-    · exact .base trivial (Std.not_lt.mp below)
+  have ambient := ambient_reach (U := fun v => c.side ≤ f.transfer c v)
+    (fun v hd bad => Std.not_lt.mp fun below => bad ⟨lo _ hd, below⟩)
+    (fun v hd no w out => le_trans (le_of_lt lt)
+      (y.boundary v hd (other_owner no h.opp) w out)) esc
+  exact ambient.mono (fun v hv => ⟨hv.1, lo v hv.1.domain, Std.not_le.mp hv.2⟩)
+    (fun _ hv => hv)
 
 /-- Stale vertices can be attracted to the complement only outside the
 global least c-core. The remaining core is the whole complement of B. -/
