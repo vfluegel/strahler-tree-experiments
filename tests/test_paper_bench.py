@@ -354,6 +354,7 @@ def test_fake_solver_resume_and_tables(tmp_path,solver):
     cfg,job,invocations = solver
     fake = Path(cfg["paths"]["oink"])
     runner = run.Campaign(cfg,"main")
+    assert runner.header["scope_oom_policy"]=="continue"
     row = runner.invoke(job,"p")
     assert "artifacts" not in row and not (tmp_path/"objects").exists()
     runner = run.Campaign(cfg,"main")
@@ -475,15 +476,63 @@ def test_recovery_before_guard(tmp_path,solver,reservation):
     assert row["attempt"]==1 and row["run_id"]!=reservation.name and calls==["--strpm-simd"]
 
 
-def test_infrastructure_error_leaves_slot_pending(tmp_path,solver,reservation):
+def test_leaf_oom(solver,reservation):
     cfg, _, _ = solver
-    (reservation/"observed.json").write_bytes(encode(dict(wall_ns=None)))
+    (reservation/"observed.json").write_bytes(encode(dict(code=-9,events_delta={"oom_kill":1})))
     row, = run.Campaign(cfg,"main").rows
+    assert row["termination"]["status"]=="oom" and row["termination"]["oom_kill"]
+
+
+def test_infrastructure_error_leaves_slot_pending(tmp_path,solver,reservation):
+    cfg, job, _ = solver
+    (reservation/"observed.json").write_bytes(encode(dict(wall_ns=None)))
+    runner = run.Campaign(cfg,"main")
+    row, = runner.rows
     assert row["termination"]["status"]=="infrastructure_error"
     tables, _ = report.generate(tmp_path,"main")
     coverage = json.loads((tables/"coverage.jsonl").read_text().splitlines()[0])
     assert coverage["statuses"]=={"pending":1}
     assert coverage["par2"] is None
+    runner.execute([job],"p")
+    original, retry, _ = run.journal(tmp_path,"runs")[1]
+    assert original==row and retry["supersedes"]==row["run_id"] and retry["attempt"]==2
+    assert retry["termination"]["status"]=="complete"
+    assert report.generate(tmp_path,"main")[1]["statuses"]=={"verified_complete":1}
+
+
+def test_second_infrastructure_error_stops(tmp_path,solver,reservation):
+    cfg, job, calls = solver
+    observed = encode(dict(wall_ns=None))
+    (reservation/"observed.json").write_bytes(observed)
+    runner = run.Campaign(cfg,"main")
+    retry = runner.invoke(job,"p")
+    (tmp_path/retry["exec"]["cwd_ref"]/"observed.json").write_bytes(observed)
+    with pytest.raises(RuntimeError,match="unresolved infrastructure failure"):
+        runner.check(retry)
+    with pytest.raises(RuntimeError,match="unresolved infrastructure failure"):
+        run.Campaign(cfg,"main").invoke(job,"p")
+    assert calls==["--strpm-simd"]
+    assert [r["termination"]["status"] for r in run.journal(tmp_path,"runs")[1]]==["infrastructure_error"]*2
+
+
+def test_checker_retry_limit_survives_rq4_restart(tmp_path,solver,monkeypatch):
+    cfg, job, _ = solver
+    jobs = [dict(plan.job("p","main","rq4",job["input"],job["arm"],rep,15),order=rep)
+            for rep in range(2)]
+    fixture_guard = run.run_guard
+    def solver_only(work, request):
+        if request["stdout"] != "audit-result.json":
+            fixture_guard(work, request)
+    monkeypatch.setattr(run,"run_guard",solver_only)
+
+    with pytest.raises(ValueError,match="runner failure"):
+        run.Campaign(cfg,"main").execute(jobs,"p")
+    for _ in range(2):
+        with pytest.raises(RuntimeError,match="unresolved infrastructure failure"):
+            run.Campaign(cfg,"main").execute(jobs,"p")
+    checks = [r for r in run.journal(tmp_path,"runs")[1] if r["stage"]=="checker"]
+    assert [r["termination"]["status"] for r in checks]==["infrastructure_error"]*2
+    assert checks[0]["parent_run_id"]!=checks[1]["parent_run_id"]
 
 
 def test_first_measured_trial_after_interruption(tmp_path,solver,reservation):
@@ -534,13 +583,27 @@ def test_watchdog_reap(tmp_path,solver,reservation,file,contents,empty):
     assert "strpm-simd 0/1" in (tables/"rq1-K.svg").read_text()
 
 
+@pytest.mark.parametrize("conversion,leaf,cap", [(False,2,"2304M"), (True,4,"4352M")])
+def test_guard_scope_limit(tmp_path,monkeypatch,conversion,leaf,cap):
+    limits = plan.limits(15,conversion)
+    assert limits["memory_max_bytes"]==leaf*GIB
+    assert limits["scope_memory_max_bytes"]==leaf*GIB+256*1024**2
+    def fake_popen(argv,**kwargs):
+        assert argv[:-2]==["systemd-run","--user","--scope","-q","--slice=experiments.slice",
+                           "-p",f"MemoryMax={cap}","-p","TasksMax=64","-p","OOMPolicy=continue",
+                           "nice","-n","19","taskset","-c","0"]
+        return SimpleNamespace(wait=lambda timeout: 0)
+    monkeypatch.setattr(subprocess,"Popen",fake_popen)
+    run.run_guard(tmp_path,dict(limits=limits,lock_fd=0))
+
+
 @pytest.mark.parametrize("controllers", ["cpu memory pids", "cpuset cpu io memory pids"])
 def test_guard_optional_cpuset(tmp_path,monkeypatch,controllers):
     from paper_bench import guard
     scope = tmp_path/"scope"
     scope.mkdir()
     limits = plan.limits(1)
-    (scope/"memory.max").write_text(str(limits["memory_max_bytes"]))
+    (scope/"memory.max").write_text(str(limits["scope_memory_max_bytes"]))
     (scope/"pids.max").write_text("64")
     (scope/"cgroup.controllers").write_text(controllers)
     if "cpuset" in controllers:
@@ -563,6 +626,7 @@ def test_guard_optional_cpuset(tmp_path,monkeypatch,controllers):
     monkeypatch.setattr(os,"sched_getaffinity",lambda pid: {0})
     monkeypatch.setattr(os,"access",lambda path,mode: path == scope/"measured"/"cgroup.kill")
     group, config = guard.setup(limits,tmp_path)
+    assert read(group/"memory.max")==str(limits["memory_max_bytes"])
     assert read(scope/"cgroup.subtree_control").split() == ["+"+k for k in sorted(controllers.split())]
     assert (effective in reads) == ("cpuset" in controllers)
     if "cpuset" in controllers:

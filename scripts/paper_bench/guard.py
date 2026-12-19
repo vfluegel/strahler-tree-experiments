@@ -51,13 +51,14 @@ def snapshot(group):
 def setup(limits, parent):
     scope = CG / read(Path("/proc/self/cgroup")).split("0::/")[1]
     memory = str(limits["memory_max_bytes"])
+    scope_memory = limits["scope_memory_max_bytes"]
     if scope.parent != Path(parent) or os.sched_getaffinity(0) != {0}:
         raise RuntimeError("capped scope or affinity mismatch")
     available = (scope/"cgroup.controllers").read_text().split()
     missing = {"memory", "pids"}.difference(available)
     if missing:
         raise RuntimeError(f"missing required cgroup controllers: {', '.join(sorted(missing))}")
-    if read(scope/"memory.max") != memory or read(scope/"pids.max") != "64":
+    if read(scope/"memory.max") != str(scope_memory) or read(scope/"pids.max") != "64":
         raise RuntimeError("capped scope limits mismatch")
     control, group = scope/"supervisor", scope/"measured"
     control.mkdir()
@@ -83,7 +84,7 @@ def setup(limits, parent):
                                                  "cpuset.cpus.effective")} for a in group.parents if a.is_relative_to(CG)}
     for ancestor, settings in ancestors.items():
         cap = settings["memory.max"]
-        if cap and cap != "max" and int(cap) < int(memory):
+        if cap and cap != "max" and int(cap) < scope_memory:
             raise RuntimeError(f"insufficient memory limit at {ancestor}")
     config = dict(values=values, ancestors=ancestors, controllers=available, affinity=[0])
     if "cpuset" not in wanted:

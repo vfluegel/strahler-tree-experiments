@@ -71,8 +71,9 @@ The harness checks affinity and leaf limits before exec but cannot prove exclusi
 Use a dedicated Linux service with another CPU for supervision, delegated cgroup v2 memory
 and pids controllers, the user bus and `~/.local/bin/capped`. Without cpuset delegation,
 the guard records `cpuset: "unavailable"` and relies on the stopped child’s verified
-affinity to CPU 0. The guard inherits the
-global lock through reap. The launcher uses `capped -m 2G -t 64 taskset -c 0` (4G for Knor).
+affinity to CPU 0. The guard inherits the global lock through reap. The launcher sets
+`OOMPolicy=continue` on the systemd scope and leaves 256 MiB above the 2 GiB leaf limit
+(4 GiB for Knor) so the guard survives a leaf OOM and records it. The header records both limits.
 The measured leaf has zero swap, group OOM and a CPU quota when available. The guard checks
 wall and aggregate CPU. The outer watchdog kills the scope and waits at most five more seconds.
 Overshoot uses the child’s release time and stays null without a measured interval.
@@ -175,7 +176,9 @@ python3 scripts/paper_bench "$cfg" tables
 
 Both `prepare` and phase resume retry `missing_input`. Restore missing sources to allow the
 solver plan to freeze. Captures resume at the check pass. Replay labels are idempotent and
-cannot promote a failed first check. Interrupted jobs can retry. RQ4 restarts an incomplete block
+cannot promote a failed first check. Interrupted jobs can retry. An `infrastructure_error` stays in
+the journal and does not count as a trial. Resume retries the job once and stops on a second
+infrastructure error. RQ4 restarts an incomplete block
 with a new warm-up and all three or five rounds. After following `supersedes`, only a complete
 block from one session contributes matched medians. `split_blocks` lists excluded blocks.
 Original observations remain in the journal and the points or exclusions table.
