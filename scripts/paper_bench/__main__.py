@@ -8,7 +8,7 @@ import signal
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from paper_bench import digest, encode, freeze, inputs, plan, report, require, run, sha
+from paper_bench import digest, encode, freeze, inputs, plan, report, require, run
 
 
 def decision(root, path):
@@ -85,11 +85,12 @@ def run_phase(args, cfg, root, campaign):
         show_plan(cfg,root,schedule,digest(schedule))
         return
     plan_id = freeze(root/f"{phase}-plan.json",schedule)
-    for key in sorted({job["input"]["pg_sha256"] for job in schedule["jobs"]}):
-        require(sha(root/"inputs"/key) == key, f"changed PG {key}")
+    receipt = root/f"{phase}-preflight.json"
+    if run.read_json(receipt) != plan_id:
+        campaign.reserve(cfg["check_seconds"])
+        run.preflight(cfg["paths"], schedule["jobs"], root, (run.CAPPED, "-m", "2G", "taskset", "-c", "0"))
+        freeze(receipt, plan_id)
     for job in schedule["jobs"]:
-        if args.rq and job["rq"] != args.rq:
-            continue
         row = campaign.invoke(job,plan_id)
         audit = campaign.check(row)
         if pilot:
@@ -121,14 +122,14 @@ def main():
         args.phase = args.action
     if args.action=="resume":
         args.action = args.phase
-    require(not args.rq or args.action in ("main","handoffs"), "--rq is a main execution filter")
+    require(not args.rq or args.action=="handoffs", "--rq requires handoffs")
     require(not args.replay or args.action=="check", "--replay requires check")
     cfg = json.loads(args.config.read_bytes())
     for section, fields in [(cfg, ("results","cache","benchmarks")), (cfg["paths"], cfg["paths"])]:
         for field in fields:
             section[field] = str(Path(section[field]).expanduser().resolve())
     root = Path(cfg["results"])
-    run.preflight(next(p for p in (root,*root.parents) if p.exists()),cfg)
+    run.validate_config(next(p for p in (root,*root.parents) if p.exists()),cfg)
     require(not root.is_relative_to("/tmp"), "no results in /tmp")
     root.mkdir(exist_ok=True,parents=True)
     with (root/"lock").open("a") as lock:
@@ -137,8 +138,10 @@ def main():
             start = run.controller_ns()
             if args.action=="handoffs":
                 rows = report.joined(root,args.phase)
-                for item in report.handoffs(r for r in rows if not args.rq or r["rq"]==args.rq):
+                counts = report.handoffs(r for r in rows if not args.rq or r["rq"]==args.rq)
+                for item in counts:
                     print(json.dumps(item,sort_keys=True))
+                require(not any(c["route_unknown"] for c in counts), "verified SIMD route unknown")
             else:
                 print(report.generate(root,args.phase)[0])
             run.append(run.journal(root,"events")[0],dict(type="debit",phase=args.phase,

@@ -100,7 +100,7 @@ def command(paths, arm, pg, work, series):
         info.update(solver=arm, algorithm="conversion", native_verify=False)
     elif arm in OINK:
         options = ["-c", "ratio"] if arm == "strpm-simd" else []
-        argv = [paths["oink"], "--solver", arm, *options, "-w", "1", "--no", "-v",
+        argv = [paths["oink"], "--"+arm, *options, "-w", "1", "--no", "-v",
                 "-o", str(work / "solution.part"), str(pg)]
         info.update(solver="oink", algorithm=arm, policy="ratio" if options else "")
     else:
@@ -114,19 +114,19 @@ def command(paths, arm, pg, work, series):
         if arm != "Z":
             backend = "simd" if pm else "dirty"
             policy = "skip-chain-tab" if pm or method == "Y0" else "skip-chain-scc"
-            shave, floors, pair = True, pm, None
+            shave, pair = True, None
             if series.startswith("rq4"):
                 backend = args[0]
                 if len(args) == 3:
                     pair = args[1:]
             elif args and args[0].isdigit():
-                pair, shave, floors = args, False, False
+                pair, shave = args, False
             elif args:
                 policy, mode = args
-                shave, floors = mode == "on", False
+                shave = mode == "on"
             env["STRAHLER_" + solver.upper() + "_BACKEND"] = backend
             env["STRAHLER_BACKEND_REPORT"] = "1"
-            info.update(backend_request=backend, iter_shave=shave, prefix_floors=floors)
+            info.update(backend_request=backend, iter_shave=shave)
             if not pm:
                 argv.append(f"--max-host-leaves={LEAVES}")
                 info.update(leaf_cap=LEAVES)
@@ -137,10 +137,9 @@ def command(paths, arm, pg, work, series):
             else:
                 argv.append("--search="+policy)
                 info.update(host_mode="search", policy=policy)
-            argv.append("--iter-shave" if shave else "--no-iter-shave")
-            if pm:
-                argv.append("--prefix-floors" if floors else "--no-prefix-floors")
-                if pair and shave:
+            if shave:
+                argv.append("--iter-shave")
+                if pm and pair:
                     argv.append("--repeat-fixed")
                     info.update(repeat_fixed=True)
         argv.append(str(pg))

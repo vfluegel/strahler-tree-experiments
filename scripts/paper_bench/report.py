@@ -65,6 +65,8 @@ def joined(root, phase):
             row.update(classification="quarantined", status="disagreement")
             continue
         row["classification"] = "verified_"+status
+        if row["arm"] in SIMD and result.get("handoff") is None:
+            row.update(status="route_unknown", classification="route_unknown")
         answer = row["input"].get("original_answer")
         if answer and result["start_winner"] is not None:
             evidence["start_match"] = "agree" if result["start_winner"] == int(answer=="false") else "dispute"
@@ -107,7 +109,8 @@ def handoffs(rows):
         c["missing_final_budget"] += int(result.get("final_k") is None or
                                          r["arm"]=="strpm-simd" and result.get("final_t") is None)
         c["verified_pm_only"] += int(result.get("dispatch")=="PM-only" and r["classification"]=="verified_complete")
-        c["unverified"] += int(r["classification"] != "verified_complete")
+        c["route_unknown"] += int(r["classification"] == "route_unknown")
+        c["unverified"] += int(r["classification"] not in ("verified_complete", "route_unknown"))
     return [dict(set=s,arm=a,**c) for (s,a),c in sorted(counts.items())]
 
 
@@ -183,8 +186,8 @@ def pilot(rows, ranks=()):
         if len(group) != 3:
             continue
         attempted += 1
-        crosses = {t:len({success(r) and wall(r)<=t for r in group})>1 for t in (5,10,15)}
-        flips += crosses[15]
+        crosses = {str(t):len({success(r) and wall(r)<=t for r in group})>1 for t in (5,10,15)}
+        flips += crosses["15"]
         info = dict(set=s,arm=a,key=g,crossings=crosses,run_ids=[r["run_id"] for r in group])
         if all(success(r) and wall(r)>0 for r in group):
             times = list(map(wall,group))
@@ -208,9 +211,8 @@ def pilot(rows, ranks=()):
     timeouts = sum(wall(r)>15 or r["status"]=="timeout" for r in initial)
     rescues = sum(success(r) and 15<wall(r)<=20 for r in initial)
     p90 = quantile(relative,.9)
-    blocked = [r["run_id"] for r in rows if r["classification"] in ("quarantined","native_only")
-               or r["status"] in ("native_check_failed","infrastructure_error","invalid_output")
-               or success(r) and r["arm"] in SIMD and r["result"].get("handoff") is None]
+    blocked = [r["run_id"] for r in rows if r["classification"] in ("quarantined","native_only","route_unknown")
+               or r["status"] in ("native_check_failed","infrastructure_error","invalid_output")]
     return dict(triples=triples,eligible=len(deviations)//3,attempted_triples=attempted,occupancy=occupancy,
                 timeout20=sum(r["status"]=="timeout" for r in initial),
                 status_flips=flips,p90_relative=p90,delta=max(log(1.05),quantile(deviations,.9) or 0),

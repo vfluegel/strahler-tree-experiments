@@ -236,8 +236,9 @@ def valid_word(word, k, t):
 def pm_pass(graph, domain, p, tree, depth, fixed):
     params = tree["parameters"]
     k, t = params["k"], params["t"]
+    # Strahler search can initialize the unused succinct bit budget to one.
     require(1 <= k <= depth+1 and t >= 0 and params["depth"] == depth and
-            params["bits"] == 0 and not ids(tree["shaved"]), "PM host or initial shaving")
+            params["bits"] in (0, 1) and not ids(tree["shaved"]), "PM host or initial shaving")
     if fixed:
         require((k, t) == (min(depth+1, fixed[0]), fixed[1]), "PM clipping")
     ranks = {}
@@ -408,6 +409,10 @@ def audit(pg, output, spec, directory, knor=False):
         for v, (q, p, edges) in graph.items():
             graph[v] = mapping[q], p, edges
         winners, passes = certificates(graph, meta, doc, spec)
+        if start := spec.get("native_start"):
+            v = start["id"]
+            require(v in graph and ("even", "odd", "unresolved")[winners.get(v, 2)] == start["winner"],
+                    "native start disagrees with certified partition")
     (directory/"passes.json").write_text(json.dumps(passes))
     checksum = hashlib.sha256()
     with (directory/"partition").open("wb") as stream:
@@ -429,6 +434,8 @@ if __name__ == "__main__":
         print(json.dumps(audit(Path(request["pg"]), Path(request["output"]), request["exec"],
                                Path.cwd(), request["knor"])))
     except MissingEvidence as error:
-        sys.exit(f"unsupported certificate evidence: {error}")
+        print(f"unsupported certificate evidence: {error}", file=sys.stderr)
+        sys.exit(3)
     except (ValueError, KeyError, TypeError, IndexError, AttributeError) as error:
-        sys.exit(f"invalid certificate: {error}")
+        print(f"invalid certificate: {error}", file=sys.stderr)
+        sys.exit(2)

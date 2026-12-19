@@ -12,22 +12,25 @@ def dispatch(arm, log, n):
                     final_k=None, final_t=None, handoff=None)
     if arm not in SIMD:
         return evidence
-    pairs = re.findall(r"\bk\s*=\s*(\d+)\s*,\s*t\s*=\s*(\d+)", log, re.I)
-    succinct = re.findall(r"after (?:even|odd)\s+with k=(\d+),.*? (\d+) unsolved left", log)
-    handed = re.search(r"falling back to (?:tangle learning|TL)|hand(?:ing|ed)? (?:off )?.*?\bTL\b|\bTL handoff\b",
-                       log, re.I)
-    solved = re.search(r"solved with k\s*=\s*\d+,\s*t\s*=\s*\d+", log, re.I)
-    if pairs:
-        evidence.update(final_k=int(pairs[-1][0]), final_t=int(pairs[-1][1]))
-    if arm == "sspm-simd":
-        solved = succinct and succinct[-1][1] == "0"
-        if succinct:
-            evidence.update(final_k=int(succinct[-1][0]), pm_passes=len(succinct))
+    residual = None
+    if arm == "strpm-simd":
+        handed = re.search(r"(\d+) vertices unsolved; falling back to tangle learning\.", log)
+        if handed:
+            residual = int(handed[1])
+        solved = re.search(r"\bSolved with k = (\d+), t = (\d+)\b", log)
+        if solved:
+            evidence.update(final_k=int(solved[1]), final_t=int(solved[2]))
+    else:
+        handed = "sspm-simd exhausted its bit budget, falling back to tangle learning." in log
+        passes = re.findall(r"after (?:even|odd)\s+with k=(\d+),.*? (\d+) unsolved left", log)
+        if passes:
+            evidence.update(final_k=int(passes[-1][0]), pm_passes=len(passes))
+            residual = int(passes[-1][1])
+        solved = re.search(r"\bsolved with \d+ lifts, \d+ lift attempts, max l (\d+)\.", log)
+        if solved:
+            evidence.update(final_k=int(solved[1]))
     if handed:
-        size = re.findall(r"(\d+) vertices unsolved|residual(?: size)?[ :=]+(\d+)", log, re.I)
-        residual = int("".join(size[-1])) if size else int(succinct[-1][1]) if succinct else None
-        edges = re.search(r"residual.*?\b(\d+) edges", log, re.I)
-        evidence.update(handoff=True, handoff_n=residual, handoff_m=int(edges[1]) if edges else None,
+        evidence.update(handoff=True, handoff_n=residual,
                         dispatch="whole-game TL" if residual == n else "residual TL" if residual else "unknown")
     elif solved:
         evidence.update(dispatch="PM-only", handoff=False, handoff_n=0, handoff_m=0)
@@ -36,7 +39,7 @@ def dispatch(arm, log, n):
     return evidence
 
 
-def classify(observed, err, stage):
+def classify(observed, diagnostic, stage, solver=None):
     code = observed.get("code")
     oom = bool(observed.get("events_delta", {}).get("oom_kill"))
     hit = observed.get("killed") == "timeout" or observed.get("overshoot_ns", 0) > 0
@@ -47,28 +50,20 @@ def classify(observed, err, stage):
         status = "timeout"
     elif oom:
         status = "oom"
-    elif code is None or observed.get("errno") or re.search("no space left|disk quota|file too large", err, re.I):
+    elif code is None or observed.get("errno"):
         status = "infrastructure_error"
     elif not code:
         status = "complete"
-    elif re.search("failed to allocate|bad_alloc|out of memory|cannot allocate", err, re.I):
-        status = "allocation_failed"
+    elif code < 0:
+        status = "crash"
     elif stage == "conversion":
         status = "conversion_error"
-    elif stage == "checker" and "invalid certificate:" in err:
-        status = "independent_check_failed"
-    elif re.search("verification (failed|error)|failed to verify", err, re.I):
-        status = "native_check_failed"
-    elif re.search("host .*exceed|leaf budget|host limit", err, re.I):
-        status = "host_limit"
-    elif "search exhausted" in err:
-        status = "schedule_exhausted"
-    elif "unsupported" in err:
-        status = "unsupported"
-    elif "pars" in err.lower():
-        status = "invalid_input"
+    elif stage == "checker":
+        status = {2:"independent_check_failed", 3:"unsupported"}.get(code, "crash")
+    elif solver == "oink":
+        status = "invalid_input" if code == 255 and "parsing error:" in diagnostic else "crash"
     else:
-        status = "crash"
+        status = {2:"infrastructure_error", 3:"invalid_input", 5:"infrastructure_error"}.get(code, "crash")
     return dict(status=status, reason=status, failed_phase=stage if status != "complete" else None,
                 exit_code=code if code is not None and code >= 0 else None,
                 signal=-code if code is not None and code < 0 else None, errno=observed.get("errno"),
@@ -81,17 +76,6 @@ def native(row, work, stdout, err):
     result, term, g = row["result"], row["termination"], row["input"]
     result.update(dispatch(row["arm"], log+"\n"+err, g["n"]))
     result["partial_stream"] = term["status"] != "complete"
-    if not oink:
-        stats = []
-        for line in err.splitlines():
-            if line.startswith(("even:", "odd:", "iter-shave:", "lifting", "scc-rank:", "AD reach ", "PM ")):
-                fields = {k:int(v) for k,v in re.findall(r"\b(\w+)=(\d+)\b(?!\.)",line)}
-                if {"depth", "k", "t"} <= fields.keys():
-                    fields["packed_range"] = (0 < fields["depth"] < 32767 and
-                                              2 <= fields["k"] <= min(9,fields["depth"]+1) and fields["t"] <= 7)
-                stats.append(dict(line=line, fields=fields))
-        (work/"native-stats.json").write_text(json.dumps(stats))
-        result["native_stats_ref"] = "native-stats.json"
     result["timing_parts_ns"] = {name: round(float(value)*NS) for name, value in
         re.findall(r"(parsing|solving|verification|preprocessing) took (\d+(?:\.\d+)?) sec", log)}
     result["backend_counts"] = dict(Counter(re.findall(r"(?:PM strahler backend |AD reach )([\w-]+)", err))) or None
@@ -101,11 +85,13 @@ def native(row, work, stdout, err):
     if term["status"] != "complete":
         return
     if oink:
-        ok = "solution verified (" in log and f'{g["n"]} nodes and {g["m"]} edges' in log
-        proof = work/"solution.part"
-        complete = True
+        ok = ("List of solvers:" not in log and "solution verified (" in log and
+              f'{g["n"]} nodes and {g["m"]} edges' in log)
+        proof, complete = work/"solution.part", True
     else:
-        ok = bool(re.search(r"start: vertex=\d+ winner=(?:odd|even|unresolved)", err))
+        ok = re.search(r"^start: vertex=(\d+) winner=(odd|even|unresolved)$", err, re.M)
+        if ok:
+            result["native_start"] = dict(id=int(ok[1]), winner=ok[2])
         proof = stdout
         states = re.findall(r"\bresult=(partial|complete)\b", err)
         complete = bool(states and states[-1] == "complete")
@@ -120,6 +106,8 @@ def native(row, work, stdout, err):
 
 
 def conversion(game, term):
+    if term["status"] not in ("complete", "conversion_error"):
+        return
     name = game.get("acceptance")
     if name == "":
         term.update(status="malformed_ehoa", reason="invalid HOA header")

@@ -66,10 +66,13 @@ def test_grid_alias_and_controls():
 def test_frozen_commands(tmp_path):
     def command(arm,study="rq1"):
         return plan.command(PATHS,arm,"/a b.pg",tmp_path,study)
-    assert command("strpm-simd")["argv"]==["/oink","--solver","strpm-simd","-c","ratio","-w","1",
+    assert command("strpm-simd")["argv"]==["/oink","--strpm-simd","-c","ratio","-w","1",
                                             "--no","-v","-o",str(tmp_path/"solution.part"),"/a b.pg"]
+    for arm in plan.OINK:
+        assert command(arm)["argv"][1]=="--"+arm
     assert "-c" not in command("sspm-simd")["argv"]
     assert "strpm" not in plan.RQ1
+    assert command("P0")["argv"][-3:-1]==["--search=skip-chain-tab","--iter-shave"]
     assert command("P0")["env"]["STRAHLER_PM_BACKEND"]=="simd"
     assert command("A0")["env"]["STRAHLER_AD_BACKEND"]=="dirty"
     assert command("Y0")["env"]["STRAHLER_AD_BACKEND"]=="dirty"
@@ -77,8 +80,8 @@ def test_frozen_commands(tmp_path):
     for a in plan.shaving():
         assert command(a,"rq3")["backend_request"] in ("dirty","simd")
     assert command("P.scalar.1.0","rq4-1-0")["argv"][-2]=="--repeat-fixed"
-    assert command("A.2.7","rq2")["argv"][-5:-1]==["--max-host-leaves=18446744073709551615",
-                                                    "--tree-k=2","--tree-t=7","--no-iter-shave"]
+    assert command("A.2.7","rq2")["argv"][-4:-1]==["--max-host-leaves=18446744073709551615",
+                                                    "--tree-k=2","--tree-t=7"]
     assert command("knor")["argv"]==["/knor","--print-game","/a b.pg"]
     assert plan.limits(60,True)["memory_max_bytes"]==4*GIB
 
@@ -135,7 +138,7 @@ def test_graph_and_conversion(tmp_path):
     (tmp_path/"knor.out").write_text("diagnostic")
     (tmp_path/"observed.json").write_text('{"code":0}')
     assert run.finish(tmp_path,tmp_path,row)["termination"]["status"]=="malformed_pg"
-    term = {}
+    term = {"status":"conversion_error"}
     outcome.conversion({"acceptance":"Buchi"},term)
     assert term["status"]=="unsupported_acceptance"
 
@@ -179,6 +182,8 @@ def test_pm_and_ad(tmp_path):
         path = tmp_path/"proof"
         path.write_bytes(encode(doc))
         assert check.audit(pg,path,spec,tmp_path)["even"]==10
+        with pytest.raises(ValueError,match="native start"):
+            check.audit(pg,path,dict(spec,native_start=dict(id=1,winner="odd")),tmp_path)
         if arm=="P0":
             doc["rounds"][0]["trees"][0]["attracted"]=[]
         else:
@@ -206,9 +211,13 @@ def test_prefix_top_chain_clipping():
 
 def test_outcomes_and_journal(tmp_path):
     for obs,err,expected in [({"code":-9},"","crash"),({"code":0,"killed":"timeout"},"","timeout"),
-            ({"code":-9,"events_delta":{"oom_kill":1}},"","oom"),({"code":6},"failed to allocate","allocation_failed"),
+            ({"code":-9,"events_delta":{"oom_kill":1}},"","oom"),({"code":3},"line 2","invalid_input"),
             ({},"","infrastructure_error")]:
         assert outcome.classify(obs,err,"solver")["status"]==expected
+    assert outcome.classify({"code":255},"parsing took 1 sec.","solver","oink")["status"]=="crash"
+    term = outcome.classify({"code":-11},"","conversion")
+    outcome.conversion({"acceptance":"Buchi"},term)
+    assert term["status"]=="crash" and term["signal"]==11
     path = tmp_path/"runs.jsonl"
     path.write_bytes(b'{"id":1}\n{"torn"')
     new,rows = run.journal(tmp_path,"runs")
@@ -217,19 +226,26 @@ def test_outcomes_and_journal(tmp_path):
     assert run.journal(tmp_path,"runs")[1]==[dict(id=1),dict(id=2)]
     assert path.read_bytes().endswith(b'{"torn"')
     with pytest.raises(ValueError,match="permanent"):
-        run.preflight(Path("/tmp"),{})
+        run.validate_config(Path("/tmp"),{})
 
 
-def test_fake_solver_resume_and_tables(tmp_path,monkeypatch):
+@pytest.fixture
+def solver(tmp_path,monkeypatch):
     fake = tmp_path/"fake solver"
     fake.write_text("""#!/usr/bin/python3
 import pathlib,sys
-assert sys.argv[1:5]==["--solver","strpm-simd","-c","ratio"]
+arm = sys.argv[1]
+if arm=="--tl":
+    print("List of solvers:")
+    sys.exit(0)
 assert pathlib.Path(sys.argv[-1]).is_file()
 print("parity game with 2 nodes and 2 edges.")
-print("Solved with k = 2, t = 1")
+if arm=="--strpm-simd":
+    assert sys.argv[2:4]==["-c","ratio"]
+    print("Solved with k = 2, t = 1")
+print("solving took 0.000123 sec.")
 print("solution verified (2 strategies).")
-pathlib.Path(sys.argv[sys.argv.index("-o")+1]).write_text("paritysol 2;\\n0 0 0;\\n1 1 1;\\n")
+if arm!="--npp": pathlib.Path(sys.argv[sys.argv.index("-o")+1]).write_text("paritysol 2;\\n0 0 0;\\n1 1 1;\\n")
 """)
     fake.chmod(0o755)
     invocations = []
@@ -255,9 +271,24 @@ pathlib.Path(sys.argv[sys.argv.index("-o")+1]).write_text("paritysol 2;\\n0 0 0;
     g = inputs.validate(tmp_path,dict(set="K",key="test",family="test",original_answer="false"),path)
     job = plan.job("p","main","rq1",g,"strpm-simd",0,15)
     job.update(order=0,previous_arm=None)
+    return cfg,job,invocations
+
+
+def test_preflight(solver,tmp_path):
+    cfg, job, _ = solver
+    run.preflight(cfg["paths"],[job,job],tmp_path)
+    for arm in ("tl","npp"):
+        with pytest.raises(ValueError,match="preflight"):
+            run.preflight(cfg["paths"],[job,dict(job,arm=arm)],tmp_path)
+
+
+def test_fake_solver_resume_and_tables(tmp_path,solver):
+    cfg,job,invocations = solver
+    fake = Path(cfg["paths"]["oink"])
     runner = run.Campaign(cfg,"main")
     row = runner.invoke(job,"p")
     assert row["termination"]["status"]=="complete"
+    assert row["result"]["timing_parts_ns"]["solving"]==123000
     runner = run.Campaign(cfg,"main")
     assert runner.invoke(job,"p")==row
     runner.check(row)
@@ -284,6 +315,7 @@ def test_decision_rules():
                              warmup=False,repetition=rep,run_id=str((i,rep)),status="complete",
                              classification="verified_complete",observed=dict(wall_ns=NS)))
     assert not report.pilot(rows)["diagnose"]
+    assert digest(report.pilot(rows))==digest(json.loads(encode(report.pilot(rows))))
     rows[0]["observed"]["wall_ns"]=16*NS
     assert report.pilot(rows)["diagnose"]
     rows[3]["observed"]["wall_ns"]=20*NS
@@ -355,18 +387,11 @@ def test_plan_only_reference_import(tmp_path,capsys):
     assert schema["properties"]["schema"]["const"]==run.SCHEMA
 
 
-def test_backend_stats_and_limits(tmp_path):
-    work = tmp_path/"attempts"/"test"
-    work.mkdir(parents=True)
-    stats = ["PM strahler backend scalar","PM strahler backend simd"]
-    stats.extend(f"even: k={k} t={t} depth={d} lifts=3 attempts=4" for k,t,d in
-                 [(1,0,1),(2,0,1),(9,7,32766),(9,8,32766),(10,1,16),(2,1,32767)])
+def test_backend_stats(tmp_path):
     row = dict(input=dict(n=2),arm="P0",exec=dict(solver="pm"),result={},termination=dict(status="timeout"))
-    outcome.native(row,work,work/"result.json.part","\n".join(stats))
-    assert row["result"]["backend_counts"]==dict(scalar=1,simd=1)
-    assert row["result"]["partial_stream"] and row["result"]["lifts"]==18
-    lines = json.loads((work/"native-stats.json").read_bytes())
-    assert [r["fields"]["packed_range"] for r in lines[2:]]==[False,True,True,False,False,False]
+    outcome.native(row,tmp_path,tmp_path/"stdout","PM strahler backend simd\neven: lifts=3 attempts=4")
+    assert row["result"]["backend_counts"]==dict(simd=1)
+    assert row["result"]["partial_stream"] and row["result"]["lifts"]==3
 
 
 def test_nondeterministic_process_settings():

@@ -12,10 +12,11 @@ import re
 import subprocess
 import sys
 import time
+import tempfile
 import zipfile
 
 from . import GIB, HERE, NS, ROOT, digest, encode, freeze, publish, require, sha, sync
-from . import guard, inputs, outcome, plan
+from . import check, guard, inputs, outcome, plan
 from .outcome import read_json
 
 CAPPED = Path.home()/".local/bin/capped"
@@ -68,7 +69,7 @@ def provenance(config):
     for key in ("library", "knor", "oink", "upstream"):
         require(re.fullmatch("[0-9a-f]{40}", config["commits"][key]), f"full {key} commit required")
     require(config["commits"]["knor"] == "9910afe5c31c4595381965ed3236762dd7653609", "Knor commit")
-    harness = {p.name: sha(p) for p in [*HERE.glob("*.py"), HERE.parent/"gen_keiren.py", HERE.parent/"gen_decomp.py"]}
+    harness = {p.name: sha(p) for p in [*HERE.glob("*.py"), HERE.parent/"gen_keiren.py"]}
     attachments = {}
     for name in config.get("build_records", []):
         source = Path(name).expanduser()
@@ -82,7 +83,7 @@ def provenance(config):
                 limits=dict(solver=plan.limits(15), knor=plan.limits(60,True), pilot=plan.PILOT, total=plan.CEILING))
 
 
-def preflight(root, config):
+def validate_config(root, config):
     require(not root.is_relative_to("/tmp"), "results must be on permanent disk")
     fs = subprocess.check_output(["stat", "-f", "-c", "%T", root], text=True).strip()
     require(fs not in ("tmpfs", "ramfs"), "results filesystem is memory backed")
@@ -91,6 +92,37 @@ def preflight(root, config):
     require(config["check_seconds"] > 0 and config["disk_reserve_bytes"] > 0
             and config["guard_seconds"] > 0 and config.get("prior_cpu_seconds", 0) >= 0,
             "positive reserves required")
+
+
+def preflight(paths, jobs, root, launcher=()):
+    """Exercise each distinct solver argv/environment on the same tiny PG."""
+    pg = ROOT/"tests/games/split_winners.pg"
+    meta = check.read_pg(pg, load=False)[2]
+    seen = set()
+    with tempfile.TemporaryDirectory(dir=root) as directory:
+        work = Path(directory)
+        for arm, series in dict.fromkeys((j["arm"], j["series"]) for j in jobs):
+            spec = plan.command(paths, arm, pg, work, series)
+            argv = [*launcher, "env", "-i", *(f"{k}={v}" for k,v in spec["env"].items()), *spec["argv"]]
+            if tuple(argv) in seen:
+                continue
+            seen.add(tuple(argv))
+            proof = work/"solution.part"
+            proof.unlink(missing_ok=True)
+            stdout = work/"stdout"
+            with stdout.open("wb") as out:
+                proc = subprocess.run(argv, cwd=work, stdin=subprocess.DEVNULL, stdout=out,
+                                      stderr=subprocess.PIPE, timeout=8, text=True)
+            term = outcome.classify({"code":proc.returncode}, "", "solver", spec["solver"])
+            row = dict(input=meta, arm=arm, exec=spec, result={}, checks={}, termination=term)
+            outcome.native(row, work, stdout, proc.stderr)
+            require(term["output_complete"], f"preflight {arm}: {term['status']} {proc.stderr}")
+            spec["native_start"] = row["result"].get("native_start")
+            audit = check.audit(pg, proof if arm in plan.OINK else stdout, spec, work)
+            require(audit["complete"] and row["result"]["complete"], f"preflight {arm}: incomplete solution")
+            if arm in plan.SIMD:
+                print(arm, row["result"]["dispatch"])
+    print(f"Preflight passed: {len(seen)} verified command vectors on {pg.name}")
 
 
 def run_guard(work, request):
@@ -129,7 +161,7 @@ def artifacts(root, work):
         key, size = sha(path), path.stat().st_size
         name, codec = path.name, "raw"
         if name in ("solution.part", "result.json.part", "err", "oink.log", "partition",
-                    "passes.json", "native-stats.json"):
+                    "passes.json"):
             codec = "gzip" if name != "partition" else "raw"
             target = root/"objects"/(key+(".gz" if codec == "gzip" else ""))
             target.parent.mkdir(exist_ok=True)
@@ -193,10 +225,9 @@ def finish(root, work, row, interrupted=False):
         observed["killed"] = "interrupted"
     observed.update(read_json(work/"exec-error.json", {}))
     err = (work/"err").read_text(errors="replace") if (work/"err").exists() else ""
-    diagnostic = err
-    if stage == "solver" and observed.get("code") and (work/"oink.log").exists():
-        diagnostic += (work/"oink.log").read_text(errors="replace")
-    term = outcome.classify(observed, diagnostic, stage)
+    solver = row.get("exec", {}).get("solver")
+    diagnostic = (work/"oink.log").read_text(errors="replace") if solver == "oink" and observed.get("code") == 255 else ""
+    term = outcome.classify(observed, diagnostic, stage, solver)
     result = row["result"]
     row.update(observed=observed, termination=term)
     stdout = work/row["stdout"]
@@ -210,8 +241,7 @@ def finish(root, work, row, interrupted=False):
         result[ref] = str(((work/"solution.part") if ref == "solution_ref" else stdout).relative_to(root))
     elif stage == "conversion":
         result.update(acceptance=g["acceptance"], stdout_sha256=sha(stdout) if stdout.exists() else None)
-        if term["status"] not in ("infrastructure_error","interrupted","timeout","oom"):
-            outcome.conversion(g, term)
+        outcome.conversion(g, term)
         if term["status"] == "complete":
             try:
                 part = work/"game.part"
@@ -243,7 +273,7 @@ def finish(root, work, row, interrupted=False):
                   "write_bytes","events_delta","cpu_stat_delta"):
         observed.setdefault(field,None)
     row["artifacts"] = artifacts(root, work)
-    for field in ("solution_ref","cert_ref","stats_ref","native_stats_ref","partition_ref","passes_ref"):
+    for field in ("solution_ref","cert_ref","stats_ref","partition_ref","passes_ref"):
         if result.get(field):
             result[field] = row["artifacts"].get(Path(result[field]).name, {}).get("path")
     publish(work/"terminal.json", encode(row))
@@ -318,7 +348,8 @@ class Campaign:
         if parent:
             verify_artifacts(root, parent)
             output = parent["result"].get("solution_ref") or parent["result"]["cert_ref"]
-            source = dict(parent["exec"], run_id=parent["run_id"], phase=parent["phase"])
+            source = dict(parent["exec"], run_id=parent["run_id"], phase=parent["phase"],
+                          native_start=parent["result"].get("native_start"))
             publish(work/"audit.json", encode(dict(pg=str(pg), output=str(root/output),
                                                   exec=source, knor=g["set"]=="S2")))
             spec = dict(solver="checker", algorithm="audit", argv=[cfg["paths"]["checker"], "-m",
