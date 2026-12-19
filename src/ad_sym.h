@@ -16,6 +16,9 @@ typedef struct {
 
 /* Thesis Algorithms 8/9. nullptr hosts selects Algorithm 8's implicit complete
  * n-ary trees; otherwise hosts[p] is player p's tree for Algorithm 9.
+ * Supplied root levels must match their players' parity and differ by one.
+ * The lower root must cover all active priorities and may exceed their
+ * maximum after shaving.
  * Restricted hosts yield certified dominions and an unresolved remainder,
  * rather than attributing the whole Theorem F separator to its player. */
 [[nodiscard]]

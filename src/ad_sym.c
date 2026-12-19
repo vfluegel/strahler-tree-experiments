@@ -783,6 +783,22 @@ sym_solve_trace(PGGame const *game, PGSet const *domain,
       memcpy(tree->nodes, host->nodes,
              tree->node_count * sizeof(tree->nodes[0]));
     }
+  }
+  /* Shaving can remove the highest priorities, but supplied hosts keep their
+   * roots. The lower root still identifies the player who moves first. */
+  uint64_t top = maximum;
+  if (hosts != nullptr) {
+    uint64_t const even = hosts[PG_EVEN].nodes[0].level;
+    uint64_t const odd = hosts[PG_ODD].nodes[0].level;
+    top = even < odd ? even : odd;
+    uint64_t const higher = even < odd ? odd : even;
+    if (higher - top != 1) {
+      sym_error(error, "symmetric host root levels must be adjacent");
+      goto failure;
+    }
+  }
+  for (size_t player = 0; player < 2; player++) {
+    ADLiftTree const *tree = state.tree + player;
     state.labels[player] =
         calloc(game->vertex_count == 0 ? 1 : game->vertex_count, sizeof(Label));
     if (state.labels[player] == nullptr ||
@@ -804,14 +820,6 @@ sym_solve_trace(PGGame const *game, PGSet const *domain,
         }
       }
     }
-  }
-  /* Shaving can remove the highest priorities, but supplied hosts keep their
-   * roots. The lower root still identifies the player who moves first. */
-  uint64_t top = maximum;
-  if (hosts != nullptr) {
-    uint64_t const even = hosts[PG_EVEN].nodes[0].level;
-    uint64_t const odd = hosts[PG_ODD].nodes[0].level;
-    top = even < odd ? even : odd;
   }
   /* The upper root has no highest-priority vertices. Its empty top attractor
    * must be moved before visiting its children (Lemma 8.2.1's call invariant).
