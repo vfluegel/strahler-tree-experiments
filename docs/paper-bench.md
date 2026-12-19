@@ -68,8 +68,10 @@ Knor’s own Oink `594c101`, Lace `a1e5428`, Sylvan `bab1de8` and ABC `806a996`.
 
 The operator keeps all other work off core 0 and records this in the provenance notes.
 The harness checks affinity and leaf limits before exec but cannot prove exclusivity.
-Use a dedicated Linux service with another CPU for supervision, delegated cgroup v2 memory,
-pids and cpuset controllers, the user bus and `~/.local/bin/capped`. The guard inherits the
+Use a dedicated Linux service with another CPU for supervision, delegated cgroup v2 memory
+and pids controllers, the user bus and `~/.local/bin/capped`. Without cpuset delegation,
+the guard records `cpuset: "unavailable"` and relies on the stopped child’s verified
+affinity to CPU 0. The guard inherits the
 global lock through reap. The launcher uses `capped -m 2G -t 64 taskset -c 0` (4G for Knor).
 The measured leaf has zero swap, group OOM and a CPU quota when available. The guard checks
 wall and aggregate CPU. The outer watchdog kills the scope and waits at most five more seconds.
