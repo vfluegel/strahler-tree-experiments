@@ -203,18 +203,6 @@ def outstanding(root, events, rows):
         yield work, row
 
 
-def reconcile(root, events, rows, path, log):
-    for work, row in outstanding(root, events, rows):
-        if row.get("status")=="not_started":
-            append(log, dict(type="not_started", phase=row["phase"], run_id=row["run_id"]))
-            continue
-        if "termination" not in row:
-            finish(root, work, row, interrupted=True)
-        verify_artifacts(root, row)
-        append(path, row)
-        rows.append(row)
-
-
 def finish(root, work, row, interrupted=False):
     stage, g, checks = row["stage"], row["input"], row["checks"]
     for field in ("raw_sha256","pg_sha256","prep_status","n","m","start_id"):
@@ -295,17 +283,24 @@ class Campaign:
         self.log, events = journal(root, "events")
         self.header = provenance(config)
         self.protocol = freeze(root/"header.json", self.header)
-        reconcile(root, events, self.rows, self.path, self.log)
+        for work, row in outstanding(root, events, self.rows):
+            if row.get("status")=="not_started":
+                append(self.log, dict(type="not_started", phase=row["phase"], run_id=row["run_id"]))
+                continue
+            if "termination" not in row:
+                finish(root, work, row, interrupted=True)
+            verify_artifacts(root, row)
+            append(self.path, row)
+            self.rows.append(row)
         for r in self.rows:
             require(r["protocol_sha256"] == self.protocol, "foreign journal entry")
             for art in r["artifacts"].values():
                 require((root/art["path"]).stat().st_size == art["bytes"], f"changed {art['path']}")
         self.last = {r["job_id"]: r for r in self.rows}
         self.debits = Counter(main=config.get("prior_cpu_seconds", 0)*NS)
-        charged = {e["run_id"] for e in events if e["type"]=="debit"}
-        for e in events:
-            if e["type"]=="debit" or e["type"]=="reserve" and e["run_id"] not in charged:
-                self.debits[e["phase"]] += e.get("cpu_ns", e.get("reserved_ns"))
+        charges = {e["run_id"]:e for e in events if e["type"] in ("reserve","debit")}
+        for e in charges.values():
+            self.debits[e["phase"]] += e.get("cpu_ns", e.get("reserved_ns"))
         self.previous = next((r["arm"] for r in reversed(self.rows) if r["stage"]=="solver"), None)
         append(self.log, dict(type="session", phase=phase, boot=guard.read(Path("/proc/sys/kernel/random/boot_id")),
                               utc=guard.utc(), protocol=self.protocol, session_id=self.session))

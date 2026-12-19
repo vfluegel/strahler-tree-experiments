@@ -8,10 +8,10 @@ from .plan import SIMD
 
 
 def dispatch(arm, log, n):
-    evidence = dict(dispatch="native other", handoff_n=None, handoff_m=None, pm_passes=None,
+    evidence = dict(dispatch="unknown", handoff_n=None, handoff_m=None, pm_passes=None,
                     final_k=None, final_t=None, handoff=None)
     if arm not in SIMD:
-        return evidence
+        return dict(evidence, dispatch="native other")
     residual = None
     if arm == "strpm-simd":
         progress = re.search(r"Trial [01] k = \d+, t = \d+ solved [1-9]", log)
@@ -19,8 +19,6 @@ def dispatch(arm, log, n):
         if handed:
             residual = int(handed[1])
         solved = re.search(r"\bSolved with k = (\d+), t = (\d+)\b", log)
-        if solved:
-            evidence.update(final_k=int(solved[1]), final_t=int(solved[2]))
     else:
         handed = "sspm-simd exhausted its bit budget, falling back to tangle learning." in log
         passes = re.findall(r"after (?:even|odd)\s+with k=(\d+),.*? (\d+) unsolved left", log)
@@ -29,15 +27,12 @@ def dispatch(arm, log, n):
             evidence.update(final_k=int(passes[-1][0]), pm_passes=len(passes))
             residual = int(passes[-1][1])
         solved = re.search(r"\bsolved with \d+ lifts, \d+ lift attempts, max l (\d+)\.", log)
-        if solved:
-            evidence.update(final_k=int(solved[1]))
     if handed:
-        label = "whole game" if residual == n and not progress else f"residual {residual} of {n}"
+        label = "whole game" if residual == n and not (progress or solved) else f"residual {residual} of {n}"
         evidence.update(handoff=True, handoff_n=residual, dispatch=label if residual is not None else "unknown")
     elif solved:
-        evidence.update(dispatch="PM-only", handoff=False, handoff_n=0, handoff_m=0)
-    else:
-        evidence.update(dispatch="unknown")
+        evidence.update(dispatch="PM-only", handoff=False, handoff_n=0, handoff_m=0,
+                        final_k=int(solved[1]), final_t=int(solved[2]) if arm=="strpm-simd" else None)
     return evidence
 
 
@@ -78,7 +73,8 @@ def classify(observed, diagnostic, stage, solver=None, acceptance=None):
     elif solver == "oink":
         status = "invalid_input" if code == 255 and "parsing error:" in diagnostic else "crash"
     elif re.search("failed to allocate|cannot allocate memory", diagnostic, re.I) or code == 4 and re.search(
-            r"--max-host-leaves|host tree is too large|leaves, more than the limit|within the leaf limit|budget_exhausted=yes", diagnostic):
+            r"--max-host-leaves|host tree is too large|more than (?:the limit|\d+ leaves)|"
+            r"within the leaf limit|budget_exhausted=yes", diagnostic):
         status = "resource_refused"
     else:
         status = {2:"infrastructure_error", 3:"invalid_input", 5:"infrastructure_error"}.get(code, "crash")

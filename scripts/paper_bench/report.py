@@ -38,11 +38,10 @@ def joined(root, phase, captures=False):
     solvers = [r for r in rows if r["stage"]=="solver"]
     verified = []
     for row in solvers:
-        audits = checks.get(row["run_id"], [])
-        check = next((r for r in audits if not r.get("replay") and
-                      r["termination"]["status"] != "interrupted"), None)
-        outcome = row["termination"]["status"]
-        row["status"] = outcome
+        row["export_bytes"] = sum(a["raw_bytes"] for k,a in row["artifacts"].items() if k in ("solution.part","result.json.part"))
+        audits = checks[row["run_id"]]
+        check = next((r for r in audits if not r.get("replay") and r["termination"]["status"]!="interrupted"), None)
+        outcome = row["status"] = row["termination"]["status"]
         row["classification"] = "native_only" if outcome in ("partial","complete") else "unavailable"
         if not check:
             continue
@@ -103,19 +102,15 @@ def handoffs(rows):
     for r in rows:
         if r["arm"] not in SIMD or r["stage"]!="solver":
             continue
-        c = counts[r["input"]["set"],r["arm"]]
-        result = r["result"]
-        c["attempts"] += 1
-        c["handoffs"] += int(result.get("handoff") is True)
-        c["unknown"] += int(result.get("handoff") is None)
-        c["missing_size"] += int(result.get("handoff") is True and result.get("handoff_n") is None)
-        c["whole_game_tl"] += int(result["dispatch"]=="whole game")
-        c["residual_tl"] += int(result["dispatch"].startswith("residual "))
-        c["missing_final_budget"] += int(result.get("final_k") is None or
-                                         r["arm"]=="strpm-simd" and result.get("final_t") is None)
-        c["verified_pm_only"] += int(result.get("dispatch")=="PM-only" and r["classification"]=="verified_complete")
-        c["route_unknown"] += int(r["classification"] == "route_unknown")
-        c["unverified"] += int(r["classification"] not in ("verified_complete", "route_unknown"))
+        result, status = r["result"], r["classification"]
+        handoff, route = result["handoff"], result["dispatch"]
+        counts[r["input"]["set"],r["arm"]].update(
+            attempts=1, handoffs=int(handoff is True), unknown=int(handoff is None),
+            missing_size=int(handoff is True and result["handoff_n"] is None),
+            whole_game_tl=int(route=="whole game"), residual_tl=int(route.startswith("residual ")),
+            missing_final_budget=int(result["final_k"] is None or r["arm"]=="strpm-simd" and result["final_t"] is None),
+            verified_pm_only=int(route=="PM-only" and success(r)), route_unknown=int(status=="route_unknown"),
+            unverified=int(not success(r) and status!="route_unknown"))
     return [dict(set=s,arm=a,**c) for (s,a),c in sorted(counts.items())]
 
 
@@ -136,18 +131,14 @@ def wall(r):
 
 
 def point(r):
-    g, result = r["input"], r["result"]
-    return dict(set=g["set"], family=g["family"], key=g["key"], series=r["series"], arm=r["arm"],
-                run_id=r["run_id"], supersedes=r["supersedes"], n=g["n"], m=g["m"], repaired=bool(g.get("repair_id")),
-                stratum=g.get("stratum"), classification=r["classification"], status=r["status"],
-                block_id=r["block_id"], solve_ns=result["timing_parts_ns"].get("solving"),
-                wall_ns=r["observed"].get("wall_ns"), cpu_ns=r["observed"].get("cpu_ns"),
-                check_cpu_ns=r.get("check_cpu_ns"), memory_peak_bytes=r["observed"].get("memory_peak_bytes"),
+    fields = ("series","arm","run_id","supersedes","classification","status","block_id","session_id",
+              "repetition","order","previous_arm","export_bytes","result","checks")
+    return dict({k:r[k] for k in fields}, **{k:r["input"].get(k) for k in ("set","family","key","n","m","stratum")},
+                **{k:r["observed"].get(k) for k in ("wall_ns","cpu_ns","memory_peak_bytes")},
+                repaired=bool(r["input"].get("repair_id")), solve_ns=r["result"]["timing_parts_ns"].get("solving"),
+                check_cpu_ns=r.get("check_cpu_ns"), limit_ns=r["limits"]["wall_limit_ns"],
                 artifact_volume_bytes=sum(a["raw_bytes"] for a in r["artifacts"].values()),
-                export_bytes=export_bytes(r), session_id=r["session_id"], repetition=r["repetition"],
-                order=r["order"], previous_arm=r["previous_arm"], limit_ns=r["limits"]["wall_limit_ns"],
-                k=r["exec"]["k"], t=r["exec"]["t"], result=result, checks=r["checks"],
-                first_difference=r.get("first_difference"))
+                k=r["exec"]["k"], t=r["exec"]["t"], first_difference=r.get("first_difference"))
 
 
 def key(r):
@@ -155,10 +146,6 @@ def key(r):
     if series in ("pilot","rq2") and arm.startswith(("P.2.","A.2.")):
         arm = arm[0]+".upper"
     return series,r["input"]["set"],arm
-
-
-def export_bytes(row):
-    return sum(a["raw_bytes"] for k,a in row["artifacts"].items() if k in ("solution.part","result.json.part"))
 
 
 def distribution(rows):
@@ -175,7 +162,7 @@ def distribution(rows):
             cpu = [r["observed"]["cpu_ns"] for r in items if success(r)]
             audited = [r for r in items if r.get("check_cpu_ns") is not None]
             audit_ns = sum(r["check_cpu_ns"] for r in audited)
-            volume = sum(map(export_bytes,audited))
+            volume = sum(r["export_bytes"] for r in audited)
             classes = Counter(r["classification"] for r in items)
             planned = n-classes["unprepared"]
             yield dict(series=series,set=s,arm=arm,group=label,n=n,planned=planned,verified=len(times),
@@ -249,9 +236,8 @@ def pairs(rows, delta):
     results = defaultdict(list)
     for (series,s,g), block in groups(rows, lambda r:(r["series"],r["input"]["set"],r["input"]["key"])).items():
         arms = groups(block,lambda r:key(r)[2])
-        study = "rq4" if series.startswith("rq4") else series
-        suffix = series.removeprefix(study).replace("-", ".")
-        for left,right in CONTRASTS.get(study,()):
+        suffix = series[3:].replace("-", ".") if series.startswith("rq4") else ""
+        for left,right in CONTRASTS.get("rq4" if suffix else series,()):
             a,b = left+suffix,right+suffix
             x,y = arms[a],arms[b]
             if not x or [r["repetition"] for r in x] != [r["repetition"] for r in y]:
@@ -328,10 +314,9 @@ def generate(root, phase):
     table("new-ehoa", (g for g in slots if g.get("new_bytes")))
     table("coverage", distribution(coverage))
     table("pairs", pairs(initial,delta))
-    repeated = []
-    for block in groups(matched, lambda r:(*key(r),r["input"]["key"])).values():
-        if block[0]["rq"]=="rq4" or [r["repetition"] for r in block]==[0,1,2]:
-            repeated.extend(block)
+    blocks = groups(matched, lambda r:(r["block_id"],r["arm"]))
+    repeated = (r for block in blocks.values()
+                if block[0]["rq"]=="rq4" or [r["repetition"] for r in block]==[0,1,2] for r in block)
     table("repeats", pairs(repeated,delta))
     table("witnesses", frontier(initial))
     publish(destination/"summary.json", encode(summary))

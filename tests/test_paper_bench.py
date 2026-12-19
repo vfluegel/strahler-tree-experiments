@@ -82,7 +82,7 @@ def test_frozen_commands(tmp_path):
     assert command("A0")["env"]["STRAHLER_AD_BACKEND"]=="dirty"
     assert command("Y0")["env"]["STRAHLER_AD_BACKEND"]=="dirty"
     assert command("Z")["argv"][1]=="--algorithm=zielonka"
-    for a in plan.shaving():
+    for a in plan.RQ3:
         assert command(a,"rq3")["backend_request"] in ("dirty","simd")
     assert command("P.scalar.1.0","rq4-1-0")["argv"][-2]=="--repeat-fixed"
     assert command("A.2.7","rq2")["argv"][-4:-1]==["--max-host-leaves=18446744073709551615",

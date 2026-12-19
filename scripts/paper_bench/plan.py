@@ -11,6 +11,8 @@ BASELINES = ("zlk", "tl", "npp", "bsspm", "gpm-strahler")
 OINK = (*BASELINES, *SIMD)
 RQ1 = (*OINK, "Z", "A0", "Y0", "P0")
 ORDERS = ("lexicographic", "ratio", "table", "monotone-tab")
+RQ3 = [f"{m}.{order}.{s}" for order, m, s in product(ORDERS, "PA", ("off", "on"))] + [
+    "P.skip-chain-tab.on", "A.skip-chain-tab.on", "A.skip-chain-scc.on", "P0"]
 RQ4 = ("P.scalar", "P.simd", "A.scalar", "A.fused", "A.packed", "A.dirty")
 STUDIES = ("rq1", "rq2", "rq3", "rq4", "rq5")
 CEILING = 540000
@@ -85,11 +87,6 @@ def fixed(k, t):
     return [f"{method}.{k}.{t}" for method in "PA"]
 
 
-def shaving():
-    return [f"{m}.{order}.{s}" for order, m, s in product(ORDERS, "PA", ("off", "on"))] + [
-        "P.skip-chain-tab.on", "A.skip-chain-tab.on", "A.skip-chain-scc.on", "P0"]
-
-
 def command(paths, arm, pg, work, series):
     env = dict(PATH="/usr/bin:/bin", LC_ALL="C", OMP_NUM_THREADS="1",
                OPENBLAS_NUM_THREADS="1", MKL_NUM_THREADS="1", TMPDIR=str(work))
@@ -115,33 +112,27 @@ def command(paths, arm, pg, work, series):
         if arm != "Z":
             rq4 = series.startswith("rq4")
             backend = args.pop(0) if rq4 else "simd" if pm else "dirty"
-            pair = args if args and args[0].isdigit() else None
-            policy = "skip-chain-tab" if pm or method=="Y0" else "skip-chain-scc"
-            shave = rq4 or not args
-            if args and not pair:
-                policy, mode = args
-                shave = mode=="on"
+            shave = rq4 or not args or args[-1]=="on"
             env["STRAHLER_" + solver.upper() + "_BACKEND"] = backend
             env["STRAHLER_BACKEND_REPORT"] = "1"
-            info.update(backend_request=backend, iter_shave=shave)
+            info.update(backend_request=backend, iter_shave=shave, prefix_floors=pm and (rq4 or arm=="P0"))
             if pm:
-                info["prefix_floors"] = rq4 or arm == "P0"
                 argv.append("--prefix-floors" if info["prefix_floors"] else "--no-prefix-floors")
             else:
                 argv.append(f"--max-host-leaves={LEAVES}")
                 info.update(leaf_cap=LEAVES)
-            if pair:
+            if args and args[0].isdigit():
                 prefix = "--" if pm else "--tree-"
-                argv.extend([prefix+"k="+pair[0], prefix+"t="+pair[1]])
-                info.update(host_mode="fixed", k=int(pair[0]), t=int(pair[1]))
+                argv.extend([prefix+"k="+args[0], prefix+"t="+args[1]])
+                info.update(host_mode="fixed", k=int(args[0]), t=int(args[1]), repeat_fixed=pm and rq4)
             else:
-                argv.append("--search="+policy)
-                info.update(host_mode="search", policy=policy)
+                default = "skip-chain-tab" if pm or method=="Y0" else "skip-chain-scc"
+                info.update(host_mode="search", policy=args[0] if args else default)
+                argv.append("--search="+info["policy"])
             if shave:
                 argv.append("--iter-shave")
-                if pm and pair:
-                    argv.append("--repeat-fixed")
-                    info.update(repeat_fixed=True)
+            if info["repeat_fixed"]:
+                argv.append("--repeat-fixed")
         argv.append(str(pg))
     return dict(info, argv=argv, env=env)
 
@@ -214,7 +205,7 @@ def plan(games, protocol, phase, seconds=15, rounds=3, studies=STUDIES, preparat
                     return [a for a in grid if a not in upper(g)]
                 blocks("rq2-grid", sample("rq2-grid", 3, 4), distinct)
         if "rq3" in studies and not core:
-            blocks("rq3", sample("rq3", 3, 20), shaving())
+            blocks("rq3", sample("rq3", 3, 20), RQ3)
         if "rq4" in studies and not core:
             chosen = sample("rq4", 4, 2)
             fixed_pool = [g for pool in pools for g in controls(pool, chosen)]
