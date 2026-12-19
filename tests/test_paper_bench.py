@@ -354,6 +354,7 @@ def test_fake_solver_resume_and_tables(tmp_path,solver):
     cfg,job,invocations = solver
     fake = Path(cfg["paths"]["oink"])
     runner = run.Campaign(cfg,"main")
+    assert runner.header["scope_oom_policy"]=="continue"
     row = runner.invoke(job,"p")
     assert "artifacts" not in row and not (tmp_path/"objects").exists()
     runner = run.Campaign(cfg,"main")
@@ -514,6 +515,26 @@ def test_second_infrastructure_error_stops(tmp_path,solver,reservation):
     assert [r["termination"]["status"] for r in run.journal(tmp_path,"runs")[1]]==["infrastructure_error"]*2
 
 
+def test_checker_retry_limit_survives_rq4_restart(tmp_path,solver,monkeypatch):
+    cfg, job, _ = solver
+    jobs = [dict(plan.job("p","main","rq4",job["input"],job["arm"],rep,15),order=rep)
+            for rep in range(2)]
+    fixture_guard = run.run_guard
+    def solver_only(work, request):
+        if request["stdout"] != "audit-result.json":
+            fixture_guard(work, request)
+    monkeypatch.setattr(run,"run_guard",solver_only)
+
+    with pytest.raises(ValueError,match="runner failure"):
+        run.Campaign(cfg,"main").execute(jobs,"p")
+    for _ in range(2):
+        with pytest.raises(RuntimeError,match="unresolved infrastructure failure"):
+            run.Campaign(cfg,"main").execute(jobs,"p")
+    checks = [r for r in run.journal(tmp_path,"runs")[1] if r["stage"]=="checker"]
+    assert [r["termination"]["status"] for r in checks]==["infrastructure_error"]*2
+    assert checks[0]["parent_run_id"]!=checks[1]["parent_run_id"]
+
+
 def test_first_measured_trial_after_interruption(tmp_path,solver,reservation):
     cfg, job, _ = solver
     (reservation/"admission.json").write_bytes(encode(dict(cgroup=cfg["cgroup_parent"],config={})))
@@ -568,7 +589,9 @@ def test_guard_scope_limit(tmp_path,monkeypatch,conversion,leaf,cap):
     assert limits["memory_max_bytes"]==leaf*GIB
     assert limits["scope_memory_max_bytes"]==leaf*GIB+256*1024**2
     def fake_popen(argv,**kwargs):
-        assert argv[1:3]==["-m",cap]
+        assert argv[:-2]==["systemd-run","--user","--scope","-q","--slice=experiments.slice",
+                           "-p",f"MemoryMax={cap}","-p","TasksMax=64","-p","OOMPolicy=continue",
+                           "nice","-n","19","taskset","-c","0"]
         return SimpleNamespace(wait=lambda timeout: 0)
     monkeypatch.setattr(subprocess,"Popen",fake_popen)
     run.run_guard(tmp_path,dict(limits=limits,lock_fd=0))

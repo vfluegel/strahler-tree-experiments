@@ -71,9 +71,9 @@ The harness checks affinity and leaf limits before exec but cannot prove exclusi
 Use a dedicated Linux service with another CPU for supervision, delegated cgroup v2 memory
 and pids controllers, the user bus and `~/.local/bin/capped`. Without cpuset delegation,
 the guard records `cpuset: "unavailable"` and relies on the stopped child’s verified
-affinity to CPU 0. The guard inherits the global lock through reap. The launcher uses
-`capped -m 2304M -t 64 taskset -c 0` (4352M for Knor), leaving 256 MiB above the 2 GiB
-leaf limit (4 GiB for Knor) so the guard can record a leaf OOM. The header records both limits.
+affinity to CPU 0. The guard inherits the global lock through reap. The launcher sets
+`OOMPolicy=continue` on the systemd scope and leaves 256 MiB above the 2 GiB leaf limit
+(4 GiB for Knor) so the guard survives a leaf OOM and records it. The header records both limits.
 The measured leaf has zero swap, group OOM and a CPU quota when available. The guard checks
 wall and aggregate CPU. The outer watchdog kills the scope and waits at most five more seconds.
 Overshoot uses the child’s release time and stays null without a measured interval.

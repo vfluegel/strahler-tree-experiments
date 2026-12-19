@@ -1,5 +1,5 @@
 """Serial capture and recovery. Finalize solver artifacts between timed rounds."""
-from collections import Counter
+from collections import Counter, defaultdict
 import gzip
 from itertools import groupby
 import json
@@ -21,6 +21,7 @@ from . import check, guard, inputs, outcome, plan
 from .outcome import read_json
 
 CAPPED = Path.home()/".local/bin/capped"
+SCOPE_OOM_POLICY = "continue"
 SCHEMA = "strahler-bench/1"
 TINY = ROOT/"tests/games/split_winners.pg"
 NON_TRIALS = {"interrupted", "infrastructure_error", "not_started"}
@@ -83,6 +84,7 @@ def provenance(config):
         publish(Path(config["results"])/"builds"/key, source.read_bytes())
         attachments[name] = key
     return dict(schema=SCHEMA, protocol=config, machine=machine, binaries=binaries, capped=sha(CAPPED),
+                scope_oom_policy=SCOPE_OOM_POLICY,
                 build_records=attachments, harness_sha256=digest(harness), commits=config["commits"],
                 revision=subprocess.check_output(["git","-C",ROOT,"rev-parse","HEAD"],text=True).strip(),
                 limits=dict(solver=plan.limits(15), knor=plan.limits(60,True), pilot=plan.PILOT, total=plan.CEILING))
@@ -152,9 +154,11 @@ def reap(work, proc, admission, deadline):
 
 def run_guard(work, request):
     publish(work/"request.json", encode(request))
-    cap = request["limits"]["scope_memory_max_bytes"]//1024**2
-    argv = [str(CAPPED), "-m", f"{cap}M", "-t", "64", "taskset", "-c", "0",
-            sys.executable, str(HERE/"guard.py")]
+    limits = request["limits"]
+    cap = limits["scope_memory_max_bytes"]//1024**2
+    argv = ["systemd-run", "--user", "--scope", "-q", "--slice=experiments.slice",
+            "-p", f"MemoryMax={cap}M", "-p", f"TasksMax={limits['tasks']}", "-p", f"OOMPolicy={SCOPE_OOM_POLICY}",
+            "nice", "-n", "19", "taskset", "-c", "0", sys.executable, str(HERE/"guard.py")]
     with (work/"supervisor.log").open("xb") as log:
         proc = subprocess.Popen(argv, cwd=work, stdin=subprocess.DEVNULL, stdout=log,
                                 stderr=log, start_new_session=True, pass_fds=(request["lock_fd"],))
@@ -294,6 +298,12 @@ def intact(jobs, rows):
             Counter(j["job_id"] for j in jobs))
 
 
+def retry_key(job):
+    if job["stage"] == "checker":
+        return ("checker", job["parent_job_id"], job["replay"])
+    return job["job_id"]
+
+
 class Campaign:
     def __init__(self, config, phase, lock_fd=None):
         self.config, self.phase, self.lock_fd = config, phase, lock_fd
@@ -312,8 +322,11 @@ class Campaign:
             verify_artifacts(root, row)
             append(self.path, row)
             self.rows.append(row)
+        self.failures = defaultdict(list)
         for r in self.rows:
             require(r["protocol_sha256"] == self.protocol, "foreign journal entry")
+            if r["termination"]["status"] == "infrastructure_error":
+                self.failures[retry_key(r)].append(r["run_id"])
             for art in r["artifacts"].values():
                 require((root/art["path"]).stat().st_size == art["bytes"], f"changed {art['path']}")
         self.last = {r["job_id"]: r for r in self.rows}
@@ -349,19 +362,17 @@ class Campaign:
                                 and (not audit or audit["termination"]["status"] in ("complete","partial")),
                                 f"pilot stopped at {row['run_id']}")
 
-    def check_infrastructure(self, row):
-        if row["termination"]["status"] == "infrastructure_error" and sum(
-                r["job_id"] == row["job_id"] and r["termination"]["status"] == "infrastructure_error"
-                for r in self.rows) > 1:
-            raise RuntimeError(f"unresolved infrastructure failure {row['run_id']}")
+    def check_infrastructure(self, job):
+        failures = self.failures.get(retry_key(job), ())
+        if len(failures) > 1:
+            raise RuntimeError(f"unresolved infrastructure failure {failures[-1]}")
 
     def invoke(self, job, plan_id, parent=None, restart=False):
         jid = job["job_id"]
         old = self.last.get(jid)
-        if old:
-            self.check_infrastructure(old)
-            if not restart and old["termination"]["status"] not in NON_TRIALS:
-                return old
+        if old and not restart and old["termination"]["status"] not in NON_TRIALS:
+            return old
+        self.check_infrastructure(job)
         cfg, root, g = self.config, self.root, job["input"]
         reserved = self.reserve(job["limits"]["wall_limit_ns"]//NS)
         attempt = old["attempt"]+1 if old else 1
@@ -422,7 +433,9 @@ class Campaign:
     def commit(self, row):
         work = self.root/row["exec"]["cwd_ref"]
         append(self.path, finish(self.root, work, row))
-        self.check_infrastructure(row)
+        if row["termination"]["status"] == "infrastructure_error":
+            self.failures[retry_key(row)].append(row["run_id"])
+            self.check_infrastructure(row)
         require(row["termination"]["status"] not in NON_TRIALS, f"runner failure, inspect {work}")
         return row
 
@@ -433,7 +446,8 @@ class Campaign:
         if row["stage"]!="solver" or not row["termination"]["output_complete"]:
             return
         job = {k: row[k] for k in ("input","phase","rq","series","block_id","arm","order","repetition","warmup")}
-        job.update(job_id=digest(["check", row["run_id"], replay]), stage="checker", replay=replay,
+        job.update(job_id=digest(["check", row["run_id"], replay]), parent_job_id=row["job_id"],
+                   stage="checker", replay=replay,
                    limits=plan.limits(self.config["check_seconds"]))
         return self.invoke(job, row["plan_sha256"], row)
 
