@@ -214,6 +214,38 @@ def test_pm_and_ad(tmp_path):
             check.audit(pg,path,spec,tmp_path)
 
 
+def test_deep_certificates():
+    depth = 50_000
+    graph = {0:(0,0,(1,)), 1:(0,0,(1,))}
+    domain = set(graph)
+    shape = dict(nodes=depth+1,height=depth+1,leaves=1,strahler=1)
+    assert next(check.children(2,depth,2)) == (1,0,1)
+
+    pm = pm_leaf = dict(priority=None,vertices=[0,1],children=[])
+    for level in range(1,depth+1):
+        edge = dict(label="0" if level == 1 else "",node=pm)
+        pm = dict(priority=2*level-1,vertices=None,children=[edge])
+    tree = dict(tree=pm,parameters=dict(k=2,t=1,bits=0,depth=depth),shaved=[])
+    finite, host = check.pm_pass(graph,domain,0,tree,depth,(2,1))
+    assert finite == domain
+    assert check.leaves(*host) == 6*depth-3
+    assert check.shape(pm) == shape
+    pm_leaf["vertices"] = [0,2]
+    with pytest.raises(ValueError,match="invalid PM vertex 2"):
+        check.pm_pass(graph,domain,0,tree,depth,(2,1))
+
+    ad = ad_leaf = dict(h=0,H=[0,1],T=[],S=[],children=[])
+    for level in range(1,depth+1):
+        ad = dict(h=2*level,H=[],T=[],S=[],children=[ad])
+    assert check.ad_node(graph,domain,ad,0,2*depth,"root") == (domain,set())
+    assert check.embeds(ad,host)
+    assert check.shape(ad) == shape
+    ad_leaf["h"] = 2
+    with pytest.raises(ValueError) as error:
+        check.ad_node(graph,domain,ad,0,2*depth,"root")
+    assert str(error.value) == "AD level at root" + "/0"*depth
+
+
 def test_prefix_top_chain_clipping():
     leaf = dict(priority=None,vertices=[0],children=[])
     tree = dict(tree=leaf,parameters=dict(k=1,t=0,bits=0,depth=0),shaved=[],attracted=[])
