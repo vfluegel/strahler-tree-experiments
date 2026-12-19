@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+import time
 from types import SimpleNamespace
 import zipfile
 
@@ -315,6 +316,7 @@ def test_changed_priority(solver,tmp_path):
 def test_uncommitted_handoff(tmp_path,solver,monkeypatch,capsys):
     from paper_bench.__main__ import main
     cfg, job, _ = solver
+    before, _ = report.generate(tmp_path,"main")
     row = run.Campaign(cfg,"main").invoke(job,"p")
     work = tmp_path/row["exec"]["cwd_ref"]
     (work/"oink.log").write_text("1 vertices unsolved; falling back to tangle learning.")
@@ -324,9 +326,18 @@ def test_uncommitted_handoff(tmp_path,solver,monkeypatch,capsys):
     monkeypatch.setattr(sys,"argv",["bench",str(config),"handoffs"])
     with pytest.raises(ValueError,match="uncommitted"):
         main()
-    assert json.loads(capsys.readouterr().out)["residual_tl"]==1
+    counts = json.loads(capsys.readouterr().out)
+    assert counts["residual_tl"]==counts["uncommitted"]==1
+    sys.argv[-1] = "tables"
+    with pytest.raises(ValueError,match="uncommitted"):
+        main()
+    tables = Path(capsys.readouterr().out.strip())
+    summary = run.read_json(tables/"summary.json")
+    assert tables!=before and summary["handoffs"]==[counts] and summary["uncommitted"]==1
+    assert not (tables/"points.jsonl").read_bytes()
     assert not (tmp_path/"runs.jsonl").exists()
     run.Campaign(cfg,"main")
+    sys.argv[-1] = "handoffs"
     main()
     assert json.loads(capsys.readouterr().out)["attempts"]==1
 
@@ -434,21 +445,76 @@ def test_decision_rules():
     assert not report.first(dict(repetition=0,rq="rq4",warmup=True))
 
 
-def test_recovery_before_guard(tmp_path,solver):
-    cfg, job, calls = solver
+@pytest.fixture
+def reservation(tmp_path,solver):
+    cfg, job, _ = solver
+    runner = run.Campaign(cfg,"main")
     rid = digest([job["job_id"],1])
     work = tmp_path/"attempts"/rid
     work.mkdir(parents=True)
-    (work/"row.json").write_bytes(encode(dict(job,run_id=rid)))
+    row = dict(job,run_id=rid,attempt=1,supersedes=None,session_id=runner.session,protocol_sha256=runner.protocol,
+               stdout="oink.log",exec=dict(solver="oink",k=None,t=None),checks=dict(checker_run_ids=[]),result={})
+    (tmp_path/"main-plan.json").write_bytes(encode(dict(jobs=[job])))
+    (work/"row.json").write_bytes(encode(row))
+    (work/"request.json").write_bytes(encode(dict(limits=job["limits"])))
     run.append(tmp_path/"events.jsonl",dict(type="reserve",phase="main",run_id=rid,
                                             cwd_ref=str(work.relative_to(tmp_path)),reserved_ns=NS))
+    return work
+
+
+def test_recovery_before_guard(tmp_path,solver,reservation):
+    cfg, job, calls = solver
+    _, summary = report.generate(tmp_path,"main")
+    assert not summary["handoffs"] and summary["statuses"]=={"pending":1}
     for _ in range(2):
         runner = run.Campaign(cfg,"main")
         assert not runner.rows and runner.debits["main"]==NS
         assert not report.joined(tmp_path,"main",captures=True)
     assert sum(e["type"]=="not_started" for e in run.journal(tmp_path,"events")[1])==1
     row = runner.invoke(job,"p")
-    assert row["attempt"]==1 and row["run_id"]!=rid and calls==["--strpm-simd"]
+    assert row["attempt"]==1 and row["run_id"]!=reservation.name and calls==["--strpm-simd"]
+
+
+def test_first_measured_trial_after_interruption(tmp_path,solver,reservation):
+    cfg, job, _ = solver
+    (reservation/"admission.json").write_bytes(encode(dict(cgroup=cfg["cgroup_parent"],config={})))
+    runner = run.Campaign(cfg,"main")
+    assert report.generate(tmp_path,"main")[1]["statuses"]=={"pending":1}
+    runner.execute([job],"p")
+    interrupted, retry, _ = run.journal(tmp_path,"runs")[1]
+    assert interrupted["termination"]["status"]=="interrupted" and interrupted["observed"]["wall_ns"] is None
+    tables, summary = report.generate(tmp_path,"main")
+    assert summary["handoffs"][0]["attempts"]==2
+    coverage = json.loads((tables/"coverage.jsonl").read_text().splitlines()[0])
+    assert coverage["verified"]==1 and coverage["run_ids"]==[retry["run_id"]]
+    assert "strpm-simd 1/1" in (tables/"rq1-K.svg").read_text()
+
+
+@pytest.mark.parametrize("file,contents,empty",[
+    ("cgroup.events","populated 0\n",True), ("cgroup.events","populated 1\n",False),
+    ("cgroup.procs","",True), ("cgroup.procs","123\n",False)])
+def test_watchdog_reap(tmp_path,solver,reservation,file,contents,empty):
+    cfg, job, _ = solver
+    group = tmp_path/"measured"
+    group.mkdir()
+    (group/file).write_text(contents)
+    admission = dict(cgroup=str(group),config={})
+    (reservation/"admission.json").write_bytes(encode(admission))
+    (reservation/"watchdog.json").write_bytes(encode(dict(killed="timeout",outer_watchdog=True)))
+    pg = tmp_path/"inputs"/job["input"]["pg_sha256"]
+    spec = plan.command(cfg["paths"],job["arm"],pg,reservation,job["series"])
+    with subprocess.Popen(spec["argv"],cwd=reservation,env=spec["env"]) as proc:
+        if empty:
+            run.reap(reservation,proc,admission,time.monotonic_ns()+3*NS)
+            assert proc.returncode==0
+        else:
+            assert proc.wait(timeout=3)==0
+            with pytest.raises(RuntimeError,match="incomplete teardown"):
+                run.reap(reservation,proc,admission,time.monotonic_ns()+NS//20)
+    assert (reservation/"reaped.json").exists() == empty
+    assert (reservation/"teardown-incomplete.json").exists() == (not empty)
+    row, = run.Campaign(cfg,"main").rows
+    assert row["observed"]["teardown_incomplete"] == (not empty)
 
 
 def test_packed_request_limits_and_cap_failure():

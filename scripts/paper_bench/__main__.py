@@ -120,16 +120,17 @@ def main():
     root.mkdir(exist_ok=True,parents=True)
     with (root/"lock").open("a") as lock:
         fcntl.flock(lock,fcntl.LOCK_EX | fcntl.LOCK_NB)
-        if args.action=="tables":
-            print(report.generate(root,args.phase)[0])
-            return
-        if args.action=="handoffs":
-            rows = report.joined(root,args.phase, captures=True)
-            counts = report.handoffs(rows)
-            for item in counts:
-                print(json.dumps(item,sort_keys=True))
-            require(not any(r["classification"]=="uncommitted" for r in rows), "uncommitted capture, resume first")
-            require(not any(c["route_unknown"] for c in counts), "verified SIMD route unknown")
+        if args.action in ("tables","handoffs"):
+            if args.action=="tables":
+                destination, summary = report.generate(root,args.phase)
+                print(destination)
+            else:
+                _, summary = report.handoff_summary(root,args.phase)
+                for item in summary["handoffs"]:
+                    print(json.dumps(item,sort_keys=True))
+            require(not summary["uncommitted"], "uncommitted capture, resume first")
+            if args.action=="handoffs":
+                require(not any(c["route_unknown"] for c in summary["handoffs"]), "verified SIMD route unknown")
             return
         with run.CAPPED.open() as serial:
             fcntl.flock(serial,fcntl.LOCK_EX | fcntl.LOCK_NB)

@@ -128,6 +128,27 @@ def preflight(paths, jobs, root, launcher=()):
     print(f"Preflight passed: {len(seen)} verified command vectors on {TINY.name}")
 
 
+def reap(work, proc, admission, deadline):
+    try:
+        proc.wait(timeout=(deadline-time.monotonic_ns())/NS)
+        group = Path(admission["cgroup"])
+        while True:
+            try:
+                empty = guard.numbers(group/"cgroup.events")["populated"] == 0
+            except FileNotFoundError:
+                empty = not (group/"cgroup.procs").read_text().strip()
+            now = time.monotonic_ns()
+            if now >= deadline:
+                raise TimeoutError("measured cgroup did not drain")
+            if empty:
+                break
+            time.sleep(min(.01, (deadline-now)/NS))
+    except (OSError, KeyError, ValueError, subprocess.TimeoutExpired) as exc:
+        publish(work/"teardown-incomplete.json", encode(dict(error=str(exc))))
+        raise RuntimeError(f"incomplete teardown at {work}") from exc
+    publish(work/"reaped.json", encode(now))
+
+
 def run_guard(work, request):
     publish(work/"request.json", encode(request))
     cap = request["limits"]["memory_max_bytes"]//GIB
@@ -146,11 +167,7 @@ def run_guard(work, request):
                 (Path(admission["cgroup"]).parent/"cgroup.kill").write_text("1")
             except (OSError, KeyError):
                 os.killpg(proc.pid, signal.SIGKILL)
-            try:
-                proc.wait(timeout=5)
-            except subprocess.TimeoutExpired as drain:
-                raise RuntimeError(f"scope still running at {work}") from drain
-            publish(work/"reaped.json", encode(time.monotonic_ns()))
+            reap(work, proc, admission, time.monotonic_ns()+5*NS)
             raise
 
 
@@ -198,7 +215,7 @@ def outstanding(root, events, rows):
         work = root/event["cwd_ref"]
         row = read_json(work/"terminal.json") or read_json(work/"row.json")
         require(row["run_id"] == event["run_id"], "attempt identity mismatch")
-        if "termination" not in row and not (work/"request.json").exists() and not (work/"observed.json").exists():
+        if "termination" not in row and not (work/"admission.json").exists() and not (work/"observed.json").exists():
             row["status"] = "not_started"
         yield work, row
 
@@ -215,6 +232,8 @@ def finish(root, work, row, interrupted=False):
     if interrupted and not observed:
         observed["killed"] = "interrupted"
     observed.update(read_json(work/"watchdog.json", {}))
+    if "outer_watchdog" in observed:
+        observed["teardown_incomplete"] = not (work/"reaped.json").exists()
     observed.update(read_json(work/"exec-error.json", {}))
     observed["watchdog_fired"] = observed.get("killed") == "timeout"
     solver = row.get("exec", {}).get("solver")

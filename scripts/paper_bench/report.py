@@ -105,13 +105,19 @@ def handoffs(rows):
         result, status = r["result"], r["classification"]
         handoff, route = result["handoff"], result["dispatch"]
         counts[r["input"]["set"],r["arm"]].update(
-            attempts=1, handoffs=int(handoff is True), unknown=int(handoff is None),
+            attempts=1, uncommitted=int(status=="uncommitted"), handoffs=int(handoff is True), unknown=int(handoff is None),
             missing_size=int(handoff is True and result["handoff_n"] is None),
             whole_game_tl=int(route=="whole game"), residual_tl=int(route.startswith("residual ")),
             missing_final_budget=int(result["final_k"] is None or r["arm"]=="strpm-simd" and result["final_t"] is None),
             verified_pm_only=int(route=="PM-only" and success(r)), route_unknown=int(status=="route_unknown"),
             unverified=int(not success(r) and status!="route_unknown"))
     return [dict(set=s,arm=a,**c) for (s,a),c in sorted(counts.items())]
+
+
+def handoff_summary(root, phase):
+    rows = joined(root,phase,captures=True)
+    committed = [r for r in rows if r["classification"]!="uncommitted"]
+    return committed, dict(handoffs=handoffs(rows), uncommitted=len(rows)-len(committed))
 
 
 def quantile(values, q):
@@ -274,12 +280,12 @@ def frontier(rows):
 
 
 def generate(root, phase):
-    rows = joined(root,phase)
+    rows, totals = handoff_summary(root,phase)
     active = [r for r in rows if not r["warmup"] and r["status"]!="interrupted"]
     schedule = read_json(root/f"{phase}-plan.json",{})
     jobs = schedule.get("jobs",[])
     slots = schedule.get("slots",[]) or read_json(root/f"{phase}-prepared.json",[])
-    done = {r["job_id"]:r for r in reversed(rows) if first(r)}
+    done = {r["job_id"]:r for r in reversed(rows) if first(r) and r["observed"].get("wall_ns") is not None}
     coverage = [done.get(j["job_id"]) or dict(j,status="pending",classification="pending")
                 for j in jobs if first(j)]
     for series,(limit,arms) in schedule.get("full",{}).items():
@@ -299,11 +305,11 @@ def generate(root, phase):
         pilot_report = read_json(root/"pilot-decision-input.json",{})
     delta = pilot_report.get("delta", log(1.05))
     summary = dict(slots=Counter(g["set"] for g in slots),ready=Counter(g["set"] for g in slots
-                   if g.get("prep_status")=="ready" and not g.get("extra")), handoffs=handoffs(rows),
+                   if g.get("prep_status")=="ready" and not g.get("extra")), **totals,
                    statuses=Counter(r["classification"] for r in coverage), split_blocks=sorted(split),
                    preparation=Counter(g.get("prep_status","unprepared") for g in slots),
                    pilot=pilot_report if phase=="pilot" else None)
-    version = digest([digest(schedule),slots,delta,[(r["run_id"],r["checks"]["checker_run_ids"]) for r in rows]])
+    version = digest([digest(schedule),slots,delta,totals,[(r["run_id"],r["checks"]["checker_run_ids"]) for r in rows]])
     destination = root/"tables"/phase/version
     def table(name, items):
         publish(destination/(name+".jsonl"), (encode(item)+b"\n" for item in items))
