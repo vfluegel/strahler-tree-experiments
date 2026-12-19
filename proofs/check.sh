@@ -6,7 +6,7 @@ export LEAN_NUM_THREADS=1 LEAN_STACK_SIZE_KB=2048 LEAN_MAIN_USE_THREAD=0
 export PATH="$HOME/.elan/bin:$PATH"
 
 # Build the independent branches serially before their common importer.
-for module in Leaves Floors Worklist Attractor; do
+for module in Leaves Floors Worklist Attractor AD.Tree AD.Export AD.Symmetric; do
   lake --rehash build "PrefixFloors.$module"
 done
 
