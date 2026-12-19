@@ -16,13 +16,14 @@ import tempfile
 import time
 import zipfile
 
-from . import GIB, HERE, NS, ROOT, digest, encode, freeze, publish, require, sha, sync
+from . import HERE, NS, ROOT, digest, encode, freeze, publish, require, sha, sync
 from . import check, guard, inputs, outcome, plan
 from .outcome import read_json
 
 CAPPED = Path.home()/".local/bin/capped"
 SCHEMA = "strahler-bench/1"
 TINY = ROOT/"tests/games/split_winners.pg"
+NON_TRIALS = {"interrupted", "infrastructure_error", "not_started"}
 
 
 def journal(root, name, phase=None):
@@ -151,8 +152,8 @@ def reap(work, proc, admission, deadline):
 
 def run_guard(work, request):
     publish(work/"request.json", encode(request))
-    cap = request["limits"]["memory_max_bytes"]//GIB
-    argv = [str(CAPPED), "-m", f"{cap}G", "-t", "64", "taskset", "-c", "0",
+    cap = request["limits"]["scope_memory_max_bytes"]//1024**2
+    argv = [str(CAPPED), "-m", f"{cap}M", "-t", "64", "taskset", "-c", "0",
             sys.executable, str(HERE/"guard.py")]
     with (work/"supervisor.log").open("xb") as log:
         proc = subprocess.Popen(argv, cwd=work, stdin=subprocess.DEVNULL, stdout=log,
@@ -289,7 +290,7 @@ def finish(root, work, row, interrupted=False):
 
 def intact(jobs, rows):
     return (len({r["session_id"] for r in rows}) == 1 and
-            Counter(r["job_id"] for r in rows if r["termination"]["status"]!="interrupted") ==
+            Counter(r["job_id"] for r in rows if r["termination"]["status"] not in NON_TRIALS) ==
             Counter(j["job_id"] for j in jobs))
 
 
@@ -348,13 +349,19 @@ class Campaign:
                                 and (not audit or audit["termination"]["status"] in ("complete","partial")),
                                 f"pilot stopped at {row['run_id']}")
 
+    def check_infrastructure(self, row):
+        if row["termination"]["status"] == "infrastructure_error" and sum(
+                r["job_id"] == row["job_id"] and r["termination"]["status"] == "infrastructure_error"
+                for r in self.rows) > 1:
+            raise RuntimeError(f"unresolved infrastructure failure {row['run_id']}")
+
     def invoke(self, job, plan_id, parent=None, restart=False):
         jid = job["job_id"]
         old = self.last.get(jid)
-        if old and old["termination"]["status"]=="infrastructure_error":
-            raise RuntimeError(f"unresolved infrastructure failure {old['run_id']}")
-        if old and not restart and old["termination"]["status"]!="interrupted":
-            return old
+        if old:
+            self.check_infrastructure(old)
+            if not restart and old["termination"]["status"] not in NON_TRIALS:
+                return old
         cfg, root, g = self.config, self.root, job["input"]
         reserved = self.reserve(job["limits"]["wall_limit_ns"]//NS)
         attempt = old["attempt"]+1 if old else 1
@@ -415,7 +422,8 @@ class Campaign:
     def commit(self, row):
         work = self.root/row["exec"]["cwd_ref"]
         append(self.path, finish(self.root, work, row))
-        require(row["termination"]["status"] not in ("interrupted","infrastructure_error"), f"runner failure, inspect {work}")
+        self.check_infrastructure(row)
+        require(row["termination"]["status"] not in NON_TRIALS, f"runner failure, inspect {work}")
         return row
 
     def check(self, row, replay=None):

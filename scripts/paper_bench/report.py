@@ -8,7 +8,7 @@ from . import NS, digest, encode, publish, require, sha
 from .check import RECORD
 from .outcome import dispatch, read_json
 from .plan import BASELINES, ORDERS, SIMD
-from .run import intact, journal, outstanding
+from .run import NON_TRIALS, intact, journal, outstanding
 
 
 def groups(rows, key):
@@ -40,7 +40,7 @@ def joined(root, phase, captures=False):
     for row in solvers:
         row["export_bytes"] = sum(a["raw_bytes"] for k,a in row["artifacts"].items() if k in ("solution.part","result.json.part"))
         audits = checks[row["run_id"]]
-        check = next((r for r in audits if not r.get("replay") and r["termination"]["status"]!="interrupted"), None)
+        check = next((r for r in audits if not r.get("replay") and r["termination"]["status"] not in NON_TRIALS), None)
         outcome = row["status"] = row["termination"]["status"]
         row["classification"] = "native_only" if outcome in ("partial","complete") else "unavailable"
         if not check:
@@ -281,8 +281,7 @@ def frontier(rows):
 
 def generate(root, phase):
     rows, totals = handoff_summary(root,phase)
-    non_trials = {"interrupted", "infrastructure_error", "not_started"}
-    active = [r for r in rows if not r["warmup"] and r["status"] not in non_trials]
+    active = [r for r in rows if not r["warmup"] and r["status"] not in NON_TRIALS]
     schedule = read_json(root/f"{phase}-plan.json",{})
     jobs = schedule.get("jobs",[])
     slots = schedule.get("slots",[]) or read_json(root/f"{phase}-prepared.json",[])

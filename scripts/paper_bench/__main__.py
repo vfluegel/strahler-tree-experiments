@@ -16,7 +16,7 @@ def decision(root, path):
     summary = run.read_json(root/"pilot-decision-input.json")
     require(summary and not summary["blocking_runs"] and value["pilot_sha256"] == digest(summary),
             "missing, stale or blocked pilot")
-    current = [r for r in report.joined(root,"pilot") if r["status"] != "interrupted"]
+    current = [r for r in report.joined(root,"pilot") if r["status"] not in run.NON_TRIALS]
     ranks = run.read_json(root/"pilot-conversion.json")["ranks"]
     require(digest(report.pilot(current,ranks)) == value["pilot_sha256"], "pilot evidence changed")
     require(value.get("approved_by") and value.get("date") and value.get("preflight_passed")

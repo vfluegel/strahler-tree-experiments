@@ -138,8 +138,9 @@ def command(paths, arm, pg, work, series):
 
 
 def limits(seconds, conversion=False):
+    memory = (4 if conversion else 2)*GIB
     return dict(cpu=0, workers=1, tasks=64, wall_limit_ns=seconds*NS, cpu_limit_ns=seconds*NS,
-                memory_max_bytes=(4 if conversion else 2)*GIB, swap_max_bytes=0)
+                memory_max_bytes=memory, scope_memory_max_bytes=memory+256*1024**2, swap_max_bytes=0)
 
 
 def job(protocol, phase, series, g, arm, rep, seconds):
