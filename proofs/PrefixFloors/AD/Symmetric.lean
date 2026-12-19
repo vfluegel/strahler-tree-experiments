@@ -57,13 +57,8 @@ theorem start_entry (cover : Covers g H) (adjacent : K.root.level = H.root.level
     funext u
     apply propext
     refine ⟨fun h => ?_, fun h => False.elim h⟩
-    refine Reach.induct h (C := T) (fun _ _ ht => ht) ?_
-    intro v _ _ hp
-    by_cases own : g.owned v = false
-    · obtain ⟨_, _, ht⟩ := hp.1 own
-      exact False.elim ht
-    · obtain ⟨w, hw⟩ := whole_total g v trivial
-      exact False.elim (hp.2 own w hw)
+    obtain ⟨_, ht⟩ := target_nonempty (whole_total g) h
+    exact ht
   have advance := b.move (T := T) (K.atTail K.atRoot) K.root.room
     (fun u hd lt => (Nat.ne_of_lt (low u)) (tail_target b hd (lt_of_le_of_lt (b.below _) lt)))
   rw [empty] at advance
@@ -73,8 +68,8 @@ theorem start_entry (cover : Covers g H) (adjacent : K.root.level = H.root.level
     have c := K.parity K.atRoot
     rw [same] at a
     omega
-  refine ⟨⟨show true ≠ false by decide, parity, adjacent, whole_total g, initial_band cover true, b.after advance,
-    ?_⟩, fun u _ => initial_core cover u⟩
+  refine ⟨⟨show true ≠ false by decide, parity, adjacent, whole_total g, initial_band cover true,
+    b.after advance, ?_⟩, fun u _ => initial_core cover u⟩
   intro u _
   have le : K.root.tail ≤ initial g K u := by
     simp [initial, u.property, assign, low u, Nat.ne_of_lt (low u)]
@@ -122,6 +117,23 @@ theorem certify (cover : Covers g H) (adjacent : K.root.level = H.root.level + 1
       not_le_of_gt lt (le_trans (le_of_eq (outside u no).symm) (hx.below u))
   · intro u lt hu
     exact not_le_of_gt lt (le_trans (le_of_eq (inside u hu).symm) (hy.below u))
+
+private theorem at_stop {s : Schedule n} {i : Nat} (seed : Safe g p H x)
+    (stop : ∀ u, Check g p H (whole g) (run (short g p H) x s i) u) :
+    run (short g p H) x s i = cold g p H := by
+  have valid : Valid g p H (run (short g p H) x s i) :=
+    ⟨short_compatible seed.fits s i, stop⟩
+  have bound := (short_run_bounds s seed.below (completion_valid ..) i).2
+  exact funext fun v => le_antisymm (bound v) (cold_least valid v)
+
+/-- Exactness at any two empty failure sets, even before invoking fairness. -/
+theorem symmetric_terminal (cover : Covers g H) (adjacent : K.root.level = H.root.level + 1)
+    (trace : Solve g (start g H K) z) {s t : Schedule n} {i j : Nat}
+    (left : ∀ u, Check g true H (whole g) (run (short g true H) z.x s i) u)
+    (right : ∀ u, Check g false K (whole g) (run (short g false K) z.y t j) u) :
+    CertifiedPair g H K z.sep (run (short g true H) z.x s i) (run (short g false K) z.y t j) := by
+  obtain ⟨hx, hy, _⟩ := symmetric_bounds cover adjacent trace
+  exact certify cover adjacent trace (at_stop hx left) (at_stop hy right)
 
 /-- The two continuations may use different fair schedules and stop at
 different rounds. Stopped runs are extended by idle steps. -/

@@ -169,7 +169,7 @@ mutual
         Forest g p H x a (c :: cs) D
 end
 
-private theorem target_nonempty (tot : Total g D) (h : Attr g p D T v) : ∃ w, T w := by
+theorem target_nonempty (tot : Total g D) (h : Attr g p D T v) : ∃ w, T w := by
   refine Reach.induct h (C := fun _ => ∃ w, T w) (fun u _ hu => ⟨u, hu⟩) ?_
   intro u hd _ hp
   by_cases own : g.owned u = p
