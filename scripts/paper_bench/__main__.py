@@ -57,8 +57,9 @@ def run_phase(args, cfg, root, campaign):
     pilot = phase=="pilot"
     prep = args.action=="prepare" or args.action=="plan" and args.preparation
     prepared = root/f"{phase}-prepared.json"
-    if args.action=="pilot" and not prepared.exists():
-        prep = True
+    games = run.read_json(prepared)
+    if args.action==phase and not (root/f"{phase}-plan.json").exists():
+        prep = games is None or any(g.get("prep_status")=="missing_input" for g in games)
     policy = dict(seconds=15,rounds=3,studies=plan.STUDIES)
     if not pilot:
         if args.action=="plan" and not args.decision and not (root/"decision.json").exists():
@@ -78,7 +79,6 @@ def run_phase(args, cfg, root, campaign):
         if args.action=="prepare":
             print(f"Prepared {len(games)} slots")
             return
-    games = run.read_json(prepared)
     require(games, f"prepare --phase {phase} first")
     schedule = plan.plan(games,protocol,phase,policy["seconds"],policy["rounds"],policy.get("studies",plan.STUDIES))
     if args.action=="plan":

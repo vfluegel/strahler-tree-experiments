@@ -118,8 +118,19 @@ def test_repair_and_wrapped_member(tmp_path):
     assert (tmp_path/"inputs"/row["pg_sha256"]).read_bytes()==GAME
     with pytest.raises(ValueError):
         inputs.expand(tmp_path,dict(game,member="unlisted"),io.BytesIO(bz2.compress(data)),tmp_path)
-    with pytest.raises(FileNotFoundError):
-        inputs.extract(tmp_path,tmp_path,dict(game,family="missing"),tmp_path)
+    from types import SimpleNamespace
+    archive = tmp_path/"test.zip"
+    game.update(key="k",family="test",source_sha256=hashlib.sha256(buf.getvalue()).hexdigest(),
+                member_sha256=hashlib.sha256(bz2.compress(data)).hexdigest())
+    campaign = SimpleNamespace(phase="pilot",root=tmp_path,reserve=lambda s:None,
+                               config=dict(cache=str(tmp_path),check_seconds=1))
+    schedule = dict(slots=[game],jobs=[])
+    assert run.prepare(campaign,schedule,"p")[0]["prep_status"]=="missing_input"
+    archive.write_bytes(buf.getvalue())
+    for key in ("source_sha256","member_sha256"):
+        with pytest.raises(ValueError,match="hash mismatch"):
+            inputs.extract(tmp_path,tmp_path,{**game,key:"bad"},tmp_path)
+    assert run.prepare(campaign,schedule,"p")[0]["prep_status"]=="ready"
 
 
 def test_graph_and_conversion(tmp_path):

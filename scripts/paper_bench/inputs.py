@@ -84,14 +84,14 @@ def keiren_games(cache):
     require(expected == history.keys() and len(expected) == 1037, "K history mismatch")
     references = keiren.reference_solutions(cache/"data.yaml")
     release = {f["id"]: f for f in json.loads((cache/"figshare.json").read_bytes())["files"]}
-    archives, games = {}, []
+    games = []
     for name, file_id in keiren.ARCHIVES.items():
         path = cache/(name+".zip")
         info = release[file_id]
         with path.open("rb") as stream:
             require(path.stat().st_size == info["size"] and
                     hashlib.file_digest(stream, "md5").hexdigest() == info["computed_md5"], f"bad {name}")
-        archives[name] = sha(path)
+        archive_hash = sha(path)
         with zipfile.ZipFile(path) as archive:
             for entry in keiren.game_members(archive):
                 mode = entry.external_attr >> 16
@@ -99,11 +99,13 @@ def keiren_games(cache):
                     continue
                 member = entry.filename
                 require((name, member) in expected, f"unexpected {member}")
+                with keiren.open_member(archive, entry) as stream:
+                    member_hash = hashlib.file_digest(stream, "sha256").hexdigest()
                 previous = history[name, member]
                 answer = keiren.reference_for_game(references, member[:-4])
                 games.append(dict(set="K", family=name, key=name+"/"+member, member=member,
                                   member_bytes=entry.file_size, release="6004130.v1", file_id=file_id,
-                                  source_sha256=archives[name], original_answer=answer or None,
+                                  source_sha256=archive_hash, member_sha256=member_hash, original_answer=answer or None,
                                   historical_start=previous.get("published_start"),
                                   historical_pg=previous.get("pg_sha256")))
     require(len(games) == len(expected) and {(g["family"], g["member"]) for g in games} == expected,
@@ -151,8 +153,8 @@ def family_panel(prepared):
             g["overlaps"] = panel[g.get("pg_sha256")]
 
 
-def store(root, path):
-    key = sha(path)
+def store(root, path, key=None):
+    key = key or sha(path)
     target = root/"inputs"/key
     target.parent.mkdir(exist_ok=True)
     sync(path)
@@ -165,9 +167,13 @@ def store(root, path):
     return key
 
 
-def validate(root, game, path):
+def validate(root, game, path, key=None):
     _, mapping, meta = read_pg(path, knor=game["set"] == "S2", load=False)
-    key = store(root, path)
+    key = store(root, path, key)
+    game = dict(game)
+    game.setdefault("raw_sha256", key)
+    if game.get("historical_pg"):
+        require(game["raw_sha256"] == game["historical_pg"], "Keiren raw PG hash mismatch")
     if game.get("expected_pg"):
         require(key == game["expected_pg"], "fixture expanded hash")
     ref = "map-"+digest(mapping)+".json"
@@ -183,7 +189,6 @@ def expand(root, game, source, work):
             require(not unpack.eof, "trailing compressed bytes")
             target.write(unpack.decompress(chunk))
     require(unpack.eof and not unpack.unused_data, "incomplete bzip2 stream")
-    game = dict(game, raw_sha256=sha(part))
     if game["member"] in REPAIRS:
         with part.open("rb") as stream:
             stream.seek(max(0, part.stat().st_size-256))
@@ -192,28 +197,40 @@ def expand(root, game, source, work):
             raw = store(root, part)
             shutil.copyfile(root/"inputs"/raw, part)
             os.truncate(part, part.stat().st_size-len(suffix))
-            game.update(removed=suffix.decode(), repair_id=digest([raw, suffix.decode()]))
+            game = dict(game, raw_sha256=raw, removed=suffix.decode(), repair_id=digest([raw, suffix.decode()]))
     return validate(root, game, part)
 
 
-def extract(root, cache, game, work):
+def extract(root, cache, game, work, verified=None):
     member = game["member"]
     if game["set"] == "F":
         source = J/game["key"][2:]
-        require(sha(source) == game["source_sha256"], "fixture source mismatch")
         if source.suffix == ".bz2":
+            require(sha(source) == game["source_sha256"], "fixture source mismatch")
             with source.open("rb") as stream:
                 return expand(root, game, stream, work)
-        return validate(root, dict(game, raw_sha256=sha(source)), Path(shutil.copyfile(source, work/"pg.part")))
+        item = validate(root, game, Path(shutil.copyfile(source, work/"pg.part")))
+        require(item["pg_sha256"] == game["source_sha256"], "fixture source mismatch")
+        return item
     name = "parity" if game["set"] == "S2" else game["family"]
     part = work/"source.part"
     with zipfile.ZipFile(cache/(name+".zip")) as archive:
+        if game["set"] == "K":
+            info = os.fstat(archive.fp.fileno())
+            version = (info.st_dev, info.st_ino, info.st_ctime_ns, game["source_sha256"])
+            if verified is None or version not in verified:
+                archive.fp.seek(0)
+                require(hashlib.file_digest(archive.fp, "sha256").hexdigest() == game["source_sha256"],
+                        "Keiren archive hash mismatch")
+                if verified is not None:
+                    verified.add(version)
         with keiren.open_member(archive, archive.getinfo(member)) as stream, part.open("wb") as target:
             shutil.copyfileobj(stream, target)
     key = store(root, part)
     if game["set"] == "S2":
         require(key == game["source_sha256"], "eHOA hash mismatch")
         return dict(game, raw_sha256=key, acceptance=acceptance(root/"inputs"/key))
+    require(key == game["member_sha256"], "Keiren member hash mismatch")
     with (root/"inputs"/key).open("rb") as stream:
         return expand(root, dict(game, stored_sha256=key), stream, work)
 

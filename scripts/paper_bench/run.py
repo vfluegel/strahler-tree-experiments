@@ -168,13 +168,13 @@ def verify_artifacts(root, row):
         require(path.stat().st_size == art["bytes"] and sha(path) == art["sha256"], f"corrupt {path}")
 
 
-def artifacts(root, work):
+def artifacts(root, work, hashes):
     result = {}
     for path in sorted(work.iterdir()):
         if path.name in ("terminal.json", "terminal.json.part"):
             continue
         sync(path)
-        key, size = sha(path), path.stat().st_size
+        key, size = hashes.get(path.name) or sha(path), path.stat().st_size
         name, codec = path.name, "raw"
         if name in ("solution.part", "result.json.part", "err", "oink.log", "partition",
                     "passes.json"):
@@ -193,7 +193,7 @@ def artifacts(root, work):
                     part.rename(target)
                 sync(target.parent)
             path = target
-        result[name] = dict(path=str(path.relative_to(root)), sha256=sha(path), bytes=path.stat().st_size,
+        result[name] = dict(path=str(path.relative_to(root)), sha256=sha(path) if codec == "gzip" else key, bytes=path.stat().st_size,
                             raw_sha256=key, raw_bytes=size, codec=codec)
     sync(work)
     return result
@@ -257,7 +257,7 @@ def finish(root, work, row, interrupted=False):
                 part = work/"game.part"
                 if not part.exists():
                     os.link(stdout, part)
-                result["game"] = inputs.validate(root, g, part)
+                result["game"] = inputs.validate(root, g, part, result["stdout_sha256"])
                 term.update(status="converted", output_complete=True)
             except ValueError as exc:
                 term.update(status="malformed_pg", reason=str(exc))
@@ -282,7 +282,7 @@ def finish(root, work, row, interrupted=False):
                   "cpu_system_ns","overshoot_ns","rss_peak_bytes","memory_peak_bytes","read_bytes",
                   "write_bytes","events_delta","cpu_stat_delta"):
         observed.setdefault(field,None)
-    row["artifacts"] = artifacts(root, work)
+    row["artifacts"] = artifacts(root, work, {row["stdout"]:result.get("stdout_sha256")})
     for field in ("solution_ref","cert_ref","stats_ref","partition_ref","passes_ref"):
         if result.get(field):
             result[field] = row["artifacts"].get(Path(result[field]).name, {}).get("path")
@@ -356,7 +356,7 @@ class Campaign:
         work.mkdir(parents=True, exist_ok=True)
         pg = root/"inputs"/(g.get("pg_sha256") or g["raw_sha256"])
         require(pg.is_file(), f"missing input {pg}")
-        if parent or job["stage"]=="conversion":
+        if job["stage"]=="conversion":
             require(sha(pg) == pg.name, "input changed")
         if parent:
             verify_artifacts(root, parent)
@@ -423,7 +423,7 @@ class Campaign:
 def prepare(campaign, schedule, plan_id):
     root, phase = campaign.root, campaign.phase
     cache = Path(campaign.config["cache"])
-    prepared = {}
+    prepared, verified = {}, set()
     for game in schedule["slots"]:
         key = game["key"]
         ref = root/phase/(digest(key)+".json")
@@ -434,11 +434,12 @@ def prepare(campaign, schedule, plan_id):
         work = root/phase/"staging"
         work.mkdir(exist_ok=True, parents=True)
         try:
-            item = inputs.extract(root, cache, game, work)
+            item = inputs.extract(root, cache, game, work, verified)
         except (ValueError, KeyError, FileNotFoundError, EOFError, zipfile.BadZipFile) as exc:
             item = dict(game, prep_status="missing_input" if isinstance(exc,(FileNotFoundError,KeyError))
                         else "invalid_input", reason=str(exc))
-        freeze(ref, item)
+        if item.get("prep_status") != "missing_input":
+            freeze(ref, item)
         prepared[key] = item
     for job in schedule["jobs"]:
         key = job["input"]["key"]
@@ -451,5 +452,10 @@ def prepare(campaign, schedule, plan_id):
     games = list(prepared.values())
     if phase == "main":
         inputs.family_panel(games)
-    freeze(root/f"{phase}-prepared.json", games)
+    manifest = root/f"{phase}-prepared.json"
+    if manifest.exists() and not (root/f"{phase}-plan.json").exists() and any(
+            g.get("prep_status")=="missing_input" for g in read_json(manifest)):
+        # Keep the old content-addressed snapshot, replace only the staging link.
+        manifest.rename(root/f"{phase}-missing-{sha(manifest)}.json")
+    freeze(manifest, games)
     return games
