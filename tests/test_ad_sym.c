@@ -145,6 +145,12 @@ static void higher_side_entry(void) {
   pg_game_destroy(&game);
 }
 
+static bool record_event(void *context, ADTraceEvent const *event) {
+  (void)event;
+  *(bool *)context = true;
+  return true;
+}
+
 static void supplied_root_levels(void) {
   FILE *stream = tmpfile();
   assert(stream != nullptr);
@@ -161,6 +167,16 @@ static void supplied_root_levels(void) {
   assert(ad_lift_tree_build_full(1, 1, PG_ODD, 1, hosts + 1, &error));
   assert(!ad_sym_solve(&game, &domain, hosts, true, &result, nullptr, &error));
   assert(strstr(error.message, "adjacent") != nullptr);
+  bool observed = false;
+  ADTrace trace = {.callback = record_event, .context = &observed};
+  assert(!ad_sym_solve_trace(&game, &domain, hosts, true, &result, nullptr,
+                             &error, &trace));
+  assert(!observed);
+  assert(result.unresolved.words == nullptr);
+  for (size_t player = 0; player < 2; player++) {
+    assert(result.region[player].words == nullptr);
+    assert(result.decomposition[player] == nullptr);
+  }
   ad_lift_tree_destroy(hosts + 1);
 
   /* After shaving, both roots can exceed the remaining maximum priority. */
