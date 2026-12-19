@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "CAV 2027 terminal invocation, strahler-bench/1",
+  "type": "object",
+  "required": ["schema","campaign","protocol_sha256","plan_sha256","job_id","run_id","stage","rq","series","phase","block_id","arm","order","repetition","attempt","warmup","parent_run_id","supersedes","input","exec","limits","observed","termination","result","checks","artifacts"],
+  "properties": {
+    "schema": {"const":"strahler-bench/1"},
+    "campaign": {"type":"string"},
+    "protocol_sha256": {"$ref":"#/$defs/hash"},
+    "plan_sha256": {"$ref":"#/$defs/hash"},
+    "job_id": {"$ref":"#/$defs/hash"},
+    "run_id": {"$ref":"#/$defs/hash"},
+    "block_id": {"$ref":"#/$defs/hash"},
+    "stage": {"enum":["solver","conversion","checker"]},
+    "phase": {"enum":["pilot","main"]},
+    "rq": {"type":"string"},
+    "series": {"type":"string"},
+    "arm": {"type":"string"},
+    "order": {"$ref":"#/$defs/count"},
+    "repetition": {"$ref":"#/$defs/count"},
+    "attempt": {"type":"integer","minimum":1},
+    "warmup": {"type":"boolean"},
+    "parent_run_id": {"type":["string","null"]},
+    "supersedes": {"type":["string","null"]},
+    "input": {
+      "type":"object","required":["set","key","family","pg_sha256","raw_sha256","prep_status","n","m","start_id"],
+      "properties":{"set":{"enum":["K","S2","F"]},"key":{"type":"string"},"family":{"type":"string"},
+        "n":{"$ref":"#/$defs/measurement"},"m":{"$ref":"#/$defs/measurement"},"start_id":{"$ref":"#/$defs/measurement"}}
+    },
+    "exec": {
+      "type":"object","required":["build_id","binary_sha256","machine_id","harness_sha256","cwd_ref","argv","env","solver","algorithm"],
+      "properties":{"binary_sha256":{"$ref":"#/$defs/hash"},"argv":{"type":"array","items":{"type":"string"}},
+        "env":{"type":"object","additionalProperties":{"type":"string"}}}
+    },
+    "limits": {
+      "type":"object","required":["workers","cpu","tasks","wall_limit_ns","cpu_limit_ns","memory_max_bytes","swap_max_bytes"],
+      "properties":{"cpu":{"const":0},"workers":{"const":1},"tasks":{"const":64},"swap_max_bytes":{"const":0},
+        "memory_max_bytes":{"enum":[2147483648,4294967296]},"wall_limit_ns":{"$ref":"#/$defs/count"},"cpu_limit_ns":{"$ref":"#/$defs/count"}}
+    },
+    "observed": {
+      "type":"object","required":["wall_ns","cpu_ns","memory_peak_bytes","rss_peak_bytes","cpu_stat_delta","events_delta"],
+      "patternProperties":{"(_ns|_bytes)$":{"$ref":"#/$defs/measurement"}}
+    },
+    "termination": {
+      "type":"object","required":["exit_code","signal","errno","deadline_hit","oom_kill","interrupted","output_complete","status","reason","failed_phase"],
+      "properties":{"status":{"enum":["complete","partial","timeout","oom","allocation_failed","host_limit","unsupported","invalid_input","invalid_output","schedule_exhausted","crash","native_check_failed","independent_check_failed","disagreement","interrupted","infrastructure_error","converted","conversion_error","unsupported_acceptance","malformed_pg","malformed_ehoa"]},
+        "deadline_hit":{"type":"boolean"},"oom_kill":{"type":"boolean"},"interrupted":{"type":"boolean"},"output_complete":{"type":"boolean"}}
+    },
+    "result": {
+      "type":"object","properties":{"dispatch":{"enum":["PM-only","whole-game TL","residual TL","native other","unknown"]},
+        "handoff":{"type":["boolean","null"]},"handoff_n":{"$ref":"#/$defs/measurement"},"handoff_m":{"$ref":"#/$defs/measurement"},
+        "final_k":{"$ref":"#/$defs/measurement"},"final_t":{"$ref":"#/$defs/measurement"},"complete":{"type":["boolean","null"]}}
+    },
+    "checks": {"type":"object","required":["native","independent","partition_match","start_match","adjudication","peer_run_ids","checker_run_ids"]},
+    "artifacts": {"type":"object","additionalProperties":{"type":"object","required":["path","sha256","bytes","codec"],
+      "properties":{"path":{"type":"string"},"sha256":{"$ref":"#/$defs/hash"},"bytes":{"$ref":"#/$defs/count"},"codec":{"enum":["raw","gzip"]}}}}
+  },
+  "$defs": {
+    "hash":{"type":"string","pattern":"^[a-f0-9]{64}$"},
+    "count":{"type":"integer","minimum":0},
+    "measurement":{"type":["integer","null"],"minimum":0}
+  }
+}

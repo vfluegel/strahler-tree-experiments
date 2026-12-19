@@ -1,0 +1,419 @@
+"""Disposable, offline protocol tests. No production solver or campaign."""
+import bz2
+from collections import Counter
+import hashlib
+import io
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import zipfile
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0,str(ROOT/"scripts"))
+from paper_bench import GIB, NS, check, digest, encode, inputs, outcome, plan, report, run, sha
+
+
+GAME = b'parity 2;\nstart 1;\n0 0 0 0;\n1 7 1 1;\n'
+PATHS = dict(oink="/oink",pm="/pm",ad="/ad",knor="/knor")
+
+
+def pool(size=90):
+    return [dict(set=s,key=f"{s}/{i}",family=str(i%4),n=128+i,depth=[3,3],height=[4,3],
+                 member_bytes=i,prep_status="ready",pg_sha256=str(i),source_sha256=str(i),
+                 new_bytes=i<10) for s in ("K","S2") for i in range(size)]
+
+
+def test_plans():
+    games = pool()
+    prep = plan.plan(games,"p","pilot",preparation=True)
+    ready = [g for g in prep["slots"] if "stratum" in g]
+    assert len(ready)==32 and 16<=len(prep["jobs"])<=26
+    pilot = plan.plan(ready,"p","pilot")
+    assert len(pilot["jobs"])==592 and pilot["worst_seconds"]==14400
+    main = plan.plan(games,"p","main")
+    assert main["counts"]=={"rq1":300*11,"rq2":180*4,"rq2-grid":576,"rq3":2400,
+                            "rq4":1152,"rq4-1-0":192,"rq4-3-2":192}
+    assert len({j["job_id"] for j in main["jobs"]})==len(main["jobs"])
+    assert sum(j["warmup"] for j in main["jobs"])==384
+    assert set(plan.plan(games,"p","main",20)["counts"])=={"rq1","rq2"}
+    assert plan.rank("rq1","game","K","é")[0]==hashlib.sha256(
+        (plan.SEED+"\0rq1\0game\0K\0é\0\0").encode()).hexdigest()
+    a = plan.block_order("rq1",games[0],plan.RQ1,0)
+    assert plan.block_order("rq1",games[0],plan.RQ1,1)==(a[1:]+a[:1])[::-1]
+    assert plan.block_order("rq1",games[0],plan.RQ1,2)==a[2:]+a[:2]
+    assert plan.cost(main["jobs"])==15*len(main["jobs"])
+    assert len(inputs.fixtures())==33
+
+
+def test_grid_alias_and_controls():
+    games = pool(5)
+    for g in games:
+        g.update(n=4)
+    schedule = plan.plan(games,"x","main")
+    assert schedule["counts"]["rq2-grid"]==220
+    assert sum("link" in s for s in schedule["skipped"])==20
+    assert all(s["link"] in {j["job_id"] for j in schedule["jobs"]} for s in schedule["skipped"] if "link" in s)
+    assert schedule["counts"]["rq4-1-0"]==192
+    assert not plan.controls([dict(games[0],depth=[32767,1])],[])
+    with pytest.raises(ValueError,match="oversubscribed"):
+        plan.plan(pool(1250),"x","main",studies=["rq1","rq2"])
+
+
+def test_frozen_commands(tmp_path):
+    def command(arm,study="rq1"):
+        return plan.command(PATHS,arm,"/a b.pg",tmp_path,study)
+    assert command("strpm-simd")["argv"]==["/oink","--solver","strpm-simd","-c","ratio","-w","1",
+                                            "--no","-v","-o",str(tmp_path/"solution.part"),"/a b.pg"]
+    assert "-c" not in command("sspm-simd")["argv"]
+    assert "strpm" not in plan.RQ1
+    assert command("P0")["env"]["STRAHLER_PM_BACKEND"]=="simd"
+    assert command("A0")["env"]["STRAHLER_AD_BACKEND"]=="dirty"
+    assert command("Y0")["env"]["STRAHLER_AD_BACKEND"]=="dirty"
+    assert command("Z")["argv"][1]=="--algorithm=zielonka"
+    for a in plan.shaving():
+        assert command(a,"rq3")["backend_request"] in ("dirty","simd")
+    assert command("P.scalar.1.0","rq4-1-0")["argv"][-2]=="--repeat-fixed"
+    assert command("A.2.7","rq2")["argv"][-5:-1]==["--max-host-leaves=18446744073709551615",
+                                                    "--tree-k=2","--tree-t=7","--no-iter-shave"]
+    assert command("knor")["argv"]==["/knor","--print-game","/a b.pg"]
+    assert plan.limits(60,True)["memory_max_bytes"]==4*GIB
+
+
+def test_handoff_evidence():
+    logs = ["Solved with k = 2, t = 5", "strpm-simd exhausted representable parameters (k <= 9, t <= 7) "
+            "with 12 vertices unsolved; falling back to tangle learning.", "solution verified (1 strategies)."]
+    results = [outcome.dispatch("strpm-simd",log,13) for log in logs]
+    assert [r["dispatch"] for r in results]==["PM-only","residual TL","unknown"]
+    assert results[0]["final_t"]==5 and results[1]["handoff_n"]==12 and results[1]["final_k"] is None
+    assert outcome.dispatch("strpm-simd",logs[1],12)["dispatch"]=="whole-game TL"
+    text = ("after odd  with k=16, 5 lifts, 6 lift attempts, 9 unsolved left.\n"
+            "sspm-simd exhausted its bit budget, falling back to tangle learning.")
+    succinct = outcome.dispatch("sspm-simd",text,13)
+    assert succinct["handoff_n"]==9 and succinct["final_k"]==16 and succinct["final_t"] is None
+    rows = [dict(arm="strpm-simd",result=r,input={"set":"K"},classification="verified_complete") for r in results]
+    summary, = report.handoffs(rows)
+    assert (summary["verified_pm_only"],summary["handoffs"],summary["unknown"])==(1,1,1)
+
+
+def test_repair_and_wrapped_member(tmp_path):
+    game = dict(set="K",member=sorted(inputs.REPAIRS)[0])
+    data = GAME+b"timeout: WARNING: Wait(42) failed: No child processes\n"
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf,"w") as archive:
+        archive.writestr(game["member"],bz2.compress(data))
+    with zipfile.ZipFile(buf) as archive:
+        info = archive.infolist()[0]
+        info.header_offset += 2**32
+        with inputs.keiren.open_member(archive,info) as stream:
+            row = inputs.expand(tmp_path,game,stream,tmp_path)
+    assert row["start_id"]==1 and row["repair_id"]
+    assert (tmp_path/"inputs"/row["raw_sha256"]).read_bytes()==data
+    assert (tmp_path/"inputs"/row["pg_sha256"]).read_bytes()==GAME
+    with pytest.raises(ValueError):
+        inputs.expand(tmp_path,dict(game,member="unlisted"),io.BytesIO(bz2.compress(data)),tmp_path)
+    with pytest.raises(FileNotFoundError):
+        inputs.extract(tmp_path,tmp_path,dict(game,family="missing"),tmp_path)
+
+
+def test_graph_and_conversion(tmp_path):
+    path = tmp_path/"pg"
+    path.write_bytes(GAME)
+    _, mapping, meta = check.read_pg(path)
+    assert mapping=={0:0,7:1} and meta["height"]==[2,1]
+    for data in [b"could not open file",GAME[:-4],GAME+GAME.splitlines(keepends=True)[-1],
+                 GAME.replace(b" 0;",b" 2;"),GAME.replace(b"1 7",b"3 7")]:
+        path.write_bytes(data)
+        with pytest.raises(ValueError):
+            check.read_pg(path)
+    path.write_bytes(GAME.replace(b"1 7 1 1;",b'1 7 1 1 "initial";'))
+    assert check.read_pg(path,True)[2]["start_id"]==1
+    row = dict(stage="conversion",input=dict(set="S2",acceptance="parity max even"),stdout="knor.out",checks={},result={})
+    (tmp_path/"knor.out").write_text("diagnostic")
+    (tmp_path/"observed.json").write_text('{"code":0}')
+    assert run.finish(tmp_path,tmp_path,row)["termination"]["status"]=="malformed_pg"
+    term = {}
+    outcome.conversion({"acceptance":"Buchi"},term)
+    assert term["status"]=="unsupported_acceptance"
+
+
+def test_strategy_and_thresholds(tmp_path):
+    path = tmp_path/"sol"
+    path.write_text("paritysol 2;\n0 0 1;\n1 0;\n")
+    g = {0:(2,0,(1,)),1:(1,1,(0,))}
+    assert check.solution(path,g)=={0:0,1:0}
+    with pytest.raises(ValueError,match="losing cycle"):
+        check.solution(path,{**g,1:(1,1,(0,1))})
+    with pytest.raises(ValueError,match="illegal"):
+        check.solution(path,{**g,0:(2,0,(0,))})
+    for last,error in [("1 1 1;","escape"),("0 1;","duplicate"),("","incomplete")]:
+        path.write_text("paritysol 2;\n0 0;\n"+last)
+        with pytest.raises(ValueError,match=error):
+            check.solution(path,{0:(0,1,(1,)),1:(1,1,(1,))})
+
+
+def test_partitions(tmp_path):
+    for i, vector in enumerate([(0,1),(1,0),(2,1)]):
+        (tmp_path/str(i)).write_bytes(b"".join(check.RECORD.pack(v,p) for v,p in enumerate(vector)))
+    a,b,c = [dict(partition_ref=str(i)) for i in range(3)]
+    assert report.difference(tmp_path,a,b)["vertex"]==0
+    assert report.difference(tmp_path,a,c) is None
+
+
+def test_pm_and_ad(tmp_path):
+    pg = ROOT/"tests/games/otj22-fig1.gm"
+    for arm, name in [("P0","pmdot"),("Z","adot_zielonka")]:
+        spec = plan.command(PATHS,arm,pg,tmp_path,"rq1")
+        doc = json.loads((ROOT/f"tests/golden/json_pg2{name}.json").read_bytes())
+        if arm=="P0":
+            # The golden uses original priorities, the campaign requests compact.
+            for row in doc["rounds"]:
+                for item in row["trees"]:
+                    node = item["tree"]
+                    while node and node["children"]:
+                        node["priority"]-=2
+                        node = node["children"][0]["node"]
+        path = tmp_path/"proof"
+        path.write_bytes(encode(doc))
+        assert check.audit(pg,path,spec,tmp_path)["even"]==10
+        if arm=="P0":
+            doc["rounds"][0]["trees"][0]["attracted"]=[]
+        else:
+            doc["trees"][0]["children"][0]["S"]=[]
+        path.write_bytes(encode(doc))
+        with pytest.raises(ValueError):
+            check.audit(pg,path,spec,tmp_path)
+
+
+def test_prefix_top_chain_clipping():
+    leaf = dict(priority=None,vertices=[0],children=[])
+    tree = dict(tree=leaf,parameters=dict(k=1,t=0,bits=0,depth=0),shaved=[],attracted=[])
+    g = {0:(0,0,(0,))}
+    assert check.pm_pass(g,{0},0,tree,0,(2,0))[0]=={0}
+    with pytest.raises(ValueError,match="progress"):
+        check.pm_pass({0:(0,1,(1,)),1:(1,1,(1,))},{0,1},0,tree,0,None)
+    with pytest.raises(ValueError,match="invalid PM vertex"):
+        check.pm_pass(g,set(),0,tree,0,None)
+    assert check.valid_word(("0","",""),2,0)
+    assert not check.valid_word(("","0"),2,0)
+    assert not check.valid_word(("1",),2,1)
+    assert check.leaves(2,1,2)==3 and check.leaves(3,0,3)==1
+    assert not check.embeds(dict(children=[dict(children=[])]*2),(1,0,2))
+
+
+def test_outcomes_and_journal(tmp_path):
+    for obs,err,expected in [({"code":-9},"","crash"),({"code":0,"killed":"timeout"},"","timeout"),
+            ({"code":-9,"events_delta":{"oom_kill":1}},"","oom"),({"code":6},"failed to allocate","allocation_failed"),
+            ({},"","infrastructure_error")]:
+        assert outcome.classify(obs,err,"solver")["status"]==expected
+    path = tmp_path/"runs.jsonl"
+    path.write_bytes(b'{"id":1}\n{"torn"')
+    new,rows = run.journal(tmp_path,"runs")
+    assert rows==[dict(id=1)] and new!=path
+    run.append(new,{"id":2})
+    assert run.journal(tmp_path,"runs")[1]==[dict(id=1),dict(id=2)]
+    assert path.read_bytes().endswith(b'{"torn"')
+    with pytest.raises(ValueError,match="permanent"):
+        run.preflight(Path("/tmp"),{})
+
+
+def test_fake_solver_resume_and_tables(tmp_path,monkeypatch):
+    fake = tmp_path/"fake solver"
+    fake.write_text("""#!/usr/bin/python3
+import pathlib,sys
+assert sys.argv[1:5]==["--solver","strpm-simd","-c","ratio"]
+assert pathlib.Path(sys.argv[-1]).is_file()
+print("parity game with 2 nodes and 2 edges.")
+print("Solved with k = 2, t = 1")
+print("solution verified (2 strategies).")
+pathlib.Path(sys.argv[sys.argv.index("-o")+1]).write_text("paritysol 2;\\n0 0 0;\\n1 1 1;\\n")
+""")
+    fake.chmod(0o755)
+    invocations = []
+    def fixture_guard(work, request):
+        invocations.append(request["argv"][0])
+        assert request["limits"]==plan.limits(15)
+        with (work/request["stdout"]).open("wb") as out,(work/"err").open("wb") as err:
+            result = subprocess.run(request["argv"],cwd=work,env=request["env"],stdin=subprocess.DEVNULL,
+                                    stdout=out,stderr=err,timeout=3)
+        assert result.returncode==0,(work/"err").read_text()
+        (work/"observed.json").write_bytes(encode(dict(code=0,wall_ns=1000000,cpu_ns=100000,
+                                                        memory_peak_bytes=2048,events_delta={})))
+    monkeypatch.setattr(run,"run_guard",fixture_guard)
+    monkeypatch.setattr(run,"CAPPED",fake)
+    paths = dict.fromkeys(PATHS,str(fake))
+    paths["checker"] = sys.executable
+    cfg = dict(paths=paths,results=str(tmp_path),campaign="test",disk_reserve_bytes=1,guard_seconds=1,
+               check_seconds=15,cgroup_parent="/nonexistent",
+               commits=dict(library="a"*40,knor="9910afe5c31c4595381965ed3236762dd7653609",
+                            upstream="b"*40,oink="c"*40))
+    path = tmp_path/"part"
+    path.write_bytes(GAME)
+    g = inputs.validate(tmp_path,dict(set="K",key="test",family="test",original_answer="false"),path)
+    job = plan.job("p","main","rq1",g,"strpm-simd",0,15)
+    job.update(order=0,previous_arm=None)
+    runner = run.Campaign(cfg,"main")
+    row = runner.invoke(job,"p")
+    assert row["termination"]["status"]=="complete"
+    runner = run.Campaign(cfg,"main")
+    assert runner.invoke(job,"p")==row
+    runner.check(row)
+    runner.check(row)
+    assert invocations==[str(fake),sys.executable]
+    assert len(run.journal(tmp_path,"runs")[1])==2
+    assert report.joined(tmp_path,"pilot")==[]
+    merged, = report.joined(tmp_path,"main")
+    assert merged["classification"]=="verified_complete" and merged["checks"]["start_match"]=="agree"
+    tables,summary = report.generate(tmp_path,"main")
+    assert summary["handoffs"][0]["verified_pm_only"]==1
+    assert report.generate(tmp_path,"main")== (tables,summary)
+    assert len((tables/"points.jsonl").read_text().splitlines())==1
+    fake.write_text("# changed")
+    with pytest.raises(ValueError,match="changed"):
+        run.Campaign(cfg,"main")
+
+
+def test_decision_rules():
+    rows = []
+    for i in range(10):
+        for rep in range(3):
+            rows.append(dict(input=dict(set="K",key=str(i)),series="pilot",arm="Z",rq="pilot",
+                             warmup=False,repetition=rep,run_id=str((i,rep)),status="complete",
+                             classification="verified_complete",observed=dict(wall_ns=NS)))
+    assert not report.pilot(rows)["diagnose"]
+    rows[0]["observed"]["wall_ns"]=16*NS
+    assert report.pilot(rows)["diagnose"]
+    rows[3]["observed"]["wall_ns"]=20*NS
+    assert report.pilot(rows)["recommended_seconds"]==20
+    assert not report.first(dict(repetition=0,rq="rq4",warmup=True))
+
+
+def test_recovery_before_terminal_append(tmp_path):
+    work = tmp_path/"attempt"
+    work.mkdir()
+    event = dict(type="reserve",run_id="first",cwd_ref="attempt")
+    row = dict(stage="solver",input={"n":1},exec=dict(solver="oink"),arm="strpm-simd",
+               checks={},result={},stdout="oink.log",run_id="first")
+    (work/"row.json").write_bytes(encode(row))
+    rows = []
+    path = tmp_path/"runs.jsonl"
+    run.reconcile(tmp_path,[event],rows,path)
+    assert rows[0]["termination"]["status"]=="interrupted"
+    run.reconcile(tmp_path,[event],rows,path)
+    assert len(run.journal(tmp_path,"runs")[1])==1
+    second = tmp_path/"second"
+    run.reconcile(tmp_path,[event],[],second)
+    assert path.read_bytes()==second.read_bytes()
+
+
+def test_packed_request_limits_and_cap_failure():
+    from paper_bench import guard
+    with pytest.raises(RuntimeError,match="scope"):
+        guard.setup(plan.limits(1),"/not-delegated")
+    # Reporting the requested path must not turn a scalar fallback into SIMD work.
+    result = outcome.dispatch("strpm-simd","k <= 9, t <= 7",10)
+    assert result["dispatch"]=="unknown"
+    term = outcome.classify(dict(code=-9,events_delta={"oom_kill":1},killed="timeout"),"","solver")
+    assert term["deadline_hit"] and term["oom_kill"]
+
+
+def test_local_frozen_selector():
+    repo = Path.home()/"GIT-repos/benchmarks"
+    if not repo.is_dir():
+        pytest.skip("local frozen benchmark clone absent")
+    aliases = inputs.aliases(repo)
+    assert len(aliases)==432 and sum(map(len,aliases.values()))==484
+    assert inputs.NEW<=aliases.keys()
+
+
+def test_full_quotas_and_budget():
+    panels = [g for g in pool(1037) if g["set"]=="K" or int(g["key"][3:]) < 432]
+    family = [dict(g,set="F",key=f"F/{i}",family="ladder" if i<18 else "nester",extension=i>=44)
+              for i,g in enumerate(panels[:47])]
+    main = plan.plan(panels+family,"x","main")
+    assert main["counts"]["rq1"]==17479 and main["counts"]["rq2"]==5876
+    assert main["counts"]["rq5"]==235 and main["counts"]["rq5-fixed"]==108
+    assert main["worst_seconds"]==538380
+    assert dict(reason="budget",series="rq5-extension") in main["skipped"]
+    assert plan.plan(panels,"x","main",20)["worst_seconds"]==538695
+    only = plan.plan(family,"x","main",studies=["rq5"])
+    assert only["counts"]["rq5-extension"]==6
+
+
+def test_plan_only_reference_import(tmp_path,capsys):
+    from paper_bench.__main__ import show_plan
+    schedule = plan.plan(pool(1),"x","main",studies=["rq1"])
+    show_plan(dict(paths=PATHS),tmp_path,schedule,digest(schedule))
+    header,*jobs = map(json.loads,capsys.readouterr().out.splitlines())
+    assert len(jobs)==header["counts"]["rq1"]==66
+    assert all(j["exec"]["argv"] and j["limits"]["workers"]==1 for j in jobs)
+    assert not list(tmp_path.iterdir())
+    schema = json.loads((ROOT/"scripts/paper_bench/run.schema.json").read_bytes())
+    assert schema["properties"]["schema"]["const"]==run.SCHEMA
+
+
+def test_backend_stats_and_limits(tmp_path):
+    work = tmp_path/"attempts"/"test"
+    work.mkdir(parents=True)
+    stats = ["PM strahler backend scalar","PM strahler backend simd"]
+    stats.extend(f"even: k={k} t={t} depth={d} lifts=3 attempts=4" for k,t,d in
+                 [(1,0,1),(2,0,1),(9,7,32766),(9,8,32766),(10,1,16),(2,1,32767)])
+    row = dict(input=dict(n=2),arm="P0",exec=dict(solver="pm"),result={},termination=dict(status="timeout"))
+    outcome.native(row,work,work/"result.json.part","\n".join(stats))
+    assert row["result"]["backend_counts"]==dict(scalar=1,simd=1)
+    assert row["result"]["partial_stream"] and row["result"]["lifts"]==18
+    lines = json.loads((work/"native-stats.json").read_bytes())
+    assert [r["fields"]["packed_range"] for r in lines[2:]]==[False,True,True,False,False,False]
+
+
+def test_nondeterministic_process_settings():
+    code = """from paper_bench import plan,digest
+games=[dict(set='K', family=str(i%4), key=str(i), n=4, depth=[2,2], height=[3,3],
+            prep_status='ready',pg_sha256=str(i)) for i in range(24)]
+print(digest(plan.plan(games,'protocol','main')))
+"""
+    def schedule(seed,locale):
+        env = dict(os.environ,PYTHONHASHSEED=seed,LC_ALL=locale,PYTHONPATH=str(ROOT/"scripts"))
+        return subprocess.check_output([sys.executable,"-c",code],env=env,timeout=3)
+    assert schedule("1","C")==schedule("17","C.UTF-8")
+
+
+def test_conversion_union_keeps_preparation_only(tmp_path):
+    from types import SimpleNamespace
+    archive = tmp_path/"parity.zip"
+    data = b"HOA: v1\nacc-name: parity max even 1\n--BODY--\n--END--\n"
+    with zipfile.ZipFile(archive,"w") as stream:
+        stream.writestr("parity/test.ehoa",data)
+    g = dict(set="S2",key="extra",source_sha256=hashlib.sha256(data).hexdigest(),
+             member="parity/test.ehoa",stratum=None)
+    def converted(job,plan_id):
+        assert job["input"]["acceptance"]=="parity max even 1"
+        return dict(run_id="converted",result=dict(game=dict(job["input"],prep_status="ready")))
+    campaign = SimpleNamespace(phase="pilot",config={"cache":str(tmp_path)},root=tmp_path,
+                               reserve=lambda _s:None,invoke=converted)
+    prepared = run.prepare(campaign,dict(slots=[g],jobs=[dict(input=g)]),"test")
+    assert prepared[0]["extra"]
+    assert plan.plan(prepared,"protocol","pilot")["jobs"]==[]
+
+
+def test_audit_fixed_ad_and_truncated_stream(tmp_path):
+    pg = tmp_path/"tiny.pg"
+    pg.write_bytes(b"parity 0;\n0 0 0 0;\n")
+    spec = plan.command(PATHS,"A.2.7",pg,tmp_path,"rq2")
+    doc = dict(schema="strahler-decomp/1",algorithm="lifting",initial_won=[[],[]],
+               game=dict(vertices=1,edges=1,priorities=[0]),complete=True,regions=[[0],[]],
+               unresolved=[],trees=[dict(h=0,H=[0],T=[],S=[],children=[]),None],
+               shaves=[],parameters=[dict(H=1,K=1,t=0)]*2)
+    export = tmp_path/"result.json"
+    export.write_bytes(encode(doc))
+    assert check.audit(pg,export,spec,tmp_path)["host"]==[(1,0,1)]*2
+    doc["parameters"][0]["K"]=2
+    export.write_bytes(encode(doc))
+    with pytest.raises(ValueError,match="clipping"):
+        check.audit(pg,export,spec,tmp_path)
+    export.write_bytes(encode(doc)[:-1])
+    with pytest.raises(json.JSONDecodeError):
+        check.audit(pg,export,spec,tmp_path)
