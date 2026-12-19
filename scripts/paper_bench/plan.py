@@ -123,7 +123,10 @@ def command(paths, arm, pg, work, series):
             env["STRAHLER_" + solver.upper() + "_BACKEND"] = backend
             env["STRAHLER_BACKEND_REPORT"] = "1"
             info.update(backend_request=backend, iter_shave=shave)
-            if not pm:
+            if pm:
+                info["prefix_floors"] = rq4 or arm == "P0"
+                argv.append("--prefix-floors" if info["prefix_floors"] else "--no-prefix-floors")
+            else:
                 argv.append(f"--max-host-leaves={LEAVES}")
                 info.update(leaf_cap=LEAVES)
             if pair:

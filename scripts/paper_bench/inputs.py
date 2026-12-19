@@ -169,13 +169,14 @@ def store(root, path, key=None):
 
 def validate(root, game, path, key=None):
     _, mapping, meta = read_pg(path, knor=game["set"] == "S2", load=False)
-    key = store(root, path, key)
+    require(key in (None, meta["pg_sha256"]), "PG digest mismatch")
+    key = store(root, path, meta["pg_sha256"])
     raw = game.get("raw_sha256", key)
     require(game.get("historical_pg") in (None,raw), "Keiren raw PG hash mismatch")
     require(game.get("expected_pg") in (None,key), "fixture expanded hash")
     ref = "map-"+digest(mapping)+".json"
     freeze(root/ref, dict(ids="identity", priorities=mapping))
-    return dict(game, **meta, raw_sha256=raw, pg_sha256=key, map_ref=ref, prep_status="ready")
+    return dict(game, **meta, raw_sha256=raw, map_ref=ref, prep_status="ready")
 
 
 def expand(root, game, source, work):

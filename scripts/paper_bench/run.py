@@ -119,7 +119,7 @@ def preflight(paths, jobs, root, launcher=()):
             row = dict(input=meta, arm=arm, exec=spec, result={}, checks={}, termination=term)
             outcome.native(row, work, stdout, proc.stderr, stdout.read_text() if arm in plan.OINK else "")
             require(term["output_complete"], f"preflight {arm}: {term['status']} {proc.stderr}")
-            spec["native_start"] = row["result"].get("native_start")
+            spec.update(pg_sha256=meta["pg_sha256"], native_start=row["result"].get("native_start"))
             audit = check.audit(TINY, proof if arm in plan.OINK else stdout, spec, work)
             require(audit["complete"] and row["result"]["complete"], f"preflight {arm}: incomplete solution")
             if arm in plan.SIMD:
@@ -349,20 +349,18 @@ class Campaign:
         work = root/"attempts"/rid
         work.mkdir(parents=True, exist_ok=True)
         pg = root/"inputs"/(g.get("pg_sha256") or g["raw_sha256"])
-        require(pg.is_file(), f"missing input {pg}")
-        if job["stage"]=="conversion":
-            require(sha(pg) == pg.name, "input changed")
         if parent:
             verify_artifacts(root, parent)
             output = parent["result"].get("solution_ref") or parent["result"]["cert_ref"]
             source = dict(parent["exec"], run_id=parent["run_id"], phase=parent["phase"],
-                          native_start=parent["result"].get("native_start"))
+                          pg_sha256=g["pg_sha256"], native_start=parent["result"].get("native_start"))
             publish(work/"audit.json", encode(dict(pg=str(pg), output=str(root/output),
                                                   exec=source, knor=g["set"]=="S2")))
             spec = dict(solver="checker", algorithm="audit", argv=[cfg["paths"]["checker"], "-m",
                         "paper_bench.check", str(work/"audit.json")], env=dict(PATH="/usr/bin:/bin",
                         LC_ALL="C", PYTHONPATH=str(HERE.parent), PYTHONDONTWRITEBYTECODE="1", TMPDIR=str(work)))
         else:
+            require(sha(pg) == pg.name, "input changed")
             spec = plan.command(cfg["paths"], job["arm"], pg, work, job["series"])
         binary = self.header["binaries"][spec["solver"]]
         require(sha(Path(spec["argv"][0])) == binary, "changed executable")

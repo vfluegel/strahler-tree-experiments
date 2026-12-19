@@ -26,8 +26,10 @@ def read_pg(path, knor=False, load=True):
     bound = start = None
     largest, m = -1, 0
     size = path.stat().st_size
+    checksum = hashlib.sha256()
     with path.open("rb") as stream:
         for i, line in enumerate(stream, 1):
+            checksum.update(line)
             line = line.strip()
             if not line:
                 continue
@@ -67,7 +69,7 @@ def read_pg(path, knor=False, load=True):
         level += 1 if level % 2 != q % 2 else 2
         compact[q] = level
     depth = [(level+1)//2, level//2+1]
-    meta = dict(n=n, m=m, priority_count=len(priorities), priority_max=max(priorities),
+    meta = dict(pg_sha256=checksum.hexdigest(), n=n, m=m, priority_count=len(priorities), priority_max=max(priorities),
                 start_id=start or 0, start_source=source, depth=depth, height=[depth[0]+1, depth[1]])
     return graph, compact, meta
 
@@ -398,6 +400,7 @@ def unique(items):
 
 def audit(pg, output, spec, directory, knor=False):
     graph, mapping, meta = read_pg(pg, knor)
+    require(meta["pg_sha256"] == spec["pg_sha256"], "PG digest mismatch")
     passes = []
     if spec["solver"] == "oink":
         winners = solution(output, graph)

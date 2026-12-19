@@ -74,6 +74,10 @@ def test_frozen_commands(tmp_path):
     assert "-c" not in command("sspm-simd")["argv"]
     assert "strpm" not in plan.RQ1
     assert command("P0")["argv"][-3:-1]==["--search=skip-chain-tab","--iter-shave"]
+    for spec in (command("P0"), command("P.simd","rq4"), command("P.scalar.1.0","rq4-1-0")):
+        assert spec["prefix_floors"] and "--prefix-floors" in spec["argv"]
+    off = command("P.skip-chain-tab.on","rq3")
+    assert not off["prefix_floors"] and "--no-prefix-floors" in off["argv"]
     assert command("P0")["env"]["STRAHLER_PM_BACKEND"]=="simd"
     assert command("A0")["env"]["STRAHLER_AD_BACKEND"]=="dirty"
     assert command("Y0")["env"]["STRAHLER_AD_BACKEND"]=="dirty"
@@ -181,6 +185,7 @@ def test_pm_and_ad(tmp_path):
     pg = ROOT/"tests/games/otj22-fig1.gm"
     for arm, name in [("P0","pmdot"),("Z","adot_zielonka")]:
         spec = plan.command(PATHS,arm,pg,tmp_path,"rq1")
+        spec["pg_sha256"] = sha(pg)
         doc = json.loads((ROOT/f"tests/golden/json_pg2{name}.json").read_bytes())
         if arm=="P0":
             # The golden uses original priorities, the campaign requests compact.
@@ -284,6 +289,20 @@ if arm!="--npp": pathlib.Path(sys.argv[sys.argv.index("-o")+1]).write_text("pari
     job = plan.job("p","main","rq1",g,"strpm-simd",0,15)
     job.update(order=0,previous_arm=None)
     return cfg,job,invocations
+
+
+def test_changed_priority(solver,tmp_path):
+    cfg, job, calls = solver
+    runner = run.Campaign(cfg,"main")
+    pg = tmp_path/"inputs"/job["input"]["pg_sha256"]
+    pg.write_bytes(GAME.replace(b"1 7", b"1 6"))
+    with pytest.raises(ValueError,match="input changed"):
+        runner.invoke(job,"p")
+    assert not calls
+    proof = tmp_path/"solution"
+    proof.write_text("paritysol 2;\n0 0 0;\n1 0;\n")
+    with pytest.raises(ValueError,match="PG digest"):
+        check.audit(pg,proof,dict(solver="oink",pg_sha256=pg.name),tmp_path)
 
 
 def test_no_execution_filter(monkeypatch):
@@ -481,6 +500,7 @@ def test_audit_fixed_ad_and_truncated_stream(tmp_path):
     pg = tmp_path/"tiny.pg"
     pg.write_bytes(b"parity 0;\n0 0 0 0;\n")
     spec = plan.command(PATHS,"A.2.7",pg,tmp_path,"rq2")
+    spec["pg_sha256"] = sha(pg)
     doc = dict(schema="strahler-decomp/1",algorithm="lifting",initial_won=[[],[]],
                game=dict(vertices=1,edges=1,priorities=[0]),complete=True,regions=[[0],[]],
                unresolved=[],trees=[dict(h=0,H=[0],T=[],S=[],children=[]),None],
