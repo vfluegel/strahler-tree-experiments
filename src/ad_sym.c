@@ -812,6 +812,11 @@ sym_solve_trace(PGGame const *game, PGSet const *domain,
     uint64_t const even = hosts[PG_EVEN].nodes[0].level;
     uint64_t const odd = hosts[PG_ODD].nodes[0].level;
     top = even < odd ? even : odd;
+    uint64_t const higher = even < odd ? odd : even;
+    if (higher - top != 1) {
+      sym_error(error, "symmetric host root levels must be adjacent");
+      goto failure;
+    }
   }
   /* The upper root has no highest-priority vertices. Its empty top attractor
    * must be moved before visiting its children (Lemma 8.2.1's call invariant).

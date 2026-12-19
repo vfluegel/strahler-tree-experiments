@@ -45,6 +45,11 @@ They do not rerun or change the recursion.
 
 ## Proof sketch
 
+For supplied hosts, `ad_sym_solve` and `ad_sym_solve_trace` require root
+levels h and h+1, each matching its player's parity. All active priorities
+must be at most h. Shaving can leave h above the surviving maximum. A larger
+gap between roots can make a transfer overshoot the least labelling.
+
 Initially both labellings are the least priority-compatible ones. The higher
 root has an empty highest-priority target; moving its unsupported top fibre
 places vertices in its children or side. This preserves `D <= A` by the same

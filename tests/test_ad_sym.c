@@ -145,6 +145,35 @@ static void higher_side_entry(void) {
   pg_game_destroy(&game);
 }
 
+static void supplied_root_levels(void) {
+  FILE *stream = tmpfile();
+  assert(stream != nullptr);
+  assert(fputs("0 1 0 1; 1 0 0 1;\n", stream) >= 0);
+  assert(fseek(stream, 0, SEEK_SET) == 0);
+  PGGame game = read_game(stream);
+  PGSet domain = {0};
+  assert(pg_set_init(&domain, game.vertex_count));
+  pg_set_fill(&domain);
+  ADLiftTree hosts[2] = {0};
+  ADLiftError error = {0};
+  ADResult result = {0};
+  assert(ad_lift_tree_build_full(1, 3, PG_EVEN, 4, hosts, &error));
+  assert(ad_lift_tree_build_full(1, 1, PG_ODD, 1, hosts + 1, &error));
+  assert(!ad_sym_solve(&game, &domain, hosts, true, &result, nullptr, &error));
+  assert(strstr(error.message, "adjacent") != nullptr);
+  ad_lift_tree_destroy(hosts + 1);
+
+  /* After shaving, both roots can exceed the remaining maximum priority. */
+  assert(ad_lift_tree_build_full(1, 2, PG_ODD, 3, hosts + 1, &error));
+  assert(ad_sym_solve(&game, &domain, hosts, true, &result, nullptr, &error));
+  assert(pg_set_equal(result.region + PG_EVEN, &domain));
+  ad_result_destroy(&result);
+  ad_lift_tree_destroy(hosts);
+  ad_lift_tree_destroy(hosts + 1);
+  pg_set_destroy(&domain);
+  pg_game_destroy(&game);
+}
+
 static void random_games(void) {
   for (size_t trial = 0; trial < 600; trial++) {
     size_t const count = 1 + next_random() % 12;
@@ -269,6 +298,7 @@ static void invalid_inputs(void) {
 int main(void) {
   invalid_inputs();
   higher_side_entry();
+  supplied_root_levels();
   random_games();
   family("tests/games/thesis_h4.pg", 50, 23);
   family("tests/games/thesis_h8.pg", 898, 83);
