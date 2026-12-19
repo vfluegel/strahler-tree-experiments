@@ -83,7 +83,6 @@ def run_phase(args, cfg, root, campaign):
     plan_id = freeze(root/f"{phase}-plan.json",schedule)
     receipt = root/f"{phase}-preflight.json"
     if run.read_json(receipt) != plan_id:
-        campaign.reserve(cfg["check_seconds"])
         run.preflight(cfg["paths"], schedule["jobs"], root, (run.CAPPED, "-m", "2G", "taskset", "-c", "0"))
         freeze(receipt, plan_id)
     campaign.execute(schedule["jobs"],plan_id)
@@ -103,7 +102,6 @@ def main():
     parser.add_argument("--phase", choices=["pilot","main"], default="main")
     parser.add_argument("--decision",type=Path)
     parser.add_argument("--replay", help="unique audit label for check")
-    parser.add_argument("--rq",choices=plan.STUDIES)
     parser.add_argument("--preparation",action="store_true")
     parser.add_argument("--seconds",type=int,default=15,choices=[15,20])
     parser.add_argument("--rounds",type=int,default=3,choices=[3,5])
@@ -112,7 +110,6 @@ def main():
         args.phase = args.action
     if args.action=="resume":
         args.action = args.phase
-    require(not args.rq or args.action=="handoffs", "--rq requires handoffs")
     require(not args.replay or args.action=="check", "--replay requires check")
     cfg = json.loads(args.config.read_bytes())
     for section, fields in [(cfg, ("results","cache","benchmarks")), (cfg["paths"], cfg["paths"])]:
@@ -123,20 +120,16 @@ def main():
     root.mkdir(exist_ok=True,parents=True)
     with (root/"lock").open("a") as lock:
         fcntl.flock(lock,fcntl.LOCK_EX | fcntl.LOCK_NB)
-        if args.action in ("handoffs","tables"):
-            start = run.controller_ns()
-            if args.action=="handoffs":
-                rows = report.joined(root,args.phase)
-                counts = report.handoffs(r for r in rows if not args.rq or r["rq"]==args.rq)
-                for item in counts:
-                    print(json.dumps(item,sort_keys=True))
-            else:
-                print(report.generate(root,args.phase)[0])
-            run.append(run.journal(root,"events")[0],dict(type="debit",phase=args.phase,
-                                                         run_id=digest([os.getpid(),start,run.guard.utc()]),
-                                                         cpu_ns=run.controller_ns()-start))
-            if args.action=="handoffs":
-                require(not any(c["route_unknown"] for c in counts), "verified SIMD route unknown")
+        if args.action=="tables":
+            print(report.generate(root,args.phase)[0])
+            return
+        if args.action=="handoffs":
+            rows = report.joined(root,args.phase, captures=True)
+            counts = report.handoffs(rows)
+            for item in counts:
+                print(json.dumps(item,sort_keys=True))
+            require(not any(r["classification"]=="uncommitted" for r in rows), "uncommitted capture, resume first")
+            require(not any(c["route_unknown"] for c in counts), "verified SIMD route unknown")
             return
         with run.CAPPED.open() as serial:
             fcntl.flock(serial,fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -145,12 +138,7 @@ def main():
                 require(0 in allowed and allowed-{0}, "need CPU 0 and a separate supervisor CPU")
                 os.sched_setaffinity(0,allowed-{0})
                 signal.signal(signal.SIGTERM,signal.default_int_handler)
-            campaign = run.Campaign(cfg,args.phase,serial.fileno())
-            try:
-                run_phase(args,cfg,root,campaign)
-            finally:
-                if not campaign.pending:
-                    campaign.debit()
+            run_phase(args,cfg,root,run.Campaign(cfg,args.phase,serial.fileno()))
 
 
 if __name__=="__main__":

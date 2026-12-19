@@ -6,9 +6,9 @@ from statistics import median
 
 from . import NS, digest, encode, publish, require, sha
 from .check import RECORD
-from .outcome import read_json
+from .outcome import dispatch, read_json
 from .plan import SIMD, RQ1
-from .run import journal
+from .run import journal, outstanding
 
 
 def groups(rows, key):
@@ -32,7 +32,7 @@ def difference(root, left, right):
                         return dict(vertex=u, left=p, right=q)
 
 
-def joined(root, phase):
+def joined(root, phase, captures=False):
     _, rows = journal(root, "runs", phase)
     checks = groups([r for r in rows if r["stage"]=="checker"], lambda r:r["parent_run_id"])
     solvers = [r for r in rows if r["stage"]=="solver"]
@@ -87,13 +87,21 @@ def joined(root, phase):
     for row in solvers:
         if row["classification"]=="quarantined":
             row["checks"]["adjudication"] = "quarantined"
+    if captures:
+        for work, row in outstanding(root, journal(root,"events",phase)[1], rows):
+            if row.get("status")=="not_started":
+                continue
+            if row["stage"]=="solver" and row["arm"] in SIMD and "termination" not in row:
+                log = "\n".join(p.read_text(errors="replace") for p in (work/row["stdout"], work/"err") if p.exists())
+                row["result"] = dispatch(row["arm"], log, row["input"]["n"])
+            solvers.append(dict(row, classification="uncommitted"))
     return solvers
 
 
 def handoffs(rows):
     counts = defaultdict(Counter)
     for r in rows:
-        if r["arm"] not in SIMD:
+        if r["arm"] not in SIMD or r["stage"]!="solver":
             continue
         c = counts[r["input"]["set"],r["arm"]]
         result = r["result"]
@@ -101,8 +109,8 @@ def handoffs(rows):
         c["handoffs"] += int(result.get("handoff") is True)
         c["unknown"] += int(result.get("handoff") is None)
         c["missing_size"] += int(result.get("handoff") is True and result.get("handoff_n") is None)
-        c["whole_game_tl"] += int(result.get("dispatch")=="whole-game TL")
-        c["residual_tl"] += int(result.get("dispatch")=="residual TL")
+        c["whole_game_tl"] += int(result["dispatch"]=="whole game")
+        c["residual_tl"] += int(result["dispatch"].startswith("residual "))
         c["missing_final_budget"] += int(result.get("final_k") is None or
                                          r["arm"]=="strpm-simd" and result.get("final_t") is None)
         c["verified_pm_only"] += int(result.get("dispatch")=="PM-only" and r["classification"]=="verified_complete")

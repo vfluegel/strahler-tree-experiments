@@ -14,6 +14,7 @@ def dispatch(arm, log, n):
         return evidence
     residual = None
     if arm == "strpm-simd":
+        progress = re.search(r"Trial [01] k = \d+, t = \d+ solved [1-9]", log)
         handed = re.search(r"(\d+) vertices unsolved; falling back to tangle learning\.", log)
         if handed:
             residual = int(handed[1])
@@ -23,6 +24,7 @@ def dispatch(arm, log, n):
     else:
         handed = "sspm-simd exhausted its bit budget, falling back to tangle learning." in log
         passes = re.findall(r"after (?:even|odd)\s+with k=(\d+),.*? (\d+) unsolved left", log)
+        progress = any(int(left) < n for _,left in passes)
         if passes:
             evidence.update(final_k=int(passes[-1][0]), pm_passes=len(passes))
             residual = int(passes[-1][1])
@@ -30,8 +32,8 @@ def dispatch(arm, log, n):
         if solved:
             evidence.update(final_k=int(solved[1]))
     if handed:
-        evidence.update(handoff=True, handoff_n=residual,
-                        dispatch="whole-game TL" if residual == n else "residual TL" if residual else "unknown")
+        label = "whole game" if residual == n and not progress else f"residual {residual} of {n}"
+        evidence.update(handoff=True, handoff_n=residual, dispatch=label if residual is not None else "unknown")
     elif solved:
         evidence.update(dispatch="PM-only", handoff=False, handoff_n=0, handoff_m=0)
     else:

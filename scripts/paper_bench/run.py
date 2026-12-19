@@ -154,11 +154,6 @@ def run_guard(work, request):
             raise
 
 
-def controller_ns():
-    stats = resource.getrusage(resource.RUSAGE_CHILDREN)
-    return time.process_time_ns()+round((stats.ru_utime+stats.ru_stime)*NS)
-
-
 def verify_artifacts(root, row):
     for art in row["artifacts"].values():
         path = root/art["path"]
@@ -193,18 +188,28 @@ def artifacts(root, work):
     return result
 
 
-def reconcile(root, events, rows, path):
+def outstanding(root, events, rows):
     done = {r["run_id"] for r in rows}
     require(len(done) == len(rows), "duplicate terminal run")
+    done.update(e["run_id"] for e in events if e["type"]=="not_started")
     for event in events:
         if event["type"] != "reserve" or event["run_id"] in done:
             continue
         work = root/event["cwd_ref"]
-        row = read_json(work/"terminal.json")
-        if row is None:
-            # The global lock excludes a live guard, even after controller exit.
-            row = finish(root, work, read_json(work/"row.json"), interrupted=True)
+        row = read_json(work/"terminal.json") or read_json(work/"row.json")
         require(row["run_id"] == event["run_id"], "attempt identity mismatch")
+        if "termination" not in row and not (work/"request.json").exists() and not (work/"observed.json").exists():
+            row["status"] = "not_started"
+        yield work, row
+
+
+def reconcile(root, events, rows, path, log):
+    for work, row in outstanding(root, events, rows):
+        if row.get("status")=="not_started":
+            append(log, dict(type="not_started", phase=row["phase"], run_id=row["run_id"]))
+            continue
+        if "termination" not in row:
+            finish(root, work, row, interrupted=True)
         verify_artifacts(root, row)
         append(path, row)
         rows.append(row)
@@ -280,12 +285,11 @@ class Campaign:
         self.config, self.phase, self.lock_fd = config, phase, lock_fd
         self.session = digest([guard.utc(), os.getpid()])
         self.root = root = Path(config["results"])
-        self.start, self.pending = controller_ns(), None
         self.path, self.rows = journal(root, "runs")
         self.log, events = journal(root, "events")
         self.header = provenance(config)
         self.protocol = freeze(root/"header.json", self.header)
-        reconcile(root, events, self.rows, self.path)
+        reconcile(root, events, self.rows, self.path, self.log)
         for r in self.rows:
             require(r["protocol_sha256"] == self.protocol, "foreign journal entry")
             for art in r["artifacts"].values():
@@ -300,16 +304,8 @@ class Campaign:
         append(self.log, dict(type="session", phase=phase, boot=guard.read(Path("/proc/sys/kernel/random/boot_id")),
                               utc=guard.utc(), protocol=self.protocol, session_id=self.session))
 
-    def debit(self, minimum=0):
-        now = controller_ns()
-        amount = max(minimum, now-self.start)
-        self.debits[self.phase] += amount
-        append(self.log, dict(type="debit", phase=self.phase, cpu_ns=amount, run_id=self.pending or self.session))
-        self.start, self.pending = now, None
-
     def reserve(self, seconds):
         require(seconds > 0, "positive reservation required")
-        self.debit()
         required = (seconds+self.config["guard_seconds"])*NS
         require(sum(self.debits.values())+required <= plan.CEILING*NS and
                 (self.phase != "pilot" or self.debits["pilot"]+required <= plan.PILOT*NS), "CPU budget exhausted")
@@ -344,8 +340,10 @@ class Campaign:
         reserved = self.reserve(job["limits"]["wall_limit_ns"]//NS)
         attempt = old["attempt"]+1 if old else 1
         rid = digest([jid, attempt])
+        if (root/"attempts"/rid).exists():  # Preserve an abandoned reservation without advancing the attempt.
+            rid = digest([jid, attempt, self.session])
         work = root/"attempts"/rid
-        work.mkdir(parents=True, exist_ok=True)
+        work.mkdir(parents=True)
         pg = root/"inputs"/(g.get("pg_sha256") or g["raw_sha256"])
         if parent:
             verify_artifacts(root, parent)
@@ -373,11 +371,8 @@ class Campaign:
                    previous_arm=self.previous, realized_order=len(self.rows), session_id=self.session,
                    attempt=attempt, run_id=rid, parent_run_id=parent and parent["run_id"],
                    supersedes=old and old["run_id"], stdout=stdout, checks=checks, result={}, exec=spec)
-        (work/"row.json").write_bytes(encode(row))
-        sync(work/"row.json")
-        sync(work)
+        publish(work/"row.json", encode(row))
         sync(work.parent)
-        self.pending = rid
         append(self.log, dict(type="reserve", phase=self.phase, run_id=rid, cwd_ref=spec["cwd_ref"],
                               reserved_ns=reserved, utc=guard.utc()))
         request = dict(lock_fd=self.lock_fd, limits=job["limits"], parent=cfg["cgroup_parent"], stdout=stdout,
@@ -387,7 +382,9 @@ class Campaign:
         except (OSError, subprocess.TimeoutExpired) as exc:
             publish(work/"runner-error", str(exc).encode())
         observed = read_json(work/"observed.json", {})
-        self.debit(observed.get("cpu_ns", reserved))
+        charge = observed.get("cpu_ns", reserved)
+        self.debits[self.phase] += charge
+        append(self.log, dict(type="debit", phase=self.phase, cpu_ns=charge, run_id=rid))
         self.last[jid] = row
         self.rows.append(row)
         if job["stage"]=="solver":

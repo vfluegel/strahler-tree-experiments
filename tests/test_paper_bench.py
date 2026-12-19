@@ -95,14 +95,16 @@ def test_handoff_evidence():
     logs = ["Solved with k = 2, t = 5", "strpm-simd exhausted representable parameters (k <= 9, t <= 7) "
             "with 12 vertices unsolved; falling back to tangle learning.", "solution verified (1 strategies)."]
     results = [outcome.dispatch("strpm-simd",log,13) for log in logs]
-    assert [r["dispatch"] for r in results]==["PM-only","residual TL","unknown"]
+    assert [r["dispatch"] for r in results]==["PM-only","residual 12 of 13","unknown"]
     assert results[0]["final_t"]==5 and results[1]["handoff_n"]==12 and results[1]["final_k"] is None
-    assert outcome.dispatch("strpm-simd",logs[1],12)["dispatch"]=="whole-game TL"
+    for solved,label in [(0,"whole game"),(1,"residual 12 of 12")]:
+        log = f"Trial 0 k = 1, t = 1 solved {solved}\n"+logs[1]
+        assert outcome.dispatch("strpm-simd",log,12)["dispatch"]==label
     text = ("after odd  with k=16, 5 lifts, 6 lift attempts, 9 unsolved left.\n"
             "sspm-simd exhausted its bit budget, falling back to tangle learning.")
     succinct = outcome.dispatch("sspm-simd",text,13)
     assert succinct["handoff_n"]==9 and succinct["final_k"]==16 and succinct["final_t"] is None
-    rows = [dict(arm="strpm-simd",result=r,input={"set":"K"},classification="verified_complete") for r in results]
+    rows = [dict(stage="solver",arm="strpm-simd",result=r,input={"set":"K"},classification="verified_complete") for r in results]
     summary, = report.handoffs(rows)
     assert (summary["verified_pm_only"],summary["handoffs"],summary["unknown"])==(1,1,1)
 
@@ -310,11 +312,23 @@ def test_changed_priority(solver,tmp_path):
         check.audit(pg,proof,dict(solver="oink",pg_sha256=pg.name),tmp_path)
 
 
-def test_no_execution_filter(monkeypatch):
+def test_uncommitted_handoff(tmp_path,solver,monkeypatch,capsys):
     from paper_bench.__main__ import main
-    monkeypatch.setattr(sys,"argv",["bench","config","main","--rq","rq4"])
-    with pytest.raises(ValueError,match="handoffs"):
+    cfg, job, _ = solver
+    row = run.Campaign(cfg,"main").invoke(job,"p")
+    work = tmp_path/row["exec"]["cwd_ref"]
+    (work/"oink.log").write_text("1 vertices unsolved; falling back to tangle learning.")
+    config = tmp_path/"cfg"
+    config.write_bytes(encode(dict(cfg,benchmarks="",cache="")))
+    monkeypatch.setattr(run,"validate_config",lambda *_:None)
+    monkeypatch.setattr(sys,"argv",["bench",str(config),"handoffs"])
+    with pytest.raises(ValueError,match="uncommitted"):
         main()
+    assert json.loads(capsys.readouterr().out)["residual_tl"]==1
+    assert not (tmp_path/"runs.jsonl").exists()
+    run.Campaign(cfg,"main")
+    main()
+    assert json.loads(capsys.readouterr().out)["attempts"]==1
 
 
 def test_preflight(solver,tmp_path):
@@ -402,22 +416,21 @@ def test_decision_rules():
     assert not report.first(dict(repetition=0,rq="rq4",warmup=True))
 
 
-def test_recovery_before_terminal_append(tmp_path):
-    work = tmp_path/"attempt"
-    work.mkdir()
-    event = dict(type="reserve",run_id="first",cwd_ref="attempt")
-    row = dict(stage="solver",input={"n":1},exec=dict(solver="oink"),arm="strpm-simd",
-               checks={},result={},stdout="oink.log",run_id="first")
-    (work/"row.json").write_bytes(encode(row))
-    rows = []
-    path = tmp_path/"runs.jsonl"
-    run.reconcile(tmp_path,[event],rows,path)
-    assert rows[0]["termination"]["status"]=="interrupted"
-    run.reconcile(tmp_path,[event],rows,path)
-    assert len(run.journal(tmp_path,"runs")[1])==1
-    second = tmp_path/"second"
-    run.reconcile(tmp_path,[event],[],second)
-    assert path.read_bytes()==second.read_bytes()
+def test_recovery_before_guard(tmp_path,solver):
+    cfg, job, calls = solver
+    rid = digest([job["job_id"],1])
+    work = tmp_path/"attempts"/rid
+    work.mkdir(parents=True)
+    (work/"row.json").write_bytes(encode(dict(job,run_id=rid)))
+    run.append(tmp_path/"events.jsonl",dict(type="reserve",phase="main",run_id=rid,
+                                            cwd_ref=str(work.relative_to(tmp_path)),reserved_ns=NS))
+    for _ in range(2):
+        runner = run.Campaign(cfg,"main")
+        assert not runner.rows and runner.debits["main"]==NS
+        assert not report.joined(tmp_path,"main",captures=True)
+    assert sum(e["type"]=="not_started" for e in run.journal(tmp_path,"events")[1])==1
+    row = runner.invoke(job,"p")
+    assert row["attempt"]==1 and row["run_id"]!=rid and calls==["--strpm-simd"]
 
 
 def test_packed_request_limits_and_cap_failure():
