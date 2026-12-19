@@ -285,7 +285,7 @@ def generate(root, phase):
     schedule = read_json(root/f"{phase}-plan.json",{})
     jobs = schedule.get("jobs",[])
     slots = schedule.get("slots",[]) or read_json(root/f"{phase}-prepared.json",[])
-    done = {r["job_id"]:r for r in reversed(rows) if first(r) and r["observed"].get("wall_ns") is not None}
+    done = {r["job_id"]:r for r in reversed(active) if first(r)}
     coverage = [done.get(j["job_id"]) or dict(j,status="pending",classification="pending")
                 for j in jobs if first(j)]
     for series,(limit,arms) in schedule.get("full",{}).items():

@@ -515,6 +515,12 @@ def test_watchdog_reap(tmp_path,solver,reservation,file,contents,empty):
     assert (reservation/"teardown-incomplete.json").exists() == (not empty)
     row, = run.Campaign(cfg,"main").rows
     assert row["observed"]["teardown_incomplete"] == (not empty)
+    assert row["observed"]["wall_ns"] is None
+    tables, _ = report.generate(tmp_path,"main")
+    coverage = json.loads((tables/"coverage.jsonl").read_text().splitlines()[0])
+    assert coverage["statuses"]=={"timeout":1}
+    assert coverage["par2"]==2*job["limits"]["wall_limit_ns"]/NS
+    assert "strpm-simd 0/1" in (tables/"rq1-K.svg").read_text()
 
 
 def test_packed_request_limits_and_cap_failure():
