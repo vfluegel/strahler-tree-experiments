@@ -66,18 +66,21 @@ Knor’s own Oink `594c101`, Lace `a1e5428`, Sylvan `bab1de8` and ABC `806a996`.
 
 ## Machine and budgets
 
-Use a dedicated Linux service with CPU 0 reserved, another CPU for supervision, delegated
-cgroup v2 memory, pids and cpuset controllers, the user bus and `~/.local/bin/capped`.
-The guard inherits the global lock through reap. It checks the stopped child’s affinity and
-leaf limits before exec. The launcher uses `capped -m 2G -t 64 taskset -c 0` (4G for Knor).
+The operator keeps all other work off core 0 and records this in the provenance notes.
+The harness checks affinity and leaf limits before exec but cannot prove exclusivity.
+Use a dedicated Linux service with another CPU for supervision, delegated cgroup v2 memory,
+pids and cpuset controllers, the user bus and `~/.local/bin/capped`. The guard inherits the
+global lock through reap. The launcher uses `capped -m 2G -t 64 taskset -c 0` (4G for Knor).
 The measured leaf has zero swap, group OOM and a CPU quota when available. The guard checks
 wall and aggregate CPU. The outer watchdog kills the scope and waits at most five more seconds.
+Overshoot uses the child’s release time and stays null without a measured interval.
 
-Of 540,000 CPU seconds, reserve 14,400 for pilot, 25,920 for main conversions and 31,275 for
-overhead. Charge earlier work explicitly. Each admission includes the shutdown guard.
-A recorded debit replaces its reservation. An unmatched reservation costs its full amount.
-Calibrate `check_seconds` for preparation and checks, and leave space for a full round of
-uncompressed exports, the largest expanded input and temporary copies.
+The 540,000 CPU-second ceiling covers guarded solver attempts, Knor conversions and verification.
+Preflight and offline analysis, including tables, handoffs and pilot reports, are excluded.
+Reserve 14,400 seconds for pilot, 25,920 for main conversions and 31,275 for overhead. Charge
+prior work explicitly. Measured CPU replaces the reservation including its shutdown allowance.
+An unmatched reservation costs its full amount. Calibrate `check_seconds` and leave space for
+a full round of uncompressed exports, the largest expanded input and temporary copies.
 
 ## Pilot and sign-off
 
@@ -130,12 +133,14 @@ solver in each phase, automatic preflight runs every distinct command and enviro
 `tests/games/split_winners.pg`. Each needs native evidence and an independently verified complete
 export. An inventory or empty export fails. Resume reuses the successful receipt for that plan.
 
-**Cache policy.** Preparation records each PG digest. Launch and resume trust the staged PGs without
-scanning the corpus. Keep the inputs immutable. Within one game, series and repetition, timed arms run
-back-to-back with only launch, admission and recovery bookkeeping between them. The check pass then
-syncs, hashes and compresses artifacts and independently audits exports before the next round.
-There is no cache flush. Wall time spans release through descendant reap, including native verification
-and export. Oink’s `solving took` is separate in `result.timing_parts_ns.solving`.
+Keep staged PGs immutable. Before each solve the runner checks the file against its frozen SHA-256.
+The independent checker hashes the exact bytes it parses. After each timed round the check pass
+syncs, hashes and compresses artifacts and audits exports. Inputs and exports share the page cache.
+There is no flush. Input reads and dirty export pages can affect later timings and memory peaks.
+
+Wall time measures tool cost from child release through descendant reap, including startup, parsing,
+native verification and export. The independent audit runs separately. Oink’s `solving took` appears
+in `result.timing_parts_ns.solving` when present. Library times have no per-phase attribution.
 
 | Study | Frozen requests |
 |---|---|
@@ -146,34 +151,45 @@ and export. Oink’s `solving took` is separate in `result.timing_parts_ns.solvi
 | RQ5 | P0, Y0, zlk and both SIMD arms at 180 s, six extensions at 600 s and ladders at 60 s for (2,1), (2,3) and (2,5) subject to budget cuts |
 
 The 20 s core includes only RQ1 and the two primary RQ2 pairs. Inspect `skipped` for cuts.
-P0 requests SIMD, skip-chain-tab and iterative shaving. The supplied build lacks prefix floors,
-so P0 duplicates the RQ3 PM skip-chain-tab arm and cannot estimate a floor effect.
+P0 requests SIMD, skip-chain-tab, iterative shaving and `--prefix-floors`. Both RQ4 PM backends
+also request floors, including fixed controls. All other PM requests use `--no-prefix-floors`.
+The matched RQ3 comparison is P0 against `P.skip-chain-tab.on`. Preflight requires a compatible CLI.
 A0 and Y0 request dirty with skip-chain-scc and skip-chain-tab respectively. See [SIMD.md](../SIMD.md).
-Backend requests and logs alone cannot establish executed vector instructions.
+
+RQ4 compares requested configurations. Compare PM scalar with SIMD, AD scalar with fused,
+fused with dirty, and packed with dirty. Take the reported backend from the tool’s own output
+(`result.backend_counts` and retained stderr). In the paper tables, flag rows where the tool
+reports a fallback, such as fused execution instead of packed or an all-seeded pass skipping
+lifting. Leave silent paths unknown. A backend label cannot establish which instructions ran.
 
 ```sh
 python3 scripts/paper_bench "$cfg" resume --phase pilot
 python3 scripts/paper_bench "$cfg" resume
 python3 scripts/paper_bench "$cfg" check
 python3 scripts/paper_bench "$cfg" check --replay review-1
-python3 scripts/paper_bench "$cfg" handoffs --rq rq1
 python3 scripts/paper_bench "$cfg" handoffs
 python3 scripts/paper_bench "$cfg" tables
 ```
 
 Both `prepare` and phase resume retry `missing_input`. Restore missing sources to allow the
 solver plan to freeze. Captures resume at the check pass. Replay labels are idempotent and
-cannot promote a failed first check. Interrupted jobs can retry. A partially run RQ4 block restarts
-with a new logged warm-up and all three or five rounds. `split_blocks` identifies blocks spanning
-sessions, which are excluded from matched medians. Original attempts remain in the journal.
+cannot promote a failed first check. Interrupted jobs can retry. RQ4 restarts an incomplete block
+with a new warm-up and all three or five rounds. After following `supersedes`, only a complete
+block from one session contributes matched medians. `split_blocks` lists excluded blocks.
+Original observations remain in the journal and the points or exclusions table.
 
 ## Reading the evidence
 
-`handoffs` counts every SIMD attempt, including failures with a TL message. STRPM needs
+`handoffs` counts every SIMD attempt in the phase, including failures with a TL message.
+It reads outstanding captures and exits nonzero if any remain uncommitted. Resume before
+using the counts. A reservation abandoned before the guard starts is recorded as `not_started`
+in the event journal and contributes no attempt or coverage observation. STRPM needs
 `Solved with k = K, t = T` for PM-only. Its fallback reports unsolved vertices. SSPM emits
 `solved with … lifts, … lift attempts, max l …` or the explicit bit-budget fallback. Its last pass
-can supply residual size. Missing budgets stay null. A verified `route_unknown` counts as unsolved
-and makes `handoffs` exit nonzero. Unresolved attempts preclude an all-games claim.
+can supply residual size. “Whole game” means all n vertices remained and no PM trial solved
+anything. Other known sizes read “residual r of n”. Missing sizes and final budgets stay null.
+A verified `route_unknown` counts as unsolved and makes `handoffs` exit nonzero.
+Unresolved attempts preclude an all-games claim.
 
 [Terminal rows](../scripts/paper_bench/run.schema.json) in `runs.jsonl` carry the session, job and
 attempt IDs. `events.jsonl` records sessions, reservations and debits. A torn tail is preserved and
@@ -186,8 +202,9 @@ The checker stores little-endian uint64 IDs and uint8 winners (0 Even, 1 Odd, 2 
 It compares the library’s `native_start` with that ID’s certified winner, separately from the Knor
 start and published answer. Peer conflicts are quarantined. `tables` regenerates versioned inputs,
 points, exclusions, coverage, pairs, matched repeats, witness frontiers and RQ1 cactus curves by
-collection. Coverage includes pending first trials and failures. Full-panel arms also include
-unprepared slots. Sampled requests use their frozen selections. See `summary.json` for preparation
-counts and `inputs.jsonl` for individual reasons.
+collection. Coverage uses the first measured trial even after replacement and includes pending
+jobs and failures. Frozen full-panel arms retain unprepared slots even if none are ready.
+`P.upper` and `A.upper` group the size-dependent upper requests by method. Sampled requests use
+their frozen selections. See `summary.json` for preparation counts and `inputs.jsonl` for reasons.
 
 Run `~/.local/bin/capped -m 2G pytest -q tests/test_paper_bench.py` for the offline tests.
