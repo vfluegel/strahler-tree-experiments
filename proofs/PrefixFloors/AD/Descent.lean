@@ -33,6 +33,14 @@ structure Ready (f : Frame g l m) (r : Nat) : Prop where
   right : Band g f.q f.K f.D f.b f.y
   frontier : ∀ u, f.D u → r ≤ (f.y u).val
 
+theorem Ready.boundaries {r} (h : Ready f r) (hd : f.D u) :
+    (¬ Reach g f.p (whole g) (fun w => f.x w < f.a.side) (fun w => f.x w < f.a.head) u) ∧
+    (¬ Reach g f.q (whole g) (fun w => f.y w < f.b.side) (fun w => f.y w < f.b.head) u) :=
+  ⟨h.left.boundary.no_earlier h.total h.left.lower
+    (le_trans (h.left.lower u hd) (h.left.upper u hd)) hd,
+   h.right.boundary.no_earlier h.total h.right.lower
+    (le_trans (h.right.lower u hd) (h.right.upper u hd)) hd⟩
+
 structure Entry (f : Frame g l m) : Prop extends Ready f (f.b.tail.val+1) where
   strict : ∀ u, f.D u → f.x u < f.a.side
 
@@ -118,6 +126,37 @@ theorem top_transfer (h : Ready f c.head.val) (hc : f.K.Has c)
   change g.priority u = f.a.level at ht
   have := h.levels
   omega
+
+/-- Lift the restricted escape strategy to the original arena. At an
+omitted Q move the Q boundary itself supplies the target. -/
+theorem ambient_escape (h : Ready f c.head.val) (hc : f.K.Has c)
+    (level : c.level + 2 = f.b.level) (lt : c.side < f.b.side)
+    (esc : f.escaping c u) :
+    Reach g f.p (whole g) (fun v => f.escaping c v ∧ c.Core (f.transfer c v))
+      (fun v => c.side ≤ f.transfer c v) u := by
+  have my := top_transfer h hc level lt
+  have y := h.right.after my
+  have lo (v) (hd : f.D v) : c.head ≤ f.transfer c v :=
+    le_trans (show c.head ≤ f.y v from h.frontier v hd) (my.inc v)
+  let R := Reach g f.p (whole g) (fun v => f.escaping c v ∧ c.Core (f.transfer c v))
+    (fun v => c.side ≤ f.transfer c v)
+  refine (Reach.induct esc (C := fun v => f.escaping c v ∧ R v) ?_ ?_).2
+  · intro v hd bad
+    exact ⟨.base hd bad, .base trivial (Std.not_lt.mp fun below => bad ⟨lo _ hd, below⟩)⟩
+  · intro v hd _ pre
+    have here : f.escaping c v := .step hd hd (pre.map fun _ _ hw => hw.1)
+    refine ⟨here, ?_⟩
+    by_cases below : f.transfer c v < c.side
+    · refine Reach.step trivial ⟨here, lo v hd, below⟩ ⟨?_, ?_⟩
+      · intro own
+        obtain ⟨w, _, _, hw⟩ := pre.1 own
+        exact ⟨w, trivial, hw⟩
+      · intro no w _
+        by_cases inside : f.D w.val
+        · exact (pre.2 no w inside).2
+        · exact .base trivial (le_trans (le_of_lt lt)
+            (y.boundary v hd (other_owner no h.opp) w inside))
+    · exact .base trivial (Std.not_lt.mp below)
 
 /-- Stale vertices can be attracted to the complement only outside the
 global least c-core. The remaining core is the whole complement of B. -/

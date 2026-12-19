@@ -91,6 +91,37 @@ theorem short_below (h : Below x y) (valid : Valid g p H y) : Below (short g p H
     · exact first_le (h v) (valid.fits u)
   · exact h v
 
+/-- On compatible labels the inflationary lift is exactly the C edit.
+A selected failure advances one compatible position in the snapshot. -/
+theorem short_step (fit : Compatible g H x) (select : Fin n → Bool) (v : g.Vertex) :
+    let y := lift (short g p H) select x
+    H.Fits (y v) (g.priority v) ∧
+    ((select v ∧ ¬ Check g p H (whole g) x v) →
+      x v < y v ∧ y v = first H (g.priority v) ((x v).val+1)) ∧
+    (¬ (select v ∧ ¬ Check g p H (whole g) x v) → y v = x v) := by
+  classical
+  intro y
+  by_cases fail : select v ∧ ¬ Check g p H (whole g) x v
+  · have lt : x v < top l :=
+      lt_of_le_of_ne (le_top _) (fun eq => fail.2 (by simp [Check, eq, H.atTop]))
+    have gt : x v < first H (g.priority v) ((x v).val+1) := first_ge _ _ lt
+    have eq : y v = first H (g.priority v) ((x v).val+1) := by
+      simp only [y, lift, fail.1, ite_true, short, v.property, dite_true, fit v,
+        ite_eq_right fail.2, max_eq_ite, ite_eq_right (not_le_of_gt gt)]
+    exact ⟨eq ▸ first_fits .., fun _ => ⟨eq ▸ gt, eq⟩, fun h => (h fail).elim⟩
+  · have eq : y v = x v := by
+      by_cases sel : select v
+      · have ok := Classical.byContradiction (fun h => fail ⟨sel, h⟩)
+        simp [y, lift, short, v.property, fit v, ok, max_eq_ite]
+      · simp [y, lift, sel]
+    exact ⟨eq ▸ fit v, fun h => (fail h).elim, fun _ => eq⟩
+
+theorem short_compatible (fit : Compatible g H x) (s : Schedule n) (t : Nat) :
+    Compatible g H (run (short g p H) x s t) := by
+  induction t with
+  | zero => exact fit
+  | succ t ih => exact fun v => (short_step (p := p) ih (s t) v).1
+
 theorem stable_valid (h : PrefixFloors.Valid (short g p H) x) : Valid g p H x := by
   classical
   have good (v : g.Vertex) : H.Fits (x v) (g.priority v) ∧ Check g p H (whole g) x v := by

@@ -164,6 +164,22 @@ It prevents even a single owned escape below the side. -/
 def Boundary (g : Game n) (p : Bool) (D : Region g) (x : State n l) (cut : Label l) :=
   ∀ v, D v → g.owned v = p → ∀ w : g.Move v, ¬ D w.val → cut ≤ x w.val
 
+/-- No forced visit to an earlier label through the strict prefix, in
+the ambient game. Apply once with each player's own boundary. -/
+theorem Boundary.no_earlier {floor cut : Label l} (exit : Boundary g p D x cut)
+    (tot : Total g D) (lo : ∀ u, D u → floor ≤ x u) (le : floor ≤ cut) (hd : D v) :
+    ¬ Reach g p (whole g) (fun u => x u < cut) (fun u => x u < floor) v := by
+  intro h
+  refine (h.induct (C := fun u => x u < cut ∧ ¬ D u)
+    (fun u _ lt => ⟨lt_of_lt_of_le lt le, fun hu => not_le_of_gt lt (lo u hu)⟩) ?_).2 hd
+  intro u _ lt hp
+  refine ⟨lt, fun hu => ?_⟩
+  by_cases own : g.owned u = p
+  · obtain ⟨w, _, below, no⟩ := hp.1 own
+    exact not_le_of_gt below (exit u hu own w no)
+  · obtain ⟨w, hw⟩ := tot u hu
+    exact (hp.2 own w trivial).2 hw
+
 /-- Only the part strictly inside the cut needs to pass the restricted tests. -/
 structure Window (g : Game n) (p : Bool) (H : Tree l) (D : Region g)
     (a : Node l) (x : State n l) : Prop where

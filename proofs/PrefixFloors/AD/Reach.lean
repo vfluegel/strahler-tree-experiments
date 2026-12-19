@@ -27,12 +27,15 @@ theorem Pre.map (h : Pre g p D v S) (f : ∀ w, D w → S w → T w) : Pre g p D
     exact ⟨w, hw, f _ hw hs⟩
   · exact fun own w hw => f _ hw (h.2 own w hw)
 
+theorem other_owner {x : Bool} (own : x ≠ p) (opp : p ≠ q) : x = q := by
+  cases p <;> cases q <;> simp_all
+
 theorem Pre.meet (h : Pre g p D v S) (k : Pre g q D v T) (opp : p ≠ q) :
     ∃ w : g.Move v, D w.val ∧ S w.val ∧ T w.val := by
   by_cases own : g.owned v = p
   · obtain ⟨w, hw, hs⟩ := h.1 own
     exact ⟨w, hw, hs, k.2 (own ▸ opp) w hw⟩
-  · have eq : g.owned v = q := by cases p <;> cases q <;> simp_all
+  · have eq := other_owner own opp
     obtain ⟨w, hw, ht⟩ := k.1 eq
     exact ⟨w, hw, h.2 own w hw, ht⟩
 
@@ -144,5 +147,25 @@ theorem attr_avoids (opp : p ≠ q)
   intro u hd _ hp hu
   obtain ⟨_, _, no, yes⟩ := hp.meet (stay u hd hu) opp
   exact no yes
+
+/-- On the full active domain, the generalized attractor agrees with
+the opponent closure used by prefix floors. -/
+theorem opponent_attr_iff : Attr g false (whole g) T v ↔ OpponentAttr g T v := by
+  constructor
+  · intro h
+    refine Reach.induct h (C := OpponentAttr g T) (fun _ _ ht => .base ht) ?_
+    intro u _ _ hp
+    cases own : g.owned u with
+    | false =>
+      obtain ⟨w, _, hw⟩ := hp.1 own
+      exact .opponent own w hw
+    | true => exact .player own (fun w => hp.2 (by simp [own]) w trivial)
+  · intro h
+    induction h with
+    | base ht => exact .base trivial ht
+    | opponent own w _ ih =>
+      exact .step trivial trivial ⟨fun _ => ⟨w, trivial, ih⟩, fun no => (no own).elim⟩
+    | player own _ ih =>
+      exact .step trivial trivial ⟨fun no => (by simp [own] at no), fun _ w _ => ih w⟩
 
 end PrefixFloors.AD
