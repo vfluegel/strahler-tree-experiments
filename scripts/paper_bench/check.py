@@ -174,47 +174,91 @@ def attract(graph, domain, target, p):
 
 
 def shape(node):
-    if node is None:
-        return dict(nodes=0, height=0, leaves=0, strahler=0)
-    children = [shape(c.get("node", c)) for c in node["children"]]
-    indices = [c["strahler"] for c in children]
-    largest = max(indices, default=1)
-    return dict(nodes=1+sum(c["nodes"] for c in children),
-                height=1+max((c["height"] for c in children), default=0),
-                leaves=sum(c["leaves"] for c in children) or 1,
-                strahler=largest+(indices.count(largest) > 1))
+    stack = [(node, False)]
+    results = []
+    while stack:
+        node, visited = stack.pop()
+        if node is None:
+            results.append(dict(nodes=0, height=0, leaves=0, strahler=0))
+        elif not visited:
+            stack.append((node, True))
+            stack.extend((c.get("node", c), False) for c in reversed(node["children"]))
+        else:
+            children = [results.pop() for _ in node["children"]]
+            indices = [c["strahler"] for c in children]
+            largest = max(indices, default=1)
+            results.append(dict(nodes=1+sum(c["nodes"] for c in children),
+                                height=1+max((c["height"] for c in children), default=0),
+                                leaves=sum(c["leaves"] for c in children) or 1,
+                                strahler=largest+(indices.count(largest) > 1)))
+    return results.pop()
+
+
+def blocks(k, t, h, v):
+    """A V block on each side of a U child, or just one V block when k == h."""
+    if v:
+        return (k, t-1, h, True), (k-1, t, h-1, False)
+    return (k, t, h, True), (k, t, h-1, False) if h > k else None
 
 
 def children(k, t, h, v=False):
     """Lazy ordered child hosts in U or V. The two outer V blocks are identical."""
     if h == 1:
         return
-    if k == 1 or t == 0:
-        yield max(1, k-1), t, h-1
-    elif v:
-        yield from children(k, t-1, h, True)
-        yield k-1, t, h-1
-        yield from children(k, t-1, h, True)
-    else:
-        yield from children(k, t, h, True)
-        if h > k:
-            yield k, t, h-1
-            yield from children(k, t, h, True)
+    stack = [(k, t, h, v)]
+    while stack:
+        host = stack.pop()
+        if host[2] < h:
+            yield host[:3]
+        elif k == 1 or host[1] == 0:
+            yield max(1, k-1), host[1], h-1
+        else:
+            side, middle = blocks(*host)
+            stack.append(side)
+            if middle:
+                stack.extend((middle, side))
 
 
 @lru_cache(maxsize=16384)
 def leaves(k, t, h, v=False):
-    if k == 1 or not t:
-        return 1
-    if v:
-        return 2*leaves(k, t-1, h, True) + leaves(k-1, t, h-1)
-    side = leaves(k, t, h, True)
-    return side if k == h else 2*side + leaves(k, t, h-1)
+    stack = [(k, t, h, v)]
+    counts = {}
+    while stack:
+        host = stack[-1]
+        k, t, h, v = host
+        if k == 1 or not t:
+            counts[host] = 1
+        else:
+            side, middle = blocks(*host)
+            if side not in counts:
+                stack.append(side)
+                continue
+            if middle and middle not in counts:
+                stack.append(middle)
+                continue
+            counts[host] = 2*counts[side] + counts[middle] if middle else counts[side]
+        stack.pop()
+    return counts[host]
 
 
 def embeds(node, host):
-    slots = children(*host)
-    return all(any(embeds(child, sub) for sub in slots) for child in node["children"])
+    stack = []
+    pending, slots = iter(node["children"]), children(*host)
+    end = object()
+    child = next(pending, end)
+    while True:
+        matched = child is end
+        if not matched and (sub := next(slots, None)) is not None:
+            stack.append((pending, slots, child))
+            pending, slots = iter(child["children"]), children(*sub)
+            child = next(pending, end)
+        elif stack:
+            # A failed match retries the same child in the next parent slot.
+            pending, slots, child = stack.pop()
+            if matched:
+                child = next(pending, end)
+        else:
+            return matched
 
 
 def valid_word(word, k, t):
@@ -245,27 +289,43 @@ def pm_pass(graph, domain, p, tree, depth, fixed):
         require((k, t) == (min(depth+1, fixed[0]), fixed[1]), "PM clipping")
     ranks = {}
 
-    def walk(node, word, rank):
+    word, keys = [], []
+
+    def visit(node):
         level = depth-len(word)
         if not level:
-            require(node["priority"] is None and not node["children"] and node["vertices"]
-                    and valid_word(word, k, t), f"invalid PM leaf {word}")
+            if not (node["priority"] is None and not node["children"] and node["vertices"]
+                    and valid_word(tuple(word), k, t)):
+                raise ValueError(f"invalid PM leaf {tuple(word)}")
+            rank = tuple(keys)
             for v in ids(node["vertices"]):
                 require(v in domain and v not in ranks, f"invalid PM vertex {v}")
                 ranks[v] = rank
             return
-        require(node["priority"] == 2*(level-1)+1-p and node["vertices"] is None
-                and node["children"], f"bad PM prefix {word}")
+        if not (node["priority"] == 2*(level-1)+1-p and node["vertices"] is None
+                and node["children"]):
+            raise ValueError(f"bad PM prefix {tuple(word)}")
         previous = None
         for edge in node["children"]:
             label = edge["label"]
             key = label.replace("1", "2")+"1"  # 0 < end < 1
             require(set(label) <= set("01") and (previous is None or previous < key), "PM label order")
-            walk(edge["node"], word+(label,), rank+(key,))
+            yield edge["node"], label, key
             previous = key
 
     if tree["tree"] is not None:
-        walk(tree["tree"], (), ())
+        stack = [visit(tree["tree"])]
+        while stack:
+            for child, label, key in stack[-1]:
+                word.append(label)
+                keys.append(key)
+                stack.append(visit(child))
+                break
+            else:
+                stack.pop()
+                if stack:
+                    word.pop()
+                    keys.pop()
     for v, rank in ranks.items():
         q, owner, edges = graph[v]
         cut = depth-(q+p)//2
@@ -280,35 +340,68 @@ def pm_pass(graph, domain, p, tree, depth, fixed):
 
 
 def ad_node(graph, ambient, node, p, bound, path):
-    require(node["h"] == bound and bound >= 0, f"AD level at {path}")
-    high, tail, side = (ids(node[x]) for x in "HTS")
-    core = high | tail
-    for child in node["children"]:
-        core |= subtree(child)
-    require(core and core <= ambient and not core & side, f"AD domain at {path}")
-    for v in core:
-        q, owner, edges = graph[v]
-        moves = [u for u in edges if u in ambient]
-        require(q <= bound and moves and (any if owner == p else all)(u in core for u in moves),
-                f"AD trap at {path}/{v}")
-    require(high == {v for v in core if graph[v][0] == bound} and
-            tail == attract(graph, core, high, p)-high, f"AD top at {path}")
-    rest = core-high-tail
-    for i, child in enumerate(node["children"]):
-        trap, extras = ad_node(graph, rest, child, p, bound-2, f"{path}/{i}")
-        require(extras == attract(graph, rest, trap, p)-trap, f"AD side at {path}/{i}")
-        rest -= trap | extras
-    require(not rest, f"AD incomplete at {path}")
-    return core, side
+    domains, indices = {}, []
+
+    def location():
+        return path + "".join(f"/{i}" for i in indices)
+
+    def enter(node, ambient, bound):
+        if not (node["h"] == bound and bound >= 0):
+            raise ValueError(f"AD level at {location()}")
+        high, tail, side = (ids(node[x]) for x in "HTS")
+        core = high | tail
+        for child in node["children"]:
+            core |= subtree(child, domains)
+        if not (core and core <= ambient and not core & side):
+            raise ValueError(f"AD domain at {location()}")
+        for v in core:
+            q, owner, edges = graph[v]
+            moves = [u for u in edges if u in ambient]
+            if not (q <= bound and moves and (any if owner == p else all)(u in core for u in moves)):
+                raise ValueError(f"AD trap at {location()}/{v}")
+        if not (high == {v for v in core if graph[v][0] == bound} and
+                tail == attract(graph, core, high, p)-high):
+            raise ValueError(f"AD top at {location()}")
+        return core, side, core-high-tail, enumerate(node["children"])
+
+    stack = [enter(node, ambient, bound)]
+    while stack:
+        core, side, rest, pending = stack[-1]
+        for i, child in pending:
+            indices.append(i)
+            stack.append(enter(child, rest, bound-2*len(indices)))
+            break
+        else:
+            if rest:
+                raise ValueError(f"AD incomplete at {location()}")
+            stack.pop()
+            if not stack:
+                return core, side
+            rest = stack[-1][2]
+            if side != attract(graph, rest, core, p)-core:
+                raise ValueError(f"AD side at {location()}")
+            rest -= core | side
+            indices.pop()
 
 
-def subtree(node):
-    result = set()
-    for x in "HTS":
-        result.update(node[x])
-    for c in node["children"]:
-        result.update(subtree(c))
-    return result
+def subtree(node, domains=None):
+    # Cache descendant unions so a chain needs only one bottom-up pass.
+    if domains is None:
+        domains = {}
+    stack = [(node, False)]
+    while stack:
+        current, visited = stack.pop()
+        if visited:
+            for child in current["children"]:
+                domains[id(current)].update(domains[id(child)])
+        elif id(current) not in domains:
+            result = set()
+            for x in "HTS":
+                result.update(current[x])
+            domains[id(current)] = result
+            stack.append((current, True))
+            stack.extend((c, False) for c in reversed(current["children"]))
+    return domains[id(node)]
 
 
 def certificates(graph, meta, doc, spec):
@@ -431,7 +524,6 @@ def audit(pg, output, spec, directory, knor=False):
 
 
 if __name__ == "__main__":
-    sys.setrecursionlimit(10000)
     request = json.loads(Path(sys.argv[1]).read_text())
     try:
         print(json.dumps(audit(Path(request["pg"]), Path(request["output"]), request["exec"],
