@@ -245,6 +245,8 @@ def pm_pass(graph, domain, p, tree, depth, fixed):
         if not (node["priority"] == 2*(level-1)+1-p and node["vertices"] is None
                 and node["children"]):
             raise ValueError(f"bad PM prefix {tuple(word)}")
+        if k == 1 or t == 0:
+            require(len(node["children"]) == 1, "branching PM chain")
         previous = None
         for edge in node["children"]:
             label = edge["label"]

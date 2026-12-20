@@ -119,8 +119,12 @@ def fixtures(work):
                 obj[key] = old
         # Reuse the occupied tree for both successful and failed embeddings.
         doc["algorithm"] = spec["algorithm"] = "lifting"
-        for k, t in [(1, 1), (2, 0), (2, 1), (3, 2)]:
-            compare(work, pg, dict(spec, k=k, t=t), doc, check.embeds(tree, (k, t, 3)))
+        for k, t, fits in [(1, 1, False), (2, 0, False), (2, 1, True), (3, 2, True)]:
+            compare(work, pg, dict(spec, k=k, t=t), doc, fits)
+        # At height 3 with ten vertices, both K and t are capped at 3.
+        for k, t, valid in [(3, 3, True), (4, 3, False), (3, 4, False)]:
+            doc["parameters"][0] = dict(H=3, K=k, t=t)
+            compare(work, pg, spec, doc, valid)
 
     pg = ROOT / "tests/games/even_loop.pg"
     spec = dict(solver="ad", algorithm="lifting", iter_shave=False, k=2, t=7, pg_sha256=sha(pg))
@@ -144,6 +148,36 @@ def solve(work, pg, arm):
     v, answer = re.search(r"start: vertex=(\d+) winner=(\w+)", proc.stderr).groups()
     spec.update(pg_sha256=sha(pg), native_start=dict(id=int(v), winner=answer))
     return spec, json.loads(proc.stdout)
+
+
+def host_boundaries(work):
+    pg = work / "chain.pg"
+    pg.write_text("parity 1;\n0 0 0 0;\n1 1 0 0;\n")
+    for arm in ("A.1.1", "A.2.0"):
+        spec, doc = solve(work, pg, arm)
+        compare(work, pg, spec, doc, True)
+
+    for arm, empty_valid in [("P.1.1", True), ("P.2.0", False)]:
+        spec, doc = solve(work, pg, arm)
+        row = doc["rounds"][0]
+        edges = row["trees"][0]["tree"]["children"]
+        assert row["unresolved"] == [1] and [e["label"] for e in edges] == ["0"]
+        compare(work, pg, spec, doc, True)
+        edges[0]["label"] = ""
+        compare(work, pg, spec, doc, empty_valid)
+        edges[0]["label"] = "0"
+        # The empty label cannot give vertex 1 a second rank on a chain.
+        edges.append(dict(label="", node=dict(priority=None, vertices=[1], children=[])))
+        row.update(complete=True, unresolved=[])
+        compare(work, pg, spec, doc, False)
+
+    # U(2,1,2) has exactly the labels 00, 0, 01 in that order.
+    spec, doc = solve(work, pg, "P.2.1")
+    edges = doc["rounds"][0]["trees"][0]["tree"]["children"]
+    assert [e["label"] for e in edges] == ["00", "0"]
+    for label, valid in [("0", True), ("01", True), ("1", False), ("011", False)]:
+        edges[1]["label"] = label
+        compare(work, pg, spec, doc, valid)
 
 
 def native_starts(work):
@@ -231,6 +265,7 @@ if __name__ == "__main__":
             work = Path(directory) / "résultats"
             (work / "oracle").mkdir(parents=True)
             fixtures(work)
+            host_boundaries(work)
             native_starts(work)
             random_games(work)
             print(counts)

@@ -342,6 +342,9 @@ static Shape pm_pass(Json *tree, PGPlayer p, Host host) {
       require(number(tree, "priority") == 2 * (depth - level) - 1 - p &&
                   frame->edge,
               "PM prefix");
+      /* Empty and zero-padded bottom denote the same chain leaf. */
+      if (host.k == 1 || !host.t)
+        require(!frame->edge->next, "branching PM chain");
       typed(json_member(tree, "vertices"), J_NULL, "PM internal vertices");
     } else {
       typed(json_member(tree, "priority"), J_NULL, "PM leaf priority");
@@ -419,11 +422,13 @@ typedef struct {
 static bool fits(Block const *nodes, size_t index, size_t k, size_t t,
                  size_t width, unsigned char const *need) {
   Block const *node = nodes + index;
+  if (k == 1 || !t)
+    return node->shape.leaves == 1;
   size_t slot = 0;
-  bool middle = k > 1 && t && node->bound / 2 + 1 > k;
-  size_t limit = k == 1 ? 2 : (size_t)1 << (t + 1);
+  bool middle = node->bound / 2 + 1 > k;
+  size_t limit = (size_t)1 << (t + 1);
   for (size_t i = index + 1; i < node->next; i = nodes[i].next) {
-    size_t bits = need[i * width + (k == 1 ? k : k - 1)];
+    size_t bits = need[i * width + k - 1];
     if (bits > t && !middle)
       return false;
     size_t next = bits > t ? limit : ((slot >> bits) + 1) << bits;
