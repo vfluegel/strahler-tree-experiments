@@ -4,8 +4,7 @@ from itertools import combinations, product
 from math import ceil, log
 from statistics import median
 
-from . import NS, digest, encode, publish, require, sha
-from .check import RECORD
+from . import NS, RECORD, digest, encode, publish, require, sha
 from .outcome import dispatch, read_json
 from .plan import BASELINES, ORDERS, SIMD
 from .run import NON_TRIALS, intact, journal, outstanding

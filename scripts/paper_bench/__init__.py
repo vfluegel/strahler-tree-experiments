@@ -2,12 +2,14 @@
 import hashlib
 import json
 import os
+import struct
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 NS = 10**9
 GIB = 1 << 30
+RECORD = struct.Struct("<QB")
 
 
 def require(condition, reason):

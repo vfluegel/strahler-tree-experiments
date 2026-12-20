@@ -9,8 +9,8 @@ Start with a new directory on a persistent filesystem. Never use `/tmp` or tmpfs
 
 Copy the JSON below to `paper.json` outside the checkout. Replace the three
 commit placeholders with full lowercase Git IDs and set the paths and reserves
-for the machine. The checker path selects the Python interpreter for the
-independent `paper_bench.check` module. The numbers for checker time, previous
+for the machine. Set `checker` to the compiled certificate checker and
+`verify` to Oink’s standalone verifier. The numbers for checker time, previous
 CPU charges, shutdown guard and free space are examples. Calibrate them on A.
 
 ```json
@@ -23,7 +23,8 @@ CPU charges, shutdown guard and free space are examples. Calibrate them on A.
   "benchmarks": "~/GIT-repos/benchmarks",
   "paths": {
     "oink": "~/paper-bin/oink", "knor": "~/paper-bin/knor",
-    "ad": "~/paper-bin/pg2adot", "pm": "~/paper-bin/pg2pmdot", "checker": "/usr/bin/python3"
+    "ad": "~/paper-bin/pg2adot", "pm": "~/paper-bin/pg2pmdot",
+    "checker": "~/paper-bin/pg2cert-check", "verify": "~/paper-bin/verify"
   },
   "commits": {
     "library": "FULL_TAGGED_LIBRARY_COMMIT",
@@ -215,6 +216,21 @@ Times use integer nanoseconds unless marked `_usec`. Memory and I/O use bytes. A
 are null. `artifact_volume_bytes` includes logs and metadata. `export_bytes` counts only the native
 solution or certificate. Raw stderr is retained losslessly. Artifact paths are relative to results.
 
+Each checker job runs `pg2cert-check audit.json /path/to/verify`. It reads the
+same-run gzip export. For Oink it retains the original moves. For PM and AD it
+checks the certificate and extracts moves from progress, traps and attractors.
+It then replaces itself with `verify GAME verify.sol` in the same guard and time
+budget. The guard captures verifier diagnostics in `err`. A successful independent
+verdict requires both checks. A verifier rejection (exit 255) or certificate
+rejection (exit 2) quarantines the result. Missing shave evidence (exit 3)
+remains unsupported.
+
+Complete solutions use the original game. Oink requires a total solution, so for
+partial certificates the checker rules out opponent escapes and chosen moves to
+unresolved vertices, then isolates those vertices as winning self-loops in a
+temporary `verify.pg`. Only the certified winners enter the partition. Both
+verifier inputs are retained or referenced by hash.
+
 The checker stores little-endian uint64 IDs and uint8 winners (0 Even, 1 Odd, 2 unresolved).
 It compares the library’s `native_start` with that ID’s certified winner, separately from the Knor
 start and published answer. Peer conflicts are quarantined. `tables` regenerates versioned inputs,
@@ -223,5 +239,9 @@ collection. Coverage uses the first measured trial even after replacement and in
 jobs and failures. Frozen full-panel arms retain unprepared slots even if none are ready.
 `P.upper` and `A.upper` group the size-dependent upper requests by method. Sampled requests use
 their frozen selections. See `summary.json` for preparation counts and `inputs.jsonl` for reasons.
+
+The Python checker is a test oracle only. Run the Meson `cert-check` test with
+`OINK_VERIFY` set to the absolute path of the pinned verifier. Without it, the
+test uses the oracle to check exported strategies.
 
 Run `~/.local/bin/capped -m 2G pytest -q tests/test_paper_bench.py` for the offline tests.

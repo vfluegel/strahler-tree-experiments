@@ -17,7 +17,7 @@ import time
 import zipfile
 
 from . import HERE, NS, ROOT, digest, encode, freeze, publish, require, sha, sync
-from . import check, guard, inputs, outcome, plan
+from . import guard, inputs, outcome, plan
 from .outcome import read_json
 
 CAPPED = Path.home()/".local/bin/capped"
@@ -71,12 +71,14 @@ def provenance(config):
                    ram=Path("/proc/meminfo").read_text().splitlines()[0],
                    rlimits={k:resource.getrlimit(getattr(resource,k)) for k in dir(resource) if k.startswith("RLIMIT_")})
     paths = config["paths"]
-    require(set(paths) == {"ad", "pm", "knor", "oink", "checker"}, "expected five executable paths")
+    require(set(paths) == {"ad", "pm", "knor", "oink", "checker", "verify"},
+            "expected six executable paths")
     binaries = {name: sha(Path(path)) for name,path in paths.items()}
     for key in ("library", "knor", "oink", "upstream"):
         require(re.fullmatch("[0-9a-f]{40}", config["commits"][key]), f"full {key} commit required")
     require(config["commits"]["knor"] == "9910afe5c31c4595381965ed3236762dd7653609", "Knor commit")
-    harness = {p.name: sha(p) for p in [*HERE.glob("*.py"), HERE.parent/"gen_keiren.py", TINY]}
+    harness = {p.name: sha(p) for p in [*HERE.glob("*.py"), HERE.parent/"gen_keiren.py", TINY]
+               if p.name != "check.py"}
     attachments = {}
     for name in config.get("build_records", []):
         source = Path(name).expanduser()
@@ -101,15 +103,24 @@ def validate_config(root, config):
             "positive reserves required")
 
 
+def audit_command(paths, work):
+    # The C audit execs verify in the same measured leaf. No second reservation.
+    return dict(solver="checker", algorithm="audit", argv=[paths["checker"], "audit.json", paths["verify"]],
+                env=dict(PATH="/usr/bin:/bin", LC_ALL="C", TMPDIR=str(work)))
+
+
 def preflight(paths, jobs, root, launcher=()):
     """Exercise each distinct solver argv/environment on the same tiny PG."""
-    meta = check.read_pg(TINY, load=False)[2]
+    def command(spec):
+        return (*launcher, "env", "-i", *(f"{k}={v}" for k,v in spec["env"].items()), *spec["argv"])
+
+    meta = inputs.read_pg(TINY, load=False)[2]
     seen = set()
     with tempfile.TemporaryDirectory(dir=root) as directory:
         work = Path(directory)
         for arm, series in dict.fromkeys((j["arm"], j["series"]) for j in jobs):
             spec = plan.command(paths, arm, TINY, work, series)
-            argv = (*launcher, "env", "-i", *(f"{k}={v}" for k,v in spec["env"].items()), *spec["argv"])
+            argv = command(spec)
             if argv in seen:
                 continue
             seen.add(argv)
@@ -124,8 +135,14 @@ def preflight(paths, jobs, root, launcher=()):
             outcome.native(row, work, stdout, proc.stderr, log)
             require(term["output_complete"], f"preflight {arm}: {term['status']} {proc.stderr}")
             spec.update(pg_sha256=meta["pg_sha256"], native_start=row["result"].get("native_start"))
-            audit = check.audit(TINY, proof if arm in plan.OINK else stdout, spec, work)
-            require(audit["complete"] and row["result"]["complete"], f"preflight {arm}: incomplete solution")
+            output = proof if arm in plan.OINK else stdout
+            (work/"audit.json").write_bytes(encode(dict(pg=str(TINY), output=str(output), exec=spec, knor=False)))
+            audit = audit_command(paths, work)
+            proc = subprocess.run(command(audit), cwd=work,
+                                  stdin=subprocess.DEVNULL, capture_output=True, timeout=8, text=True)
+            require(proc.returncode == 0, f"preflight {arm}: {proc.stderr}")
+            require(json.loads(proc.stdout)["complete"] and row["result"]["complete"],
+                    f"preflight {arm}: incomplete solution")
             if arm in plan.SIMD:
                 print(arm, row["result"]["dispatch"])
     print(f"Preflight passed: {len(seen)} verified command vectors on {TINY.name}")
@@ -189,7 +206,8 @@ def artifacts(root, work):
             continue
         sync(path)
         key, size, name = sha(path), path.stat().st_size, path.name
-        compressed = name in ("solution.part", "result.json.part", "err", "oink.log", "passes.json")
+        compressed = name in ("solution.part", "result.json.part", "err", "oink.log", "passes.json",
+                              "verify.sol", "verify.pg")
         if compressed or name=="partition":
             target = root/"objects"/(key+(".gz" if compressed else ""))
             target.parent.mkdir(exist_ok=True)
@@ -278,6 +296,8 @@ def finish(root, work, row, interrupted=False):
         except (ValueError, KeyError, TypeError, FileNotFoundError) as exc:
             term.update(status="invalid_output", reason=str(exc))
     if not term["output_complete"]:
+        if stage == "checker":
+            checks["independent"] = term["status"]
         term["failed_phase"] = stage
         checks["missing_reason"] = term["reason"]
     else:
@@ -389,9 +409,9 @@ class Campaign:
                           pg_sha256=g["pg_sha256"], native_start=parent["result"].get("native_start"))
             publish(work/"audit.json", encode(dict(pg=str(pg), output=str(root/output),
                                                   exec=source, knor=g["set"]=="S2")))
-            spec = dict(solver="checker", algorithm="audit", argv=[cfg["paths"]["checker"], "-m",
-                        "paper_bench.check", str(work/"audit.json")], env=dict(PATH="/usr/bin:/bin",
-                        LC_ALL="C", PYTHONPATH=str(HERE.parent), PYTHONDONTWRITEBYTECODE="1", TMPDIR=str(work)))
+            spec = audit_command(cfg["paths"], work)
+            require(sha(Path(cfg["paths"]["verify"])) == self.header["binaries"]["verify"],
+                    "changed verifier")
         else:
             require(sha(pg) == pg.name, "input changed")
             spec = plan.command(cfg["paths"], job["arm"], pg, work, job["series"])

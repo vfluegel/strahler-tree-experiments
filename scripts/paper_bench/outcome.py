@@ -67,7 +67,9 @@ def classify(observed, diagnostic, stage, solver=None, acceptance=None):
     elif not code:
         status = "complete"
     elif stage == "checker":
-        status = {2:"independent_check_failed", 3:"unsupported"}.get(code, "crash")
+        # pg2cert-check rejects with 2. Oink verify returns -1 on rejection.
+        status = {2:"independent_check_failed", 3:"unsupported", 127:"infrastructure_error",
+                  255:"independent_check_failed"}.get(code, "crash")
     elif solver == "oink" and code == 255 and "verification error:" in diagnostic:
         status = "native_rejected"
     elif solver == "oink":

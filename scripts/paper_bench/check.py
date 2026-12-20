@@ -1,77 +1,17 @@
-"""Independent max-parity certificate checks on the original PG and same-run output."""
+"""Test oracle for the compiled paper checker."""
 from collections import defaultdict, deque
 from functools import lru_cache
 import gzip
 import hashlib
 import json
-from pathlib import Path
 import re
-import struct
-import sys
 
-from . import digest, require
-
-VERTEX = re.compile(rb'(\d+)\s+(\d+)\s+([01])\s+(\d+(?:\s*,\s*\d+)*)'
-                    rb'(?:\s+"((?:[^"\\]|\\.)*)")?\s*;')
-RECORD = struct.Struct("<QB")
+from . import RECORD, digest, require
+from .inputs import read_pg
 
 
 class MissingEvidence(Exception):
     """A retained certificate lacks the host information needed for replay."""
-
-
-def read_pg(path, knor=False, load=True):
-    """The releases use dense IDs, one declaration per line and either n or n-1."""
-    seen, graph, priorities, initial = bytearray(), {}, set(), []
-    bound = start = None
-    largest, m = -1, 0
-    size = path.stat().st_size
-    checksum = hashlib.sha256()
-    with path.open("rb") as stream:
-        for i, line in enumerate(stream, 1):
-            checksum.update(line)
-            line = line.strip()
-            if not line:
-                continue
-            if bound is None:
-                match = re.fullmatch(rb"parity\s+(\d+)\s*;", line)
-                require(match, "missing parity header")
-                bound = int(match[1])
-                continue
-            if not seen and start is None and (match := re.fullmatch(rb"start\s+(\d+)\s*;", line)):
-                start = int(match[1])
-                continue
-            match = VERTEX.fullmatch(line)
-            require(match, f"invalid declaration on line {i}")
-            v, q, owner = map(int, match.groups()[:3])
-            edges = tuple(map(int, match[4].split(b",")))
-            require(v <= bound and v < size and q < 2**64, f"range at {v}")
-            if v >= len(seen):
-                seen.extend(bytes(v+1-len(seen)))
-            require(not seen[v], f"duplicate vertex {v}")
-            seen[v] = 1
-            if match[5] == b"initial":
-                initial.append(v)
-            priorities.add(q)
-            largest = max(largest, max(edges))
-            m += len(edges)
-            if load:
-                graph[v] = (q, owner, edges)
-    n = len(seen)
-    require(n and n in (bound, bound+1) and all(seen) and largest < n, "header, ID or edge mismatch")
-    source = "default" if start is None else "explicit"
-    if knor:
-        require(len(initial) == 1 and start in (None, initial[0]), "ambiguous Knor initial vertex")
-        start, source = initial[0], "initial"
-    require((start or 0) < n, "missing start ID")
-    compact, level = {}, -1
-    for q in sorted(priorities):
-        level += 1 if level % 2 != q % 2 else 2
-        compact[q] = level
-    depth = [(level+1)//2, level//2+1]
-    meta = dict(pg_sha256=checksum.hexdigest(), n=n, m=m, priority_count=len(priorities), priority_max=max(priorities),
-                start_id=start or 0, start_source=source, depth=depth, height=[depth[0]+1, depth[1]])
-    return graph, compact, meta
 
 
 def exported(path):
@@ -521,13 +461,3 @@ def audit(pg, output, spec, directory, knor=False):
                 winner_sha256=checksum.hexdigest(), start_winner=winners.get(meta["start_id"]),
                 rounds=len(passes)//2 if passes else None, host=[v["host"] for v in passes[-2:]],
                 occupied=[v["occupied"] for v in passes[-2:]])
-
-
-if __name__ == "__main__":
-    request = json.loads(Path(sys.argv[1]).read_text())
-    try:
-        print(json.dumps(audit(Path(request["pg"]), Path(request["output"]), request["exec"],
-                               Path.cwd(), request["knor"])))
-    except (MissingEvidence, ValueError, KeyError, TypeError, IndexError, AttributeError) as error:
-        print(f"certificate check failed: {error}", file=sys.stderr)
-        sys.exit(3 if isinstance(error, MissingEvidence) else 2)
