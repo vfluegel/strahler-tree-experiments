@@ -148,7 +148,8 @@ static void solution(char const *path) {
   char *state, *line = strtok_r(data, "\n", &state);
   size_t n;
   int end = 0;
-  require(line && sscanf(line, "paritysol %zu ; %n", &n, &end) == 1 && end &&
+  require(line != nullptr, "solution header");
+  require(sscanf(line, "paritysol %zu ; %n", &n, &end) == 1 && end &&
               !line[end] && n == game.vertex_count,
           "solution header");
   size_t count = 0, *source = array(n, sizeof(*source));
