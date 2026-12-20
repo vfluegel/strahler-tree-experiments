@@ -228,8 +228,8 @@ if __name__ == "__main__":
             sys.exit(255)
     else:
         with tempfile.TemporaryDirectory() as directory:
-            work = Path(directory)
-            (work / "oracle").mkdir()
+            work = Path(directory) / "résultats"
+            (work / "oracle").mkdir(parents=True)
             fixtures(work)
             native_starts(work)
             random_games(work)

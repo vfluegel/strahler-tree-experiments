@@ -21,7 +21,7 @@ static int hex(char const ch) {
   return ch >= 'A' && ch <= 'F' ? ch - 'A' + 10 : -1;
 }
 
-static char *string(char const **text) {
+static char *string(char const **text, bool exported) {
   if (**text != '"') {
     return nullptr;
   }
@@ -47,7 +47,7 @@ static char *string(char const **text) {
   size_t length = 0;
   while (**text != '"') {
     unsigned char ch = (unsigned char)**text;
-    if (ch < 32 || ch > 126) {
+    if (ch < 32 || (!exported && ch > 126)) {
       free(result);
       return nullptr;
     }
@@ -123,7 +123,7 @@ JSONValue const *json_member(JSONValue const *object, char const *key) {
 static bool scalar(char const **text, JSONValue *value, bool exported) {
   if (**text == '"') {
     value->kind = J_STRING;
-    value->string = string(text);
+    value->string = string(text, exported);
     if (value->string == nullptr) {
       return false;
     }
@@ -195,7 +195,7 @@ static JSONValue *parse(char const *text, bool exported) {
     }
     value->parent = parent;
     if (parent && parent->kind == J_OBJECT) {
-      value->key = string(&text);
+      value->key = string(&text, exported);
       space(&text);
       if (!value->key || *text != ':' || json_member(parent, value->key)) {
         free(value->key);
