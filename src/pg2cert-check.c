@@ -1,9 +1,7 @@
 /* One paper audit per process. On success replace this process with Oink's
  * standalone verifier, keeping both checks in the same measured leaf. */
 #define _POSIX_C_SOURCE 200809L
-#include <errno.h>
-#include <inttypes.h>
-#include <limits.h>
+#include <openssl/bn.h>
 #include <openssl/evp.h>
 #include <stdlib.h>
 #include <string.h>
@@ -13,7 +11,6 @@
 #include "json_input.h"
 #include "json_utils.h"
 #include "ordered_tree.h"
-#include "stree.h"
 #include "utils.h"
 
 typedef JSONValue const Json;
@@ -123,9 +120,6 @@ static size_t load_game(char const *path, char const *expected, bool knor) {
   require(start < n, "missing start");
   winner = array(n, sizeof(*winner));
   memset(winner, UNKNOWN, n);
-  strategy = array(n, sizeof(*strategy));
-  for (size_t v = 0; v < n; v++)
-    strategy[v] = SIZE_MAX;
   return start;
 }
 
@@ -536,13 +530,42 @@ static void write_leaves(FILE *out, Host host) {
     fputs("null", out);
     return;
   }
-  uint64_t *counts;
-  require(host.k <= INT_MAX && host.h <= INT_MAX && host.t <= INT_MAX &&
-              stree_count_table((int)host.k, (int)host.t, (int)host.h, &counts),
-          "host leaf count");
-  size_t at = (host.h * (host.k + 1) + host.k) * (host.t + 1) + host.t;
-  fprintf(out, "%" PRIu64, counts[at]);
-  free(counts);
+  if (host.k == 1 || !host.t) {
+    fputc('1', out);
+    return;
+  }
+  /* PM hosts are implicit. Their exact leaf counts can exceed the uint64
+   * table in stree.c. Keep just one height of its U/V recurrence, updating
+   * k downwards so U(k-1,t,h-1) is still available. */
+  require(host.t < SIZE_MAX / host.k, "host dimensions");
+  size_t width = host.t + 1, cells = host.k * width;
+  BIGNUM **u = array(cells, sizeof(*u));
+  BIGNUM *v = BN_new();
+  io(v != nullptr);
+  for (size_t i = 0; i < cells; i++) {
+    u[i] = BN_new();
+    io(u[i] && BN_one(u[i]));
+  }
+  for (size_t h = 2; h <= host.h; h++) {
+    for (size_t k = h < host.k ? h : host.k; k >= 2; k--) {
+      io(BN_one(v));
+      for (size_t t = 1; t <= host.t; t++) {
+        size_t at = (k - 1) * width + t;
+        io(BN_lshift1(v, v) && BN_add(v, v, u[at - width]));
+        if (h == k)
+          io(BN_copy(u[at], v) != nullptr);
+        else
+          io(BN_add(u[at], u[at], v) && BN_add(u[at], u[at], v));
+      }
+    }
+  }
+  char *decimal = BN_bn2dec(u[cells - 1]);
+  io(decimal && fputs(decimal, out) >= 0);
+  OPENSSL_free(decimal);
+  BN_free(v);
+  for (size_t i = 0; i < cells; i++)
+    BN_free(u[i]);
+  free(u);
 }
 
 static void optional_string(FILE *out, Json *spec, char const *name) {
@@ -636,11 +659,11 @@ static void check_game(Json *doc) {
   PGPriorityMap map;
   io(pg_priority_map_build(&game, &map) && pg_priority_map_apply(&map, &game));
   Json *meta = json_member(doc, "game");
+  Json *next = items(meta, "priorities");
   require(number(meta, "vertices") == game.vertex_count &&
               number(meta, "edges") == game.edge_count &&
-              meta->child->next->next && !meta->child->next->next->next,
+              !meta->child->next->next->next,
           "game metadata");
-  Json *next = items(meta, "priorities");
   for (size_t i = 0; i < map.count; i++)
     consume(&next, map.entries[i].original, "priorities");
   require(!next, "priorities");
@@ -757,6 +780,7 @@ static void certificates(Json *doc, Json *spec, FILE *passes) {
   }
 
   size_t n = game.vertex_count;
+  strategy = array(n, sizeof(*strategy));
   pos = array(n, sizeof(*pos));
   domain = array(n, sizeof(*domain));
   order = array(n, sizeof(*order));
@@ -766,6 +790,7 @@ static void certificates(Json *doc, Json *spec, FILE *passes) {
   remaining = n;
   for (size_t v = 0; v < n; v++) {
     active[v] = true;
+    strategy[v] = SIZE_MAX;
     domain[v] = v;
   }
 

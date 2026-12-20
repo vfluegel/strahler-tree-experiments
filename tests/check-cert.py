@@ -16,8 +16,8 @@ sys.path.insert(0, str(ROOT / "scripts"))
 from paper_bench import check, encode, plan, sha
 
 
-def run(work, pg, proof, spec):
-    request = dict(pg=str(pg), output=str(proof), exec=spec, knor=False)
+def run(work, pg, proof, spec, knor=False):
+    request = dict(pg=str(pg), output=str(proof), exec=spec, knor=knor)
     (work / "audit.json").write_bytes(encode(request))
     verify = os.getenv("OINK_VERIFY", str(Path(__file__).resolve()))
     return subprocess.run([Path(sys.argv[1]).resolve(), "audit.json", verify],
@@ -29,11 +29,15 @@ def solutions(work):
     spec = dict(solver="oink", pg_sha256=sha(pg))
     proof = work / "solution.gz"
     proof.write_bytes(gzip.compress(b"paritysol 2;\n0 0 0;\n1 1 1;\n"))
-    expected = check.audit(pg, proof, spec, work)
+    expected = check.audit(pg, proof, spec, work / "oracle")
     result = run(work, pg, proof, spec)
     assert result.returncode == 0, result.stderr
     assert json.loads(result.stdout) == expected
     assert sha(work / "partition") == expected["winner_sha256"]
+    knor = work / "initial.pg"
+    knor.write_text(pg.read_text().replace('"odd"', '"initial"'))
+    result = run(work, knor, proof, dict(spec, pg_sha256=sha(knor)), knor=True)
+    assert result.returncode == 0 and json.loads(result.stdout)["start_winner"] == 1
     proof.write_bytes(gzip.compress(b"paritysol 2;\n0 0 1;\n1 1 1;\n"))
     assert run(work, pg, proof, spec).returncode == 255
     assert run(work, pg, proof, dict(spec, pg_sha256="wrong")).returncode == 2
@@ -44,16 +48,16 @@ counts = Counter()
 
 def compare(work, pg, spec, doc, accept):
     proof = work / "proof"
-    proof.write_bytes(encode(doc))
+    proof.write_bytes(doc if isinstance(doc, bytes) else encode(doc))
     try:
-        summary = check.audit(pg, proof, spec, work)
+        summary = check.audit(pg, proof, spec, work / "oracle")
     except check.MissingEvidence:
         code = 3
     except (ValueError, KeyError, TypeError, IndexError, AttributeError):
         code = 2
     else:
         code = 0
-        passes = json.loads((work / "passes.json").read_bytes())
+        passes = json.loads((work / "oracle/passes.json").read_bytes())
     result = run(work, pg, proof, spec)
     assert (accept is None or (code == 0) == accept) and result.returncode == code, (
         pg.read_text(), spec["algorithm"], doc, code, result.returncode, result.stderr)
@@ -103,7 +107,19 @@ def fixtures(work):
         # Reuse the occupied tree for both successful and failed embeddings.
         doc["algorithm"] = spec["algorithm"] = "lifting"
         for k, t in [(1, 1), (2, 0), (2, 1), (3, 2)]:
-            compare(work, pg, dict(spec, k=k, t=t), doc, check.embeds(tree, (k,t,3)))
+            compare(work, pg, dict(spec, k=k, t=t), doc, check.embeds(tree, (k, t, 3)))
+
+    pg = ROOT / "tests/games/even_loop.pg"
+    spec = dict(solver="ad", algorithm="lifting", iter_shave=False, k=2, t=7, pg_sha256=sha(pg))
+    doc = dict(schema="strahler-decomp/1", algorithm="lifting", initial_won=[[], []],
+               game=dict(vertices=1, edges=1, priorities=[0]), complete=True, regions=[[0], []],
+               unresolved=[], trees=[dict(h=0, H=[0], T=[], S=[], children=[]), None],
+               shaves=[], parameters=[dict(H=1, K=1, t=0)]*2)
+    compare(work, pg, spec, doc, True)
+    compare(work, pg, spec, encode(doc)[:-1], False)
+    compare(work, pg, spec, b'{"complete":true,' + encode(doc)[1:], False)
+    doc["parameters"][0]["K"] = 2
+    compare(work, pg, spec, doc, False)
 
 
 def random_games(work):
@@ -125,7 +141,8 @@ def random_games(work):
                                   pg.read_text(), flags=re.M))
         for arm in ("P0", "P.1.0", "P.2.2", "Z", "A0", "Y0", "A.1.0", "A.2.2"):
             spec = plan.command(paths, arm, pg, work, "rq2")
-            proc = subprocess.run(spec["argv"], check=True, capture_output=True, text=True)
+            argv = [arg for arg in spec["argv"] if not arg.startswith("--max-host-leaves=")]
+            proc = subprocess.run(argv, check=True, capture_output=True, text=True)
             v, answer = re.search(r"start: vertex=(\d+) winner=(\w+)", proc.stderr).groups()
             spec.update(pg_sha256=sha(pg), native_start=dict(id=int(v), winner=answer))
             doc = json.loads(proc.stdout)
@@ -154,6 +171,7 @@ if __name__ == "__main__":
     else:
         with tempfile.TemporaryDirectory() as directory:
             work = Path(directory)
+            (work / "oracle").mkdir()
             solutions(work)
             fixtures(work)
             random_games(work)
