@@ -167,7 +167,7 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y g++-14 gcc-14 graphviz libboost-dev ninja-build pipx
+          sudo apt-get install -y cmake g++-14 gcc-14 graphviz libboost-dev libssl-dev ninja-build pipx zlib1g-dev
           pipx install meson==1.8.5
 
       - name: Configure
@@ -179,8 +179,26 @@ jobs:
       - name: Build
         run: meson compile -C build-gcc
 
+      - name: Check out pinned Oink verifier
+        uses: actions/checkout@v7
+        with:
+          repository: gaperez64/oink
+          ref: 5dcbb40b8e0797464f52a7fdd61e763c8b592e68
+          path: build-gcc/oink-src
+
+      - name: Build Oink verifier
+        run: |
+          cmake -S build-gcc/oink-src -B "$RUNNER_TEMP/oink-build" -G Ninja \
+            -DCMAKE_BUILD_TYPE=Debug -DOINK_BUILD_EXTRA_TOOLS=ON \
+            -DOINK_BUILD_TESTS=OFF -DOINK_ENABLE_EP=OFF
+          cmake --build "$RUNNER_TEMP/oink-build" --target verify -j 2
+
       - name: Test
-        run: meson test -C build-gcc --print-errorlogs
+        env:
+          OINK_VERIFY: ${{ runner.temp }}/oink-build/verify
+        run: |
+          test -x build-gcc/pg2cert-check
+          meson test -C build-gcc --print-errorlogs
 
   clang-tidy:
     name: Clang-Tidy 18

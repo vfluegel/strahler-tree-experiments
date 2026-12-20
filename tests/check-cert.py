@@ -223,6 +223,12 @@ def exports(work):
     assert (work / "verify.pg").read_text() == "parity 2;\n0 0 0 0;\n1 1 0 1;\n2 2 1 2;\n"
     assert (work / "partition").read_bytes()[8::9] == bytes([0, 2, 2])
 
+    # Even must avoid both odd self-loops and follow the attractor into 0.
+    summary = verify("parity 2;\n0 0 0 0;\n1 1 0 1,0;\n2 1 0 2,1;\n")
+    first = json.loads((work / "passes.json").read_bytes())[0]
+    assert summary["even"] == 3 and first["finite"] == 1 and first["attracted"] == 2
+    assert (work / "verify.sol").read_text() == "paritysol 3;\n0 0 0;\n1 0 0;\n2 0 1;\n"
+
     for arm in ("P0", "Z"):
         knor = verify('parity 1;\n0 0 0 0;\n1 1 1 1 "initial";\n', arm, knor=True)
         assert knor["start_winner"] == 1
