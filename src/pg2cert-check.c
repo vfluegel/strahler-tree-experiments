@@ -2,6 +2,7 @@
  * standalone verifier, keeping both checks in the same measured leaf. */
 #define _POSIX_C_SOURCE 200809L
 #include <ctype.h>
+#include <errno.h>
 #include <inttypes.h>
 #include <openssl/bn.h>
 #include <openssl/evp.h>
@@ -66,8 +67,9 @@ static char *read_file(char const *path, size_t *length) {
     if (cap - used < 65536) {
       io(cap <= SIZE_MAX / 2);
       cap *= 2;
-      data = realloc(data, cap);
-      io(data != nullptr);
+      char *grown = realloc(data, cap);
+      io(grown != nullptr);
+      data = grown;
     }
   }
   require(gzclose(in) == Z_OK && !memchr(data, 0, used), "invalid input");
@@ -131,6 +133,16 @@ static char *skip_space(char *text) {
   return text;
 }
 
+static size_t solution_number(char **cursor, char const *why) {
+  char *start = skip_space(*cursor), *end;
+  require(isdigit((unsigned char)*start), why);
+  errno = 0;
+  unsigned long long value = strtoull(start, &end, 10);
+  require(errno == 0 && end != start && value <= SIZE_MAX, why);
+  *cursor = skip_space(end);
+  return value;
+}
+
 static void check_target(size_t v, uintmax_t u, size_t const *source) {
   if (u >= game.vertex_count || source[u] != v + 1) {
     fprintf(stderr, "certificate check failed: strategy target %zu -> %ju %s\n",
@@ -146,29 +158,24 @@ static void solution(char const *path) {
   FILE *out = fopen("verify.sol", "w");
   io(out && fputs(data, out) >= 0 && fclose(out) == 0);
   char *state, *line = strtok_r(data, "\n", &state);
-  size_t n;
-  int end = 0;
-  require(line != nullptr, "solution header");
-  require(sscanf(line, "paritysol %zu ; %n", &n, &end) == 1 && end &&
-              !line[end] && n == game.vertex_count,
+  char const prefix[] = "paritysol";
+  require(line && !strncmp(line, prefix, strlen(prefix)), "solution header");
+  line += strlen(prefix);
+  size_t n = solution_number(&line, "solution header");
+  require(n == game.vertex_count && *line == ';' && !*skip_space(line + 1),
           "solution header");
   size_t count = 0, *source = array(n, sizeof(*source));
   while ((line = strtok_r(nullptr, "\n", &state))) {
-    size_t v;
-    unsigned p;
-    require(sscanf(line, "%zu %u %n", &v, &p, &end) == 2 && v < n && p < 2 &&
-                winner[v] == UNKNOWN,
-            "solution record");
-    char *move = line + end;
+    char *move = line;
+    size_t v = solution_number(&move, "solution record");
+    size_t p = solution_number(&move, "solution record");
+    require(v < n && p < 2 && winner[v] == UNKNOWN, "solution record");
     if (game.vertices[v].owner == p) {
       for (size_t j = game.succ_offsets[v]; j < game.succ_offsets[v + 1]; j++)
         source[game.successors[j]] = v + 1;
       for (;;) {
-        move = skip_space(move);
-        require(isdigit((unsigned char)*move), "invalid strategy target");
-        uintmax_t u = strtoumax(move, &move, 10);
+        size_t u = solution_number(&move, "invalid strategy target");
         check_target(v, u, source);
-        move = skip_space(move);
         if (*move != ',')
           break;
         move++;
@@ -283,7 +290,10 @@ static size_t attract(PGPlayer p, size_t lo, size_t begin, size_t stop,
     size_t u = queue[i];
     for (size_t j = game.pred_offsets[u]; j < game.pred_offsets[u + 1]; j++) {
       size_t v = game.predecessors[j];
-      if (pos[v] >= begin && pos[v] < stop && pending[v] && !--pending[v]) {
+      if (pos[v] < begin || pos[v] >= stop || !pending[v])
+        continue;
+      pending[v]--;
+      if (!pending[v]) {
         queue[used++] = v;
         if (game.vertices[v].owner == p)
           strategy[v] = u;
@@ -580,7 +590,7 @@ static void write_leaves(FILE *out, Host host) {
    * k downwards so U(k-1,t,h-1) is still available. */
   require(host.t < SIZE_MAX / host.k, "host dimensions");
   size_t width = host.t + 1, cells = host.k * width;
-  BIGNUM **u = array(cells, sizeof(*u));
+  BIGNUM **u = (BIGNUM **)array(cells, sizeof(BIGNUM *));
   BIGNUM *v = BN_new();
   io(v != nullptr);
   for (size_t i = 0; i < cells; i++) {
@@ -595,8 +605,11 @@ static void write_leaves(FILE *out, Host host) {
         io(BN_lshift1(v, v) && BN_add(v, v, u[at - width]));
         if (h == k)
           io(BN_copy(u[at], v) != nullptr);
-        else
-          io(BN_add(u[at], u[at], v) && BN_add(u[at], u[at], v));
+        else {
+          /* U(k,t,h) = U(k,t,h-1) + 2 V(k,t,h). */
+          io(BN_add(u[at], u[at], v));
+          io(BN_add(u[at], u[at], v));
+        }
       }
     }
   }
@@ -606,7 +619,7 @@ static void write_leaves(FILE *out, Host host) {
   BN_free(v);
   for (size_t i = 0; i < cells; i++)
     BN_free(u[i]);
-  free(u);
+  free((void *)u);
 }
 
 static void optional_string(FILE *out, Json *spec, char const *name) {
@@ -864,7 +877,7 @@ static void certificates(Json *doc, Json *spec, FILE *passes) {
         attracted = items(tree, "attracted");
       } else {
         size_t h = depth + 1 - p;
-        if (strcmp(string(spec, "algorithm"), "zielonka"))
+        if (strcmp(string(spec, "algorithm"), "zielonka") != 0)
           hosts[p] = ad_host(doc, step, params, p, h, tree->kind != J_NULL);
         shapes[p] = ad_pass(tree, p, h, hosts[p]);
         Json *region =

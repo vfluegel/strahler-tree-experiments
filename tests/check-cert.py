@@ -39,6 +39,10 @@ def solutions(work):
     knor.write_text('  parity 2;\n0 0 0 0,0;\n1 1 1 1 "initial";\n')
     result = run(work, knor, proof, dict(spec, pg_sha256=sha(knor)), knor=True)
     assert result.returncode == 0 and json.loads(result.stdout)["start_winner"] == 1
+    for n, v, p in [(2**64 + 2, 0, 0), (2, 2**64, 0), (2, 0, 2**32), (2, 0, "x")]:
+        proof.write_bytes(gzip.compress(f"paritysol {n};\n{v} {p} 0;\n1 1 1;\n".encode()))
+        result = run(work, pg, proof, spec)
+        assert result.returncode == 2 and not result.stdout
     for moves, error in [("1", b"not a successor"), ("2", b"out of range"),
                          ("0, 1", b"not a successor"), ("0,2", b"out of range"),
                          ("-1", b"invalid strategy target")]:
