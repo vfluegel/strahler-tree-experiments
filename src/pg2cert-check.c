@@ -14,6 +14,7 @@
 #include "json_utils.h"
 #include "ordered_tree.h"
 #include "stree.h"
+#include "utils.h"
 
 typedef JSONValue const Json;
 enum { UNKNOWN = 2 };
@@ -374,6 +375,150 @@ static Shape pm_pass(Json *tree, PGPlayer p, Host host) {
   return shape;
 }
 
+/* In DFS order a node occupies H, T, each child's whole block, then S.
+ * Its core stops before S. Its ambient subgame (except at the root) runs
+ * from the start of this block to the end of the parent's core. */
+typedef struct {
+  size_t parent, next, bound;
+  size_t start, high, top, core, end;
+  Shape shape;
+} Block;
+
+/* A V(k,t) block has 2^(t+1)-1 slots. Slot i (one-based) offers
+ * U(k-1,ctz(i)), so skip directly to the next multiple of 2^need.
+ * Except at h=k, U has a middle U(k,t) slot and a second V block. */
+static bool fits(Block const *nodes, size_t index, size_t k, size_t t,
+                 size_t width, unsigned char const *need) {
+  Block const *node = nodes + index;
+  size_t slot = 0;
+  bool middle = k > 1 && t && node->bound / 2 + 1 > k;
+  size_t limit = k == 1 ? 2 : (size_t)1 << (t + 1);
+  for (size_t i = index + 1; i < node->next; i = nodes[i].next) {
+    size_t bits = need[i * width + (k == 1 ? k : k - 1)];
+    if (bits > t && !middle)
+      return false;
+    size_t next = bits > t ? limit : ((slot >> bits) + 1) << bits;
+    if (next >= limit) {
+      if (!middle)
+        return false;
+      middle = false;
+      slot = 0;
+      if (need[i * width + k] <= t)
+        continue;
+      if (bits > t)
+        return false;
+      next = (size_t)1 << bits;
+    }
+    slot = next;
+  }
+  return true;
+}
+
+/* Store the least sufficient budget per occupied node and k. Larger
+ * budgets contain the smaller host, so the first fitting slot is greedy. */
+static void embedding(Block const *nodes, size_t count, Host host) {
+  size_t width = host.k + 1;
+  unsigned char *need = array(count, width);
+  for (size_t i = count; i--;) {
+    for (size_t k = 1; k <= host.k; k++) {
+      size_t t = 0;
+      if (k > nodes[i].bound / 2 + 1)
+        t = host.t + 1;
+      else {
+        while (t <= host.t && !fits(nodes, i, k, t, width, need))
+          t++;
+      }
+      need[i * width + k] = (unsigned char)t;
+    }
+  }
+  require(need[host.k] <= host.t, "AD embedding");
+  free(need);
+}
+
+/* Check all ancestor traps and attractor complements at once. Earlier
+ * blocks were already attracted, so p may not move left of lo. Opponent
+ * edges past end escape this core or an ancestor. Both owners need a move
+ * in [lo,end), the smallest remaining subgame containing this part. */
+static void ad_part(PGPlayer p, size_t begin, size_t stop, size_t lo,
+                    size_t end, size_t bound, bool high) {
+  for (size_t i = begin; i < stop; i++) {
+    size_t v = order[i], q = game.vertices[v].priority;
+    require(high ? q == bound : q < bound, "AD priority");
+    bool own = game.vertices[v].owner == p;
+    size_t move = SIZE_MAX;
+    for (size_t j = game.succ_offsets[v]; j < game.succ_offsets[v + 1]; j++) {
+      size_t u = game.successors[j];
+      if (!active[u])
+        continue;
+      require(own ? pos[u] >= lo : pos[u] < end, "AD escape");
+      if (lo <= pos[u] && pos[u] < end)
+        move = u;
+    }
+    require(move != SIZE_MAX, "AD trap");
+    if (own && high)
+      strategy[v] = move;
+  }
+  if (!high && begin < stop)
+    require(attract(p, lo, begin, stop, end) == stop - begin, "AD attractor");
+}
+
+static Shape ad_pass(Json *tree, PGPlayer p, size_t height, Host host) {
+  if (tree->kind == J_NULL)
+    return (Shape){0};
+  Block *nodes = nullptr;
+  size_t count = 0, capacity = 0, parent = SIZE_MAX;
+  Json *node = tree;
+  for (;;) {
+    size_t bound = 2 * (height - 1) + p;
+    if (parent != SIZE_MAX) {
+      require(nodes[parent].bound >= 2, "AD depth");
+      bound = nodes[parent].bound - 2;
+    }
+    require(number(node, "h") == bound, "AD bound");
+    Block b = {.parent = parent, .bound = bound, .start = finite};
+    append_ids(items(node, "H"));
+    b.high = finite;
+    append_ids(items(node, "T"));
+    b.top = finite;
+    PUSH_OR(nodes, count, capacity, b, io(false));
+    parent = count - 1;
+    Json *child = items(node, "children");
+    while (!child) {
+      Block *current = nodes + parent;
+      current->next = count;
+      current->core = finite;
+      require(finite > current->start, "empty AD core");
+      append_ids(items(node, "S"));
+      current->end = finite;
+      current->shape = finish_shape(current->shape);
+      if (node == tree)
+        break;
+      parent = current->parent;
+      add_child(&nodes[parent].shape, current->shape);
+      child = node->next;
+      node = node->parent->parent;
+    }
+    if (!child)
+      break;
+    node = child;
+  }
+  require(nodes->core == finite, "AD root side");
+  for (size_t i = 0; i < count; i++) {
+    Block b = nodes[i];
+    ad_part(p, b.start, b.high, b.start, b.core, b.bound, true);
+    ad_part(p, b.high, b.top, b.start, b.core, b.bound, false);
+    if (i) {
+      Block const *outer = nodes + b.parent;
+      ad_part(p, b.core, b.end, b.start, outer->core, outer->bound, false);
+    }
+  }
+  if (host.k)
+    embedding(nodes, count, host);
+  Shape shape = nodes->shape;
+  free(nodes);
+  return shape;
+}
+
 static void write_host(FILE *out, Host host) {
   if (!host.k)
     fputs("null", out);
@@ -515,6 +660,45 @@ static Host pm_host(Json *tree, size_t depth) {
   return host;
 }
 
+static Host ad_host(Json *doc, Json *step, Json *params, PGPlayer p, size_t h,
+                    bool occupied) {
+  size_t cap = 0;
+  for (size_t n = game.vertex_count; n > 1; n >>= 1)
+    cap++;
+  size_t max_k = h < cap + 1 ? h : cap + 1;
+  Host host = fixed;
+  if (!fixed.k && step) {
+    if (!params) {
+      fprintf(stderr, "missing AD shave host in round %zu\n", rounds);
+      exit(3);
+    }
+    Json *k = typed(params, J_ARRAY, "AD round pair")->child;
+    require(k && k->next && !k->next->next, "AD round pair");
+    host = (Host){integer(k, "K"), integer(k->next, "t"), h};
+    require(host.k, "AD host");
+  }
+  if (host.k) {
+    host.h = h;
+    if (host.k > max_k)
+      host.k = max_k;
+    if (host.t > cap)
+      host.t = cap;
+  }
+  if (!step) {
+    Json *actual = pair(doc, "parameters", p);
+    if (json_member(actual, "K") && number(actual, "K")) {
+      Host last = {number(actual, "K"), number(actual, "t"),
+                   number(actual, "H")};
+      require(!host.k || (host.k == last.k && host.t == last.t), "AD clipping");
+      host = last;
+    }
+  }
+  require((!occupied && !host.k) ||
+              (host.k && host.k <= max_k && host.t <= cap && host.h == h),
+          "AD host bounds");
+  return host;
+}
+
 static size_t wins(PGPlayer p, bool shave, Json *attracted, bool pm) {
   size_t end = finite;
   for (size_t i = 0; i < remaining; i++) {
@@ -548,8 +732,10 @@ static size_t wins(PGPlayer p, bool shave, Json *attracted, bool pm) {
 }
 
 static void certificates(Json *doc, Json *spec, FILE *passes) {
-  require(!strcmp(string(spec, "solver"), "pm") &&
-              !strcmp(string(doc, "schema"), "strahler-pm/1") &&
+  bool pm = !strcmp(string(spec, "solver"), "pm");
+  require((pm || !strcmp(string(spec, "solver"), "ad")) &&
+              !strcmp(string(doc, "schema"),
+                      pm ? "strahler-pm/1" : "strahler-decomp/1") &&
               !strcmp(string(doc, "algorithm"), string(spec, "algorithm")),
           "unexpected certificate");
   check_game(doc);
@@ -557,8 +743,18 @@ static void certificates(Json *doc, Json *spec, FILE *passes) {
   if (k && k->kind != J_NULL)
     fixed = (Host){number(spec, "k"), number(spec, "t"), 0};
   bool shave = flag(spec, "iter_shave");
-  Json *row = items(doc, "rounds");
-  require(row && (shave || !row->next), "selective PM union");
+  Json *step = items(doc, pm ? "rounds" : "shaves"), *params = nullptr;
+  if (pm)
+    require(step && (shave || !step->next), "selective PM union");
+  else {
+    require(shave || !step, "unexpected AD shave");
+    for (unsigned p = 0; p < 2; p++)
+      require(
+          !typed(pair(doc, "initial_won", p), J_ARRAY, "initial wins")->child,
+          "initial wins");
+    if (json_member(doc, "round_pairs"))
+      params = items(doc, "round_pairs");
+  }
 
   size_t n = game.vertex_count;
   pos = array(n, sizeof(*pos));
@@ -573,33 +769,77 @@ static void certificates(Json *doc, Json *spec, FILE *passes) {
     domain[v] = v;
   }
 
+  bool *certified = pm ? nullptr : array(n, sizeof(*certified));
   size_t round = 0;
-  for (; row; row = row->next) {
+  for (;;) {
     rounds++;
-    size_t next = number(row, "round");
-    require(next > round, "PM round order");
-    round = next;
+    Json *row = pm ? step : step ? json_member(step, "certified") : doc;
+    if (pm) {
+      size_t next = number(row, "round");
+      require(next > round, "PM round order");
+      round = next;
+    } else {
+      if (step)
+        require(!items(row, "shaves"), "nested AD shave");
+      round = rounds;
+    }
     for (PGPlayer p = PG_EVEN; p <= PG_ODD; p++) {
       finite = 0;
       for (size_t i = 0; i < remaining; i++)
         pos[domain[i]] = SIZE_MAX;
       Json *tree = pair(row, "trees", p);
       size_t depth = (game.max_priority + 1 + p) / 2;
-      hosts[p] = pm_host(tree, depth);
-      Json *root = json_member(tree, "tree");
-      require(root != nullptr, "PM tree");
-      shapes[p] = pm_pass(root, p, hosts[p]);
-      size_t won = wins(p, shave, items(tree, "attracted"), true);
+      Json *attracted = nullptr;
+      if (pm) {
+        hosts[p] = pm_host(tree, depth);
+        Json *root = json_member(tree, "tree");
+        require(root != nullptr, "PM tree");
+        shapes[p] = pm_pass(root, p, hosts[p]);
+        attracted = items(tree, "attracted");
+      } else {
+        size_t h = depth + 1 - p;
+        if (strcmp(string(spec, "algorithm"), "zielonka"))
+          hosts[p] = ad_host(doc, step, params, p, h, tree->kind != J_NULL);
+        shapes[p] = ad_pass(tree, p, h, hosts[p]);
+        Json *region =
+            typed(pair(row, "regions", p), J_ARRAY, "AD region")->child;
+        for (size_t i = 0; i < remaining; i++) {
+          size_t v = domain[i];
+          if (pos[v] < finite) {
+            consume(&region, v, "AD root");
+            certified[v] = true;
+          }
+        }
+        require(!region, "AD region");
+        if (step)
+          attracted =
+              typed(pair(step, "attracted", p), J_ARRAY, "AD shave")->child;
+      }
+      size_t won = wins(p, pm ? shave : step != nullptr, attracted, pm);
       record(passes, spec, round, p, won);
-      if (shave)
+      if (pm && shave)
         shrink();
     }
-    shrink();
+    /* An intermediate AD row reports the partition before the two outer
+     * attractors. Both trees were certified in the same ambient game. */
     Json *unresolved = items(row, "unresolved");
-    for (size_t i = 0; i < remaining; i++)
-      consume(&unresolved, domain[i], "unresolved");
-    require(!unresolved && flag(row, "complete") == !remaining,
-            "round partition");
+    size_t left = 0;
+    for (size_t i = 0; i < remaining; i++) {
+      size_t v = domain[i];
+      if (pm ? winner[v] == UNKNOWN : !certified[v]) {
+        consume(&unresolved, v, "unresolved");
+        left++;
+      }
+    }
+    require(!unresolved && flag(row, "complete") == !left, "round partition");
+    shrink();
+    if (!step)
+      break;
+    step = step->next;
+    if (pm && !step)
+      break;
+    if (params)
+      params = params->next;
   }
   Json *start = json_member(spec, "native_start");
   if (start && start->kind != J_NULL) {

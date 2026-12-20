@@ -39,7 +39,6 @@ def solutions(work):
     assert run(work, pg, proof, dict(spec, pg_sha256="wrong")).returncode == 2
 
 
-
 counts = Counter()
 
 
@@ -56,7 +55,7 @@ def compare(work, pg, spec, doc, accept):
         code = 0
         passes = json.loads((work / "passes.json").read_bytes())
     result = run(work, pg, proof, spec)
-    assert (code == 0) == accept and result.returncode == code, (
+    assert (accept is None or (code == 0) == accept) and result.returncode == code, (
         pg.read_text(), spec["algorithm"], doc, code, result.returncode, result.stderr)
     counts[spec["solver"], code] += 1
     if not code:
@@ -87,6 +86,25 @@ def fixtures(work):
         compare(work, pg, spec, doc, False)
         obj[key] = old
 
+    for suffix in ("zielonka", "zielonka_sym"):
+        doc = json.loads((gold / f"json_pg2adot_{suffix}.json").read_bytes())
+        spec.update(solver="ad", algorithm=doc["algorithm"], iter_shave=False)
+        # Only Zielonka is unbounded in the paper. Its symmetric fixture
+        # also exercises the missing-host rejection.
+        compare(work, pg, spec, doc, suffix == "zielonka")
+        tree = doc["trees"][0]
+        if suffix == "zielonka":
+            for obj, key, bad in [(tree["children"][0], "S", []), (tree, "H", [0]),
+                                  (tree, "h", 2), (tree, "children", tree["children"][::-1]),
+                                  (doc, "regions", [[], []])]:
+                old, obj[key] = obj[key], bad
+                compare(work, pg, spec, doc, False)
+                obj[key] = old
+        # Reuse the occupied tree for both successful and failed embeddings.
+        doc["algorithm"] = spec["algorithm"] = "lifting"
+        for k, t in [(1, 1), (2, 0), (2, 1), (3, 2)]:
+            compare(work, pg, dict(spec, k=k, t=t), doc, check.embeds(tree, (k,t,3)))
+
 
 def random_games(work):
     rng = random.Random(20261219)
@@ -100,16 +118,28 @@ def random_games(work):
             moves = rng.sample(range(n), rng.randint(1, min(n, 4)))
             lines.append(f"{v} {rng.randrange(8)} {rng.randrange(2)} {','.join(map(str, moves))};")
         pg.write_text("\n".join(lines)+"\n")
-        for arm in ("P0", "P.1.0", "P.2.2"):
+        # Same priorities and edge count, opposite owners. This tests trap,
+        # attraction and progress semantics independently of metadata checks.
+        changed = work / "changed.pg"
+        changed.write_text(re.sub(r"^(\d+ \d+ )([01]) ", lambda m: m[1]+str(1-int(m[2]))+" ",
+                                  pg.read_text(), flags=re.M))
+        for arm in ("P0", "P.1.0", "P.2.2", "Z", "A0", "Y0", "A.1.0", "A.2.2"):
             spec = plan.command(paths, arm, pg, work, "rq2")
             proc = subprocess.run(spec["argv"], check=True, capture_output=True, text=True)
             v, answer = re.search(r"start: vertex=(\d+) winner=(\w+)", proc.stderr).groups()
             spec.update(pg_sha256=sha(pg), native_start=dict(id=int(v), winner=answer))
             doc = json.loads(proc.stdout)
             compare(work, pg, spec, doc, True)
+            compare(work, changed, dict(spec, pg_sha256=sha(changed)), doc, None)
+            if doc.get("shaves"):
+                compare(work, pg, spec, dict(doc, round_pairs=[]), False)
+                attracted = doc["shaves"][0]["attracted"]
+                old, attracted[0] = attracted[0], [n]
+                compare(work, pg, spec, doc, False)
+                attracted[0] = old
             wrong = "even" if answer != "even" else "odd"
             compare(work, pg, dict(spec, native_start=dict(id=int(v), winner=wrong)), doc, False)
-            row = doc["rounds"][-1]
+            row = doc["rounds"][-1] if spec["solver"] == "pm" else doc
             row["complete"] = not row["complete"]
             compare(work, pg, spec, doc, False)
 
