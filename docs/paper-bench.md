@@ -230,8 +230,10 @@ The checker writes a normalized header and one row per original ID with the
 original priority, owner and distinct successors. Oink requires a total solution, so for
 partial certificates the checker rules out opponent escapes and chosen moves to
 unresolved vertices, then isolates those vertices as winning self-loops in a
-temporary `verify.pg`. Only the certified winners enter the partition. Both
-verifier inputs are retained or referenced by hash.
+temporary `verify.pg`. Only the certified winners enter the partition. The checker
+row records only the SHA-256 hashes of `verify.pg` and `verify.sol` in
+`result.verify_sha256`. The pinned checker can regenerate both files from the
+original game and solver export.
 
 The checker stores little-endian uint64 IDs and uint8 winners (0 Even, 1 Odd, 2 unresolved).
 The library’s `native_start` must match the PG start (default 0) and its certified winner.

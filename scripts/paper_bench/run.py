@@ -25,6 +25,7 @@ SCOPE_OOM_POLICY = "continue"
 SCHEMA = "strahler-bench/1"
 TINY = ROOT/"tests/games/split_winners.pg"
 NON_TRIALS = {"interrupted", "infrastructure_error", "not_started"}
+VERIFY_INPUTS = ("verify.pg", "verify.sol")
 
 
 def journal(root, name, phase=None):
@@ -202,12 +203,11 @@ def verify_artifacts(root, row):
 def artifacts(root, work):
     result = {}
     for path in sorted(work.iterdir()):
-        if path.name in ("terminal.json", "terminal.json.part", "game.part"):
+        if path.name in ("terminal.json", "terminal.json.part", "game.part", *VERIFY_INPUTS):
             continue
         sync(path)
         key, size, name = sha(path), path.stat().st_size, path.name
-        compressed = name in ("solution.part", "result.json.part", "err", "oink.log", "passes.json",
-                              "verify.sol", "verify.pg")
+        compressed = name in ("solution.part", "result.json.part", "err", "oink.log", "passes.json")
         if compressed or name=="partition":
             target = root/"objects"/(key+(".gz" if compressed else ""))
             target.parent.mkdir(exist_ok=True)
@@ -305,7 +305,12 @@ def finish(root, work, row, interrupted=False):
     for field in ("wall_ns","cpu_ns","rss_peak_bytes","memory_peak_bytes","swap_peak_bytes","overshoot_ns",
                   "events_delta","cpu_stat_delta"):
         observed.setdefault(field,None)
+    if stage == "checker":
+        result["verify_sha256"] = {name: sha(work/name) for name in VERIFY_INPUTS if (work/name).is_file()}
     publish(work/"terminal.json", encode(row))
+    if stage == "checker":
+        for name in result["verify_sha256"]:
+            (work/name).unlink()
     for name, art in row["artifacts"].items():
         if art["codec"] == "gzip":
             (work/name).unlink()

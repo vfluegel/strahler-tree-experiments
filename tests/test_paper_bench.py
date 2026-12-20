@@ -163,6 +163,27 @@ def test_graph_and_conversion(tmp_path):
             assert outcome.classify({"code":code},"","conversion","knor","parity max even")["status"]==status
 
 
+def test_verifier_inputs_keep_only_hashes(tmp_path):
+    work = tmp_path/"attempt"
+    work.mkdir()
+    (work/"verify.pg").write_bytes(GAME)
+    (work/"verify.sol").write_text("paritysol 2;\n0 0 0;\n1 1 1;\n")
+    hashes = {name: sha(work/name) for name in ("verify.pg", "verify.sol")}
+    (work/"observed.json").write_text('{"code":0}')
+    (work/"partition").write_bytes(check.RECORD.pack(0,0)+check.RECORD.pack(1,1))
+    (work/"passes.json").write_text("[]")
+    (work/"audit-result.json").write_bytes(encode(dict(complete=True, winner_sha256=sha(work/"partition"))))
+    row = dict(stage="checker", input=dict(n=2), stdout="audit-result.json", checks={}, result={})
+    run.finish(tmp_path,work,row)
+    saved = json.loads((work/"terminal.json").read_bytes())
+    assert saved["checks"]["independent"] == "passed"
+    assert saved["result"]["verify_sha256"] == hashes
+    for name, key in hashes.items():
+        assert name not in saved["artifacts"] and not (work/name).exists()
+        assert not list((tmp_path/"objects").glob(key+"*"))
+    run.verify_artifacts(tmp_path,saved)
+
+
 def test_strategy_and_thresholds(tmp_path):
     path = tmp_path/"sol"
     path.write_text("paritysol 2;\n0 0 1;\n1 0;\n")
