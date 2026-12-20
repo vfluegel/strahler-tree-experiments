@@ -1,6 +1,8 @@
 /* One paper audit per process. On success replace this process with Oink's
  * standalone verifier, keeping both checks in the same measured leaf. */
 #define _POSIX_C_SOURCE 200809L
+#include <ctype.h>
+#include <inttypes.h>
 #include <openssl/bn.h>
 #include <openssl/evp.h>
 #include <stdlib.h>
@@ -123,8 +125,22 @@ static size_t load_game(char const *path, char const *expected, bool knor) {
   return start;
 }
 
-/* Keep the original solution for verify. Read just the partition and check
- * the banner (which Oink ignores) against the original game. */
+static char *skip_space(char *text) {
+  while (isspace((unsigned char)*text))
+    text++;
+  return text;
+}
+
+static void check_target(size_t v, uintmax_t u, size_t const *source) {
+  if (u >= game.vertex_count || source[u] != v + 1) {
+    fprintf(stderr, "certificate check failed: strategy target %zu -> %ju %s\n",
+            v, u, u >= game.vertex_count ? "out of range" : "not a successor");
+    exit(2);
+  }
+}
+
+/* Oink remaps single moves before checking edges. Check every target here,
+ * including comma-separated moves, before passing on the original solution. */
 static void solution(char const *path) {
   char *data = read_file(path, nullptr);
   FILE *out = fopen("verify.sol", "w");
@@ -135,17 +151,36 @@ static void solution(char const *path) {
   require(line && sscanf(line, "paritysol %zu ; %n", &n, &end) == 1 && end &&
               !line[end] && n == game.vertex_count,
           "solution header");
-  size_t count = 0;
+  size_t count = 0, *source = array(n, sizeof(*source));
   while ((line = strtok_r(nullptr, "\n", &state))) {
     size_t v;
     unsigned p;
-    require(sscanf(line, "%zu %u", &v, &p) == 2 && v < n && p < 2 &&
+    require(sscanf(line, "%zu %u %n", &v, &p, &end) == 2 && v < n && p < 2 &&
                 winner[v] == UNKNOWN,
             "solution record");
+    char *move = line + end;
+    if (game.vertices[v].owner == p) {
+      for (size_t j = game.succ_offsets[v]; j < game.succ_offsets[v + 1]; j++)
+        source[game.successors[j]] = v + 1;
+      for (;;) {
+        move = skip_space(move);
+        require(isdigit((unsigned char)*move), "invalid strategy target");
+        uintmax_t u = strtoumax(move, &move, 10);
+        check_target(v, u, source);
+        move = skip_space(move);
+        if (*move != ',')
+          break;
+        move++;
+      }
+    }
+    if (*move == ';')
+      move = skip_space(move + 1);
+    require(!*move, "unexpected text or strategy target");
     winner[v] = p;
     count++;
   }
   require(count == n, "incomplete solution");
+  free(source);
   free(data);
 }
 
@@ -655,7 +690,7 @@ static void shrink(void) {
   remaining = count;
 }
 
-static void check_game(Json *doc) {
+static PGPriorityMap check_game(Json *doc) {
   PGPriorityMap map;
   io(pg_priority_map_build(&game, &map) && pg_priority_map_apply(&map, &game));
   Json *meta = json_member(doc, "game");
@@ -667,7 +702,7 @@ static void check_game(Json *doc) {
   for (size_t i = 0; i < map.count; i++)
     consume(&next, map.entries[i].original, "priorities");
   require(!next, "priorities");
-  pg_priority_map_destroy(&map);
+  return map;
 }
 
 static Host pm_host(Json *tree, size_t depth) {
@@ -761,7 +796,7 @@ static void certificates(Json *doc, Json *spec, FILE *passes) {
                       pm ? "strahler-pm/1" : "strahler-decomp/1") &&
               !strcmp(string(doc, "algorithm"), string(spec, "algorithm")),
           "unexpected certificate");
-  check_game(doc);
+  PGPriorityMap map = check_game(doc);
   Json *k = json_member(spec, "k");
   if (k && k->kind != J_NULL)
     fixed = (Host){number(spec, "k"), number(spec, "t"), 0};
@@ -866,59 +901,66 @@ static void certificates(Json *doc, Json *spec, FILE *passes) {
     if (params)
       params = params->next;
   }
+  io(pg_priority_map_restore(&map, &game));
+  pg_priority_map_destroy(&map);
   Json *start = json_member(spec, "native_start");
   if (start && start->kind != J_NULL) {
     size_t v = number(start, "id");
-    require(v < n && !strcmp(string(start, "winner"),
-                             ((char const *[]){"even", "odd",
-                                               "unresolved"})[winner[v]]),
-            "native start");
+    require(v < n && v == game.start_vertex, "native start ID");
+    require(!strcmp(string(start, "winner"),
+                    ((char const *[]){"even", "odd", "unresolved"})[winner[v]]),
+            "native start winner");
   }
 }
 
-/* verify requires a total solution. For partial certificates, isolate the
- * unresolved vertices as self-loops and forbid any escape into them from
- * a certified strategy. They stay unresolved in the original partition. */
-static char const *export_solution(char const *pg) {
+/* Give temporary self-loops their priority's winner only in verify.sol. */
+static void export_solution(void) {
   size_t n = game.vertex_count;
-  bool partial = memchr(winner, UNKNOWN, n) != nullptr;
   FILE *out = fopen("verify.sol", "w");
   io(out != nullptr);
   fprintf(out, "paritysol %zu;\n", n);
   for (size_t v = 0; v < n; v++) {
-    PGVertex *node = &game.vertices[v];
-    if (winner[v] == UNKNOWN) {
-      node->priority = node->owner;
-      fprintf(out, "%zu %u %zu;\n", v, node->owner, v);
-    } else if (node->owner == winner[v]) {
-      size_t u = strategy[v];
-      require(u < n && winner[u] != UNKNOWN, "missing or escaping strategy");
-      fprintf(out, "%zu %u %zu;\n", v, winner[v], u);
-    } else {
-      if (partial) {
-        for (size_t j = game.succ_offsets[v]; j < game.succ_offsets[v + 1]; j++)
-          require(winner[game.successors[j]] != UNKNOWN, "opponent escape");
-      }
-      fprintf(out, "%zu %u;\n", v, winner[v]);
-    }
+    PGVertex const *node = &game.vertices[v];
+    unsigned p = winner[v] == UNKNOWN ? node->priority % 2 : winner[v];
+    fprintf(out, "%zu %u", v, p);
+    if (node->owner == p)
+      fprintf(out, " %zu", winner[v] == UNKNOWN ? v : strategy[v]);
+    fputs(";\n", out);
   }
   io(!ferror(out) && fclose(out) == 0);
-  if (!partial)
-    return pg;
-  size_t edges = 0;
+}
+
+/* The audit counts repeated edges. Only now deduplicate and isolate unresolved
+ * vertices, checking that the certified strategy cannot reach them. */
+static void export_game(void) {
+  size_t n = game.vertex_count, edges = 0;
+  size_t *source = array(n, sizeof(*source));
   for (size_t v = 0; v < n; v++) {
     size_t begin = game.succ_offsets[v];
     game.succ_offsets[v] = edges;
-    if (winner[v] == UNKNOWN)
+    if (winner[v] == UNKNOWN) {
       game.successors[edges++] = v;
-    else
-      for (size_t j = begin; j < game.succ_offsets[v + 1]; j++)
-        game.successors[edges++] = game.successors[j];
+      continue;
+    }
+    bool own = game.vertices[v].owner == winner[v];
+    for (size_t j = begin; j < game.succ_offsets[v + 1]; j++) {
+      size_t u = game.successors[j];
+      require(own || winner[u] != UNKNOWN, "opponent escape");
+      if (source[u] != v + 1) {
+        source[u] = v + 1;
+        game.successors[edges++] = u;
+      }
+    }
+    if (strategy && own) {
+      size_t u = strategy[v];
+      check_target(v, u, source);
+      require(winner[u] != UNKNOWN, "strategy escape");
+    }
   }
+  free(source);
   game.succ_offsets[n] = game.edge_count = edges;
-  out = fopen("verify.pg", "w");
+  FILE *out = fopen("verify.pg", "w");
   io(out && pg_game_write_pgsolver(out, &game, false) && fclose(out) == 0);
-  return "verify.pg";
 }
 
 static void partition(size_t start) {
@@ -960,8 +1002,10 @@ int main(int argc, char **argv) {
     JSONValue *doc = document(output);
     certificates(doc, spec, passes);
     json_input_destroy(doc);
-    pg = export_solution(pg);
   }
+  export_game();
+  if (strategy)
+    export_solution();
   io(fputc(']', passes) >= 0 && !ferror(passes) && fclose(passes) == 0);
   partition(start);
   if (rounds) {
@@ -978,7 +1022,7 @@ int main(int argc, char **argv) {
     puts("\"rounds\":null,\"host\":[],\"occupied\":[]}");
   io(!ferror(stdout) && fflush(stdout) == 0 &&
      dup2(STDERR_FILENO, STDOUT_FILENO) >= 0);
-  execl(argv[2], argv[2], pg, "verify.sol", (char *)nullptr);
+  execl(argv[2], argv[2], "verify.pg", "verify.sol", (char *)nullptr);
   perror(argv[2]);
   return 127;
 }

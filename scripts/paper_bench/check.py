@@ -446,8 +446,8 @@ def audit(pg, output, spec, directory, knor=False):
             graph[v] = mapping[q], p, edges
         winners, passes = certificates(graph, meta, doc, spec)
         if start := spec.get("native_start"):
-            v = start["id"]
-            require(v in graph and ("even", "odd", "unresolved")[winners.get(v, 2)] == start["winner"],
+            v = (read_pg(pg, load=False)[2] if knor else meta)["start_id"]
+            require(start["id"] == v and ("even", "odd", "unresolved")[winners.get(v, 2)] == start["winner"],
                     "native start disagrees with certified partition")
     (directory/"passes.json").write_text(json.dumps(passes))
     checksum = hashlib.sha256()

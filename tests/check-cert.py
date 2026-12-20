@@ -15,11 +15,12 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 from paper_bench import check, encode, plan, sha
 
+VERIFY = os.getenv("OINK_VERIFY", str(Path(__file__).resolve()))
 
-def run(work, pg, proof, spec, knor=False):
+
+def run(work, pg, proof, spec, knor=False, verify=VERIFY):
     request = dict(pg=str(pg), output=str(proof), exec=spec, knor=knor)
     (work / "audit.json").write_bytes(encode(request))
-    verify = os.getenv("OINK_VERIFY", str(Path(__file__).resolve()))
     return subprocess.run([Path(sys.argv[1]).resolve(), "audit.json", verify],
                           cwd=work, capture_output=True)
 
@@ -35,22 +36,33 @@ def solutions(work):
     assert json.loads(result.stdout) == expected
     assert sha(work / "partition") == expected["winner_sha256"]
     knor = work / "initial.pg"
-    knor.write_text(pg.read_text().replace('"odd"', '"initial"'))
+    knor.write_text('  parity 2;\n0 0 0 0,0;\n1 1 1 1 "initial";\n')
     result = run(work, knor, proof, dict(spec, pg_sha256=sha(knor)), knor=True)
     assert result.returncode == 0 and json.loads(result.stdout)["start_winner"] == 1
-    proof.write_bytes(gzip.compress(b"paritysol 2;\n0 0 1;\n1 1 1;\n"))
-    assert run(work, pg, proof, spec).returncode == 255
+    for moves, error in [("1", b"not a successor"), ("2", b"out of range"),
+                         ("0, 1", b"not a successor"), ("0,2", b"out of range"),
+                         ("-1", b"invalid strategy target")]:
+        proof.write_bytes(gzip.compress(f"paritysol 2;\n0 0 {moves};\n1 1 1;\n".encode()))
+        result = run(work, pg, proof, spec)
+        assert result.returncode == 2 and error in result.stderr and not result.stdout
     assert run(work, pg, proof, dict(spec, pg_sha256="wrong")).returncode == 2
+
+    # Both moves are legal and stay in the claimed Even region. Odd wins the cycle.
+    pg = work / "cycle.pg"
+    pg.write_text("parity 1;\n0 0 0 1;\n1 1 0 0;\n")
+    proof.write_bytes(gzip.compress(b"paritysol 2;\n0 0 1;\n1 0 0;\n"))
+    result = run(work, pg, proof, dict(spec, pg_sha256=sha(pg)))
+    assert result.returncode == 255 and json.loads(result.stdout)["even"] == 2, result.stderr
 
 
 counts = Counter()
 
 
-def compare(work, pg, spec, doc, accept):
+def compare(work, pg, spec, doc, accept, knor=False):
     proof = work / "proof"
     proof.write_bytes(doc if isinstance(doc, bytes) else encode(doc))
     try:
-        summary = check.audit(pg, proof, spec, work / "oracle")
+        summary = check.audit(pg, proof, spec, work / "oracle", knor)
     except check.MissingEvidence:
         code = 3
     except (ValueError, KeyError, TypeError, IndexError, AttributeError):
@@ -58,7 +70,8 @@ def compare(work, pg, spec, doc, accept):
     else:
         code = 0
         passes = json.loads((work / "oracle/passes.json").read_bytes())
-    result = run(work, pg, proof, spec)
+    # Compare certificate verdicts only. The strategy verifier has its own cases.
+    result = run(work, pg, proof, spec, knor, verify="/bin/true")
     assert (accept is None or (code == 0) == accept) and result.returncode == code, (
         pg.read_text(), spec["algorithm"], doc, code, result.returncode, result.stderr)
     counts[spec["solver"], code] += 1
@@ -122,10 +135,59 @@ def fixtures(work):
     compare(work, pg, spec, doc, False)
 
 
-def random_games(work):
-    rng = random.Random(20261219)
+def solve(work, pg, arm):
     build = Path(sys.argv[1]).resolve().parent
     paths = dict(pm=str(build/"pg2pmdot"), ad=str(build/"pg2adot"))
+    spec = plan.command(paths, arm, pg, work, "rq2")
+    argv = [arg for arg in spec["argv"] if not arg.startswith("--max-host-leaves=")]
+    proc = subprocess.run(argv, check=True, capture_output=True, text=True)
+    v, answer = re.search(r"start: vertex=(\d+) winner=(\w+)", proc.stderr).groups()
+    spec.update(pg_sha256=sha(pg), native_start=dict(id=int(v), winner=answer))
+    return spec, json.loads(proc.stdout)
+
+
+def native_starts(work):
+    pg = work / "loops.pg"
+    for directive, start, knor in [("", 0, False), ("start 1;\n", 1, False), ("", 0, True)]:
+        pg.write_text(f'parity 1;\n{directive}0 0 0 0;\n1 1 1 1 "initial";\n')
+        spec, doc = solve(work, pg, "P0")
+        assert spec["native_start"]["id"] == start
+        compare(work, pg, spec, doc, True, knor)
+        # A correct winner at the other loop is still the wrong native answer.
+        wrong = dict(id=1-start, winner="even" if start else "odd")
+        compare(work, pg, dict(spec, native_start=wrong), doc, False, knor)
+
+
+def exports(work):
+    pg, proof = work / "export.pg", work / "certificate"
+
+    def verify(text, arm="P0", knor=False):
+        pg.write_text(text)
+        spec, doc = solve(work, pg, arm)
+        proof.write_bytes(encode(doc))
+        result = run(work, pg, proof, spec, knor)
+        assert result.returncode == 0, result.stderr
+        return json.loads(result.stdout)
+
+    canonical = "parity 1;\n0 6 0 0;\n1 3 1 1;\n"
+    for text, winner in [("  " + canonical, 0), (canonical.replace("0 6 0 0;", "0 6 0 0,0;"), 0),
+                         ("parity 2;\nstart 1;\n1 3 1 1;\n0 6 0 0;\n", 1)]:
+        summary = verify(text)
+        assert summary["complete"] and summary["start_winner"] == winner
+        assert (work / "verify.pg").read_text() == canonical
+
+    partial = verify("parity 2;\n0 0 0 0;\n1 1 0 2;\n2 2 1 1;\n", "P.1.0")
+    assert not partial["complete"] and partial["even"] == 1 and partial["unresolved"] == 2
+    assert (work / "verify.pg").read_text() == "parity 2;\n0 0 0 0;\n1 1 0 1;\n2 2 1 2;\n"
+    assert (work / "partition").read_bytes()[8::9] == bytes([0, 2, 2])
+
+    for arm in ("P0", "Z"):
+        knor = verify('parity 1;\n0 0 0 0;\n1 1 1 1 "initial";\n', arm, knor=True)
+        assert knor["start_winner"] == 1
+
+
+def random_games(work):
+    rng = random.Random(20261219)
     pg = work/"random.pg"
     for _ in range(24):
         n = rng.randrange(2, 15)
@@ -140,12 +202,7 @@ def random_games(work):
         changed.write_text(re.sub(r"^(\d+ \d+ )([01]) ", lambda m: m[1]+str(1-int(m[2]))+" ",
                                   pg.read_text(), flags=re.M))
         for arm in ("P0", "P.1.0", "P.2.2", "Z", "A0", "Y0", "A.1.0", "A.2.2"):
-            spec = plan.command(paths, arm, pg, work, "rq2")
-            argv = [arg for arg in spec["argv"] if not arg.startswith("--max-host-leaves=")]
-            proc = subprocess.run(argv, check=True, capture_output=True, text=True)
-            v, answer = re.search(r"start: vertex=(\d+) winner=(\w+)", proc.stderr).groups()
-            spec.update(pg_sha256=sha(pg), native_start=dict(id=int(v), winner=answer))
-            doc = json.loads(proc.stdout)
+            spec, doc = solve(work, pg, arm)
             compare(work, pg, spec, doc, True)
             compare(work, changed, dict(spec, pg_sha256=sha(changed)), doc, None)
             if doc.get("shaves"):
@@ -154,8 +211,9 @@ def random_games(work):
                 old, attracted[0] = attracted[0], [n]
                 compare(work, pg, spec, doc, False)
                 attracted[0] = old
-            wrong = "even" if answer != "even" else "odd"
-            compare(work, pg, dict(spec, native_start=dict(id=int(v), winner=wrong)), doc, False)
+            start = spec["native_start"]
+            wrong = "even" if start["winner"] != "even" else "odd"
+            compare(work, pg, dict(spec, native_start=dict(start, winner=wrong)), doc, False)
             row = doc["rounds"][-1] if spec["solver"] == "pm" else doc
             row["complete"] = not row["complete"]
             compare(work, pg, spec, doc, False)
@@ -172,7 +230,9 @@ if __name__ == "__main__":
         with tempfile.TemporaryDirectory() as directory:
             work = Path(directory)
             (work / "oracle").mkdir()
-            solutions(work)
             fixtures(work)
+            native_starts(work)
             random_games(work)
             print(counts)
+            solutions(work)
+            exports(work)
