@@ -15,8 +15,9 @@ import zipfile
 
 import gen_keiren as keiren
 from . import ROOT, digest, freeze, require, sha, sync
-from .check import read_pg
 
+VERTEX = re.compile(rb'(\d+)\s+(\d+)\s+([01])\s+(\d+(?:\s*,\s*\d+)*)'
+                    rb'(?:\s+"((?:[^"\\]|\\.)*)")?\s*;')
 J = ROOT/"jupyter-examples"
 H = J/"data/kt-heatmap"
 REV = "3472fb6c383ce88c64a85bbd0a4d37afa5ecc4e3"
@@ -28,6 +29,60 @@ REPAIRS = {"mlsolver/games/"+name+".gm.bz2" for name in
            ("LTMucalcBinaryCountern=2", "Petrin=3_compact", "Petrin=4")} | {
     f"pgsolver/games/steadygame(1000,_1,_20,_1,_20)id={i}.gm.bz2" for i in (5, 6, 10)}
 SUFFIX = re.compile(rb"timeout: WARNING: Wait\(\d+\) failed: No child processes(?:\r?\n)?\Z")
+
+
+def read_pg(path, knor=False, load=True):
+    """The releases use dense IDs, one declaration per line and either n or n-1."""
+    seen, graph, priorities, initial = bytearray(), {}, set(), []
+    bound = start = None
+    largest, m = -1, 0
+    size = path.stat().st_size
+    checksum = hashlib.sha256()
+    with path.open("rb") as stream:
+        for i, line in enumerate(stream, 1):
+            checksum.update(line)
+            line = line.strip()
+            if not line:
+                continue
+            if bound is None:
+                match = re.fullmatch(rb"parity\s+(\d+)\s*;", line)
+                require(match, "missing parity header")
+                bound = int(match[1])
+                continue
+            if not seen and start is None and (match := re.fullmatch(rb"start\s+(\d+)\s*;", line)):
+                start = int(match[1])
+                continue
+            match = VERTEX.fullmatch(line)
+            require(match, f"invalid declaration on line {i}")
+            v, q, owner = map(int, match.groups()[:3])
+            edges = tuple(map(int, match[4].split(b",")))
+            require(v <= bound and v < size and q < 2**64, f"range at {v}")
+            if v >= len(seen):
+                seen.extend(bytes(v+1-len(seen)))
+            require(not seen[v], f"duplicate vertex {v}")
+            seen[v] = 1
+            if match[5] == b"initial":
+                initial.append(v)
+            priorities.add(q)
+            largest = max(largest, max(edges))
+            m += len(edges)
+            if load:
+                graph[v] = (q, owner, edges)
+    n = len(seen)
+    require(n and n in (bound, bound+1) and all(seen) and largest < n, "header, ID or edge mismatch")
+    source = "default" if start is None else "explicit"
+    if knor:
+        require(len(initial) == 1 and start in (None, initial[0]), "ambiguous Knor initial vertex")
+        start, source = initial[0], "initial"
+    require((start or 0) < n, "missing start ID")
+    compact, level = {}, -1
+    for q in sorted(priorities):
+        level += 1 if level % 2 != q % 2 else 2
+        compact[q] = level
+    depth = [(level+1)//2, level//2+1]
+    meta = dict(pg_sha256=checksum.hexdigest(), n=n, m=m, priority_count=len(priorities), priority_max=max(priorities),
+                start_id=start or 0, start_source=source, depth=depth, height=[depth[0]+1, depth[1]])
+    return graph, compact, meta
 
 
 def selector(repo, path, expected):

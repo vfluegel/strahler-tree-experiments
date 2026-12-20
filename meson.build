@@ -1710,3 +1710,13 @@ foreach target : ['solvers', 'parse']
       link_with : libstrahler, link_args : ['-fsanitize=fuzzer'])
   endif
 endforeach
+
+# Only the paper checker needs gzip replay and SHA-256.
+zlib_dep = dependency('zlib', required : false)
+crypto_dep = dependency('libcrypto', required : false)
+if zlib_dep.found() and crypto_dep.found()
+  cert_check = executable('pg2cert-check', ['src/pg2cert-check.c', 'src/json_input.c'],
+    dependencies : [pg_game_dep, ordered_tree_dep, zlib_dep, crypto_dep])
+  test('cert-check', python, args : [files('tests/check-cert.py'), cert_check],
+    depends : [pg2pmdot, pg2adot], timeout : 120)
+endif

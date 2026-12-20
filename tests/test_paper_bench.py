@@ -163,6 +163,27 @@ def test_graph_and_conversion(tmp_path):
             assert outcome.classify({"code":code},"","conversion","knor","parity max even")["status"]==status
 
 
+def test_verifier_inputs_keep_only_hashes(tmp_path):
+    work = tmp_path/"attempt"
+    work.mkdir()
+    (work/"verify.pg").write_bytes(GAME)
+    (work/"verify.sol").write_text("paritysol 2;\n0 0 0;\n1 1 1;\n")
+    hashes = {name: sha(work/name) for name in ("verify.pg", "verify.sol")}
+    (work/"observed.json").write_text('{"code":0}')
+    (work/"partition").write_bytes(check.RECORD.pack(0,0)+check.RECORD.pack(1,1))
+    (work/"passes.json").write_text("[]")
+    (work/"audit-result.json").write_bytes(encode(dict(complete=True, winner_sha256=sha(work/"partition"))))
+    row = dict(stage="checker", input=dict(n=2), stdout="audit-result.json", checks={}, result={})
+    run.finish(tmp_path,work,row)
+    saved = json.loads((work/"terminal.json").read_bytes())
+    assert saved["checks"]["independent"] == "passed"
+    assert saved["result"]["verify_sha256"] == hashes
+    for name, key in hashes.items():
+        assert name not in saved["artifacts"] and not (work/name).exists()
+        assert not list((tmp_path/"objects").glob(key+"*"))
+    run.verify_artifacts(tmp_path,saved)
+
+
 def test_strategy_and_thresholds(tmp_path):
     path = tmp_path/"sol"
     path.write_text("paritysol 2;\n0 0 1;\n1 0;\n")
@@ -272,6 +293,9 @@ def test_outcomes_and_journal(tmp_path):
     for code,err in [(3,"failed to allocate the graph edges"), (4,"Failed to allocate memory"),
                      (4,"Use --adaptive-t, --tree-k, --kary, a larger --max-host-leaves")]:
         assert outcome.classify({"code":code},err,"solver","ad")["status"]=="resource_refused"
+    for code in (2,255):
+        assert outcome.classify({"code":code},"","checker")["status"]=="independent_check_failed"
+    assert outcome.classify({"code":3},"","checker")["status"]=="unsupported"
     term = outcome.classify({"code":-11},"","conversion",acceptance="Buchi")
     assert term["status"]=="crash" and term["signal"]==11
     path = tmp_path/"runs.jsonl"
@@ -293,6 +317,16 @@ def solver(tmp_path,monkeypatch):
     fake.write_text("""#!/usr/bin/python3
 import pathlib,sys
 arm = sys.argv[1]
+if arm == "audit.json":
+    import hashlib,json,os,struct
+    request = json.loads(pathlib.Path(arm).read_bytes())
+    assert pathlib.Path(request["output"]).is_file()
+    records = b"".join(struct.pack("<QB",v,v) for v in (0,1))
+    pathlib.Path("partition").write_bytes(records)
+    pathlib.Path("passes.json").write_text("[]")
+    print(json.dumps(dict(complete=True,even=1,odd=1,start_winner=1,
+                          winner_sha256=hashlib.sha256(records).hexdigest())),flush=True)
+    os.execl(sys.argv[2],sys.argv[2],request["pg"],request["output"])
 if arm in ("--tl","--bsspm"):
     print("List of solvers:" if arm=="--tl" else "parsing took 1 sec.")
     sys.exit(0 if arm=="--tl" else 255)
@@ -318,7 +352,10 @@ if arm!="--npp": pathlib.Path(sys.argv[sys.argv.index("-o")+1]).write_text("pari
     monkeypatch.setattr(run,"run_guard",fixture_guard)
     monkeypatch.setattr(run,"CAPPED",fake)
     paths = dict.fromkeys(PATHS,str(fake))
-    paths["checker"] = sys.executable
+    verify = tmp_path/"verify"
+    verify.write_text("#!/bin/sh\ntest -s \"$1\" && test -s \"$2\"\n")
+    verify.chmod(0o755)
+    paths.update(checker=str(fake),verify=str(verify))
     cfg = dict(paths=paths,results=str(tmp_path),campaign="test",disk_reserve_bytes=1,guard_seconds=1,
                check_seconds=15,cgroup_parent="/nonexistent",
                commits=dict(library="a"*40,knor="9910afe5c31c4595381965ed3236762dd7653609",
@@ -400,7 +437,10 @@ def test_fake_solver_resume_and_tables(tmp_path,solver):
     assert runner.invoke(job,"p")==row
     runner.check(row)
     runner.check(row)
-    assert invocations==["--strpm-simd","-m"]
+    assert invocations==["--strpm-simd","audit.json"]
+    audit = runner.rows[-1]
+    assert audit["exec"]["argv"] == [cfg["paths"]["checker"], "audit.json", cfg["paths"]["verify"]]
+    assert audit["checks"]["independent"] == "passed"
     assert len(run.journal(tmp_path,"runs")[1])==2
     assert report.joined(tmp_path,"pilot")==[]
     merged, = report.joined(tmp_path,"main")
@@ -421,7 +461,7 @@ def test_round_and_coverage(solver,tmp_path):
     (tmp_path/"main-plan.json").write_bytes(encode(schedule))
     first = {j["arm"]:j for j in schedule["jobs"] if j["input"]["key"]=="test" and report.first(j)}
     run.Campaign(cfg,"main").execute([first[a] for a in (*plan.SIMD,"bsspm")],"p")
-    assert called==["--strpm-simd","--sspm-simd","--bsspm","-m","-m"]
+    assert called==["--strpm-simd","--sspm-simd","--bsspm","audit.json","audit.json"]
     tables,summary = report.generate(tmp_path,"main")
     assert sum(c["route_unknown"] for c in summary["handoffs"])==1
     counts = {r["arm"]:r for r in map(json.loads,(tables/"coverage.jsonl").read_text().splitlines()) if r["group"]=="all"}

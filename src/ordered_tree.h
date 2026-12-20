@@ -33,6 +33,9 @@ typedef enum {
 } OrderedTreeBranchOrder;
 
 [[nodiscard]]
+int ordered_tree_compare_bitstrings(char const *left, char const *right);
+
+[[nodiscard]]
 bool ordered_tree_parse_leaf_stream(char const *input, OrderedTreeNode **root,
                                     OrderedTreeError *error);
 

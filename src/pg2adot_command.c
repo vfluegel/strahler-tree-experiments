@@ -1031,8 +1031,7 @@ int pg2adot_command(int argc, char *argv[], CLIIO *io) {
         }
         fputc('}', io->out);
       }
-      if (lift_options.skip_chain || lift_options.ratio || lift_options.table ||
-          lift_options.start_k != 0) {
+      if (search != nullptr) {
         fputs("],\"round_pairs\":[", io->out);
         for (size_t round = 0; round < result.shave_count; round++) {
           ADShaveRound const *shave = result.shaves + round;
