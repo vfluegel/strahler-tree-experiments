@@ -221,8 +221,7 @@ static void leaf_path_list_destroy(LeafPathList *list) {
 
 // This is the in-order traversal of the infinite binary tree from the paper:
 // 0 beta < epsilon < 1 beta, recursively below equal leading bits.
-[[nodiscard]] static int compare_bitstrings(char const *left,
-                                            char const *right) {
+int ordered_tree_compare_bitstrings(char const *left, char const *right) {
   size_t index = 0;
   while (left[index] == right[index] && left[index] != '\0') {
     index++;
@@ -242,8 +241,8 @@ static void leaf_path_list_destroy(LeafPathList *list) {
                                    ? left->component_count
                                    : right->component_count;
   for (size_t index = 0; index < common_length; index++) {
-    int const comparison =
-        compare_bitstrings(left->components[index], right->components[index]);
+    int const comparison = ordered_tree_compare_bitstrings(
+        left->components[index], right->components[index]);
     if (comparison != 0) {
       return comparison;
     }

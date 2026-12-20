@@ -1717,5 +1717,6 @@ crypto_dep = dependency('libcrypto', required : false)
 if zlib_dep.found() and crypto_dep.found()
   cert_check = executable('pg2cert-check', ['src/pg2cert-check.c', 'src/json_input.c'],
     dependencies : [pg_game_dep, json_utils_dep, ordered_tree_dep, stree_dep, zlib_dep, crypto_dep])
-  test('cert-check', python3, args : [files('tests/check-cert.py'), cert_check])
+  test('cert-check', python3, args : [files('tests/check-cert.py'), cert_check],
+    depends : [pg2pmdot, pg2adot], timeout : 120)
 endif

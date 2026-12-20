@@ -154,6 +154,508 @@ static void solution(char const *path) {
   free(data);
 }
 
+static size_t integer(Json *v, char const *why) {
+  uint64_t value = typed(v, J_NUMBER, why)->number;
+  require(value <= SIZE_MAX, why);
+  return value;
+}
+
+static size_t number(Json *v, char const *name) {
+  return integer(json_member(v, name), name);
+}
+
+static Json *items(Json *v, char const *name) {
+  return typed(json_member(v, name), J_ARRAY, name)->child;
+}
+
+static Json *pair(Json *v, char const *name, unsigned p) {
+  Json *first = items(v, name);
+  require(first && first->next && !first->next->next, name);
+  return p ? first->next : first;
+}
+
+static void consume(Json **next, size_t v, char const *why) {
+  require(integer(*next, why) == v, why);
+  *next = (*next)->next;
+}
+
+typedef struct {
+  size_t k, t, h;
+} Host;
+
+typedef struct {
+  size_t nodes, height, leaves, strahler, largest;
+} Shape;
+
+static void add_child(Shape *s, Shape child) {
+  s->nodes += child.nodes;
+  s->leaves += child.leaves;
+  if (s->height <= child.height)
+    s->height = child.height + 1;
+  if (child.strahler > s->largest) {
+    s->largest = s->strahler = child.strahler;
+  } else if (child.strahler == s->largest) {
+    s->strahler = s->largest + 1;
+  }
+}
+
+static Shape finish_shape(Shape s) {
+  return s.nodes ? (Shape){s.nodes + 1, s.height, s.leaves, s.strahler, 0}
+                 : (Shape){1, 1, 1, 1, 0};
+}
+
+/* domain stays sorted for comparisons and hashes. order is certificate DFS
+ * order, pos its inverse. Each finite vertex must occur exactly once. */
+static size_t *domain, *order, *pos, *pending, *queue;
+static bool *active;
+static size_t remaining, finite;
+
+static void append_ids(Json *list) {
+  size_t previous = 0;
+  for (Json *item = list; item; item = item->next) {
+    size_t v = integer(item, "vertex ID");
+    require(v < game.vertex_count && active[v] && pos[v] == SIZE_MAX &&
+                (item == list || previous < v),
+            "duplicate, unordered or out-of-domain ID");
+    previous = v;
+    pos[v] = finite;
+    order[finite++] = v;
+  }
+}
+
+/* Attract [begin,stop) towards [lo,begin) in [lo,end). Count edges into
+ * the target directly, so a large nested AD core is never re-enqueued. */
+static size_t attract(PGPlayer p, size_t lo, size_t begin, size_t stop,
+                      size_t end) {
+  size_t used = 0;
+  for (size_t i = begin; i < stop; i++) {
+    size_t v = order[i], move = SIZE_MAX, others = 0;
+    for (size_t j = game.succ_offsets[v]; j < game.succ_offsets[v + 1]; j++) {
+      size_t u = game.successors[j];
+      if (pos[u] < lo || pos[u] >= end)
+        continue;
+      if (pos[u] < begin)
+        move = u;
+      else
+        others++;
+    }
+    require(move != SIZE_MAX || others, "attractor dead end");
+    bool own = game.vertices[v].owner == p;
+    pending[v] = own ? move == SIZE_MAX : others;
+    if (!pending[v]) {
+      queue[used++] = v;
+      if (own)
+        strategy[v] = move;
+    }
+  }
+  for (size_t i = 0; i < used; i++) {
+    size_t u = queue[i];
+    for (size_t j = game.pred_offsets[u]; j < game.pred_offsets[u + 1]; j++) {
+      size_t v = game.predecessors[j];
+      if (pos[v] >= begin && pos[v] < stop && pending[v] && !--pending[v]) {
+        queue[used++] = v;
+        if (game.vertices[v].owner == p)
+          strategy[v] = u;
+      }
+    }
+  }
+  return used;
+}
+
+typedef struct {
+  Json *edge;
+  char const *previous;
+  size_t start, waiting, left, bits;
+  Shape shape;
+} Prefix;
+
+static void pm_label(Prefix *parent, Prefix *child, Host host, size_t level) {
+  char const *label = string(parent->edge, "label");
+  size_t len = strlen(label);
+  require(strspn(label, "01") == len &&
+              (!parent->previous ||
+               ordered_tree_compare_bitstrings(parent->previous, label) < 0),
+          "PM label order");
+  parent->previous = label;
+  child->left = parent->left;
+  child->bits = parent->bits;
+  if (host.k == 1) {
+    require(!len || (!level && len == host.t && strspn(label, "0") == len),
+            "PM chain");
+  } else if (!child->bits) {
+    require(!strcmp(label, child->left ? "0" : ""), "PM zero budget");
+    if (child->left)
+      child->left--;
+  } else if (len) {
+    require(child->left && len - 1 <= child->bits &&
+                (host.h - 1 - level != child->left || label[0] == '0'),
+            "PM word");
+    child->left--;
+    child->bits -= len - 1;
+  }
+}
+
+static Shape pm_pass(Json *tree, PGPlayer p, Host host) {
+  if (tree->kind == J_NULL)
+    return (Shape){0};
+  size_t depth = host.h - 1, level = 0;
+  Prefix *stack = array(host.h, sizeof(*stack));
+  stack->left = host.k - 1;
+  stack->bits = host.t;
+  Shape shape;
+  for (;;) {
+    Prefix *frame = &stack[level];
+    frame->edge = items(tree, "children");
+    frame->start = finite;
+    frame->waiting = SIZE_MAX;
+    if (level < depth) {
+      require(number(tree, "priority") == 2 * (depth - level) - 1 - p &&
+                  frame->edge,
+              "PM prefix");
+      typed(json_member(tree, "vertices"), J_NULL, "PM internal vertices");
+    } else {
+      typed(json_member(tree, "priority"), J_NULL, "PM leaf priority");
+      Json *vertices = items(tree, "vertices");
+      require(!frame->edge && vertices && !frame->left, "PM leaf");
+      append_ids(vertices);
+      /* Each equal-prefix class is contiguous. A strict move must precede
+       * its first vertex. Non-strict moves may also stay in the class, so
+       * defer their exclusive upper bound until that prefix closes. */
+      for (size_t i = frame->start; i < finite; i++) {
+        size_t v = order[i], q = game.vertices[v].priority;
+        Prefix *cut = &stack[depth - (q + p) / 2];
+        if (q % 2 != p)
+          pending[v] = cut->start;
+        else {
+          pending[v] = cut->waiting;
+          cut->waiting = v;
+        }
+      }
+    }
+    while (!frame->edge) {
+      for (size_t v = frame->waiting; v != SIZE_MAX;) {
+        size_t next = pending[v];
+        pending[v] = finite;
+        v = next;
+      }
+      shape = finish_shape(frame->shape);
+      if (!level)
+        break;
+      frame = &stack[--level];
+      add_child(&frame->shape, shape);
+      frame->edge = frame->edge->next;
+    }
+    if (!frame->edge)
+      break;
+    frame[1] = (Prefix){0};
+    pm_label(frame, frame + 1, host, level);
+    tree = typed(json_member(frame->edge, "node"), J_OBJECT, "PM child");
+    level++;
+  }
+  free(stack);
+  for (size_t i = 0; i < finite; i++) {
+    size_t v = order[i];
+    bool good = false;
+    for (size_t j = game.succ_offsets[v]; j < game.succ_offsets[v + 1]; j++) {
+      size_t u = game.successors[j];
+      if (!active[u])
+        continue;
+      if (pos[u] < pending[v]) {
+        good = true;
+        if (game.vertices[v].owner == p) {
+          strategy[v] = u;
+          break;
+        }
+      } else
+        require(game.vertices[v].owner == p, "PM escape");
+    }
+    require(good, "PM progress");
+  }
+  return shape;
+}
+
+static void write_host(FILE *out, Host host) {
+  if (!host.k)
+    fputs("null", out);
+  else
+    fprintf(out, "[%zu,%zu,%zu]", host.k, host.t, host.h);
+}
+
+static void write_shape(FILE *out, Shape s) {
+  fprintf(out, "{\"nodes\":%zu,\"height\":%zu,\"leaves\":%zu,\"strahler\":%zu}",
+          s.nodes, s.height, s.leaves, s.strahler);
+}
+
+static void write_leaves(FILE *out, Host host) {
+  if (!host.k) {
+    fputs("null", out);
+    return;
+  }
+  uint64_t *counts;
+  require(host.k <= INT_MAX && host.h <= INT_MAX && host.t <= INT_MAX &&
+              stree_count_table((int)host.k, (int)host.t, (int)host.h, &counts),
+          "host leaf count");
+  size_t at = (host.h * (host.k + 1) + host.k) * (host.t + 1) + host.t;
+  fprintf(out, "%" PRIu64, counts[at]);
+  free(counts);
+}
+
+static void optional_string(FILE *out, Json *spec, char const *name) {
+  Json *v = json_member(spec, name);
+  if (!v || v->kind == J_NULL)
+    fputs("null", out);
+  else
+    json_string(out, typed(v, J_STRING, name)->string);
+}
+
+/* The journal hashes canonical JSON arrays of ascending original IDs. */
+static void set_hash(FILE *out, size_t limit) {
+  char *data;
+  size_t length;
+  FILE *stream = open_memstream(&data, &length);
+  io(stream != nullptr);
+  char sep = '[';
+  for (size_t i = 0; i < remaining; i++) {
+    size_t v = domain[i];
+    if (pos[v] < limit) {
+      fprintf(stream, "%c%zu", sep, v);
+      sep = ',';
+    }
+  }
+  if (sep == '[')
+    fputc('[', stream);
+  io(fputc(']', stream) >= 0 && !ferror(stream) && fclose(stream) == 0);
+  Digest hash;
+  sha256(data, length, hash);
+  free(data);
+  fprintf(out, "\"%s\"", hash);
+}
+
+static Host fixed;
+static Host hosts[2];
+static Shape shapes[2];
+static size_t rounds;
+
+static void record(FILE *out, Json *spec, size_t round, PGPlayer p,
+                   size_t won) {
+  Host host = hosts[p];
+  if (rounds > 1 || p)
+    fputc(',', out);
+  fputs("{\"run_id\":", out);
+  optional_string(out, spec, "run_id");
+  fputs(",\"phase\":", out);
+  optional_string(out, spec, "phase");
+  fprintf(out,
+          ",\"round\":%zu,\"subpass\":%u,\"player\":%u,\"domain\":%zu,"
+          "\"original_n\":%zu,\"original_m\":%zu,\"requested\":",
+          round, p, p, remaining, game.vertex_count, game.edge_count);
+  if (fixed.k)
+    fprintf(out, "[%zu,%zu]", fixed.k, fixed.t);
+  else
+    fputs("null", out);
+  fprintf(out, ",\"clipped\":%s,\"domain_sha256\":",
+          !fixed.k || !host.k                      ? "null"
+          : host.k != fixed.k || host.t != fixed.t ? "true"
+                                                   : "false");
+  set_hash(out, remaining);
+  fputs(",\"finite_sha256\":", out);
+  set_hash(out, finite);
+  fputs(",\"won_sha256\":", out);
+  set_hash(out, won);
+  fprintf(out,
+          ",\"finite\":%zu,\"attracted\":%zu,\"top\":%zu,\"host\":", finite,
+          won - finite, remaining - finite);
+  write_host(out, host);
+  fputs(",\"leaves\":", out);
+  write_leaves(out, host);
+  fputs(",\"occupied\":", out);
+  write_shape(out, shapes[p]);
+  fputc('}', out);
+}
+
+static void shrink(void) {
+  size_t count = 0;
+  for (size_t i = 0; i < remaining; i++) {
+    size_t v = domain[i];
+    if (winner[v] == UNKNOWN)
+      domain[count++] = v;
+    else {
+      active[v] = false;
+      pos[v] = SIZE_MAX;
+    }
+  }
+  remaining = count;
+}
+
+static void check_game(Json *doc) {
+  PGPriorityMap map;
+  io(pg_priority_map_build(&game, &map) && pg_priority_map_apply(&map, &game));
+  Json *meta = json_member(doc, "game");
+  require(number(meta, "vertices") == game.vertex_count &&
+              number(meta, "edges") == game.edge_count &&
+              meta->child->next->next && !meta->child->next->next->next,
+          "game metadata");
+  Json *next = items(meta, "priorities");
+  for (size_t i = 0; i < map.count; i++)
+    consume(&next, map.entries[i].original, "priorities");
+  require(!next, "priorities");
+  pg_priority_map_destroy(&map);
+}
+
+static Host pm_host(Json *tree, size_t depth) {
+  Json *params = json_member(tree, "parameters");
+  Host host = {number(params, "k"), number(params, "t"), depth + 1};
+  require(host.k && host.k <= host.h && number(params, "depth") == depth &&
+              number(params, "bits") <= 1 && !items(tree, "shaved"),
+          "PM host or initial shaving");
+  if (fixed.k)
+    require(host.k == (fixed.k < host.h ? fixed.k : host.h) &&
+                host.t == fixed.t,
+            "PM clipping");
+  return host;
+}
+
+static size_t wins(PGPlayer p, bool shave, Json *attracted, bool pm) {
+  size_t end = finite;
+  for (size_t i = 0; i < remaining; i++) {
+    size_t v = domain[i];
+    if (pos[v] == SIZE_MAX) {
+      pos[v] = end;
+      order[end++] = v;
+    }
+  }
+  size_t won = finite;
+  if (shave && finite) {
+    size_t count = attract(p, 0, finite, remaining, remaining);
+    /* Only the inverse order is used after attraction. */
+    for (size_t i = finite; i < remaining; i++) {
+      size_t v = order[i];
+      pos[v] = pending[v] ? --end : won++;
+    }
+    require(won == finite + count, "attractor size");
+  }
+  for (size_t i = 0; i < remaining; i++) {
+    size_t v = domain[i];
+    if (pos[v] >= won)
+      continue;
+    require(winner[v] == UNKNOWN, "overlapping regions");
+    winner[v] = p;
+    if (shave && (!pm || pos[v] >= finite))
+      consume(&attracted, v, "attraction");
+  }
+  require(!attracted, "unexpected attraction");
+  return won;
+}
+
+static void certificates(Json *doc, Json *spec, FILE *passes) {
+  require(!strcmp(string(spec, "solver"), "pm") &&
+              !strcmp(string(doc, "schema"), "strahler-pm/1") &&
+              !strcmp(string(doc, "algorithm"), string(spec, "algorithm")),
+          "unexpected certificate");
+  check_game(doc);
+  Json *k = json_member(spec, "k");
+  if (k && k->kind != J_NULL)
+    fixed = (Host){number(spec, "k"), number(spec, "t"), 0};
+  bool shave = flag(spec, "iter_shave");
+  Json *row = items(doc, "rounds");
+  require(row && (shave || !row->next), "selective PM union");
+
+  size_t n = game.vertex_count;
+  pos = array(n, sizeof(*pos));
+  domain = array(n, sizeof(*domain));
+  order = array(n, sizeof(*order));
+  pending = array(n, sizeof(*pending));
+  queue = array(n, sizeof(*queue));
+  active = array(n, sizeof(*active));
+  remaining = n;
+  for (size_t v = 0; v < n; v++) {
+    active[v] = true;
+    domain[v] = v;
+  }
+
+  size_t round = 0;
+  for (; row; row = row->next) {
+    rounds++;
+    size_t next = number(row, "round");
+    require(next > round, "PM round order");
+    round = next;
+    for (PGPlayer p = PG_EVEN; p <= PG_ODD; p++) {
+      finite = 0;
+      for (size_t i = 0; i < remaining; i++)
+        pos[domain[i]] = SIZE_MAX;
+      Json *tree = pair(row, "trees", p);
+      size_t depth = (game.max_priority + 1 + p) / 2;
+      hosts[p] = pm_host(tree, depth);
+      Json *root = json_member(tree, "tree");
+      require(root != nullptr, "PM tree");
+      shapes[p] = pm_pass(root, p, hosts[p]);
+      size_t won = wins(p, shave, items(tree, "attracted"), true);
+      record(passes, spec, round, p, won);
+      if (shave)
+        shrink();
+    }
+    shrink();
+    Json *unresolved = items(row, "unresolved");
+    for (size_t i = 0; i < remaining; i++)
+      consume(&unresolved, domain[i], "unresolved");
+    require(!unresolved && flag(row, "complete") == !remaining,
+            "round partition");
+  }
+  Json *start = json_member(spec, "native_start");
+  if (start && start->kind != J_NULL) {
+    size_t v = number(start, "id");
+    require(v < n && !strcmp(string(start, "winner"),
+                             ((char const *[]){"even", "odd",
+                                               "unresolved"})[winner[v]]),
+            "native start");
+  }
+}
+
+/* verify requires a total solution. For partial certificates, isolate the
+ * unresolved vertices as self-loops and forbid any escape into them from
+ * a certified strategy. They stay unresolved in the original partition. */
+static char const *export_solution(char const *pg) {
+  size_t n = game.vertex_count;
+  bool partial = memchr(winner, UNKNOWN, n) != nullptr;
+  FILE *out = fopen("verify.sol", "w");
+  io(out != nullptr);
+  fprintf(out, "paritysol %zu;\n", n);
+  for (size_t v = 0; v < n; v++) {
+    PGVertex *node = &game.vertices[v];
+    if (winner[v] == UNKNOWN) {
+      node->priority = node->owner;
+      fprintf(out, "%zu %u %zu;\n", v, node->owner, v);
+    } else if (node->owner == winner[v]) {
+      size_t u = strategy[v];
+      require(u < n && winner[u] != UNKNOWN, "missing or escaping strategy");
+      fprintf(out, "%zu %u %zu;\n", v, winner[v], u);
+    } else {
+      if (partial) {
+        for (size_t j = game.succ_offsets[v]; j < game.succ_offsets[v + 1]; j++)
+          require(winner[game.successors[j]] != UNKNOWN, "opponent escape");
+      }
+      fprintf(out, "%zu %u;\n", v, winner[v]);
+    }
+  }
+  io(!ferror(out) && fclose(out) == 0);
+  if (!partial)
+    return pg;
+  size_t edges = 0;
+  for (size_t v = 0; v < n; v++) {
+    size_t begin = game.succ_offsets[v];
+    game.succ_offsets[v] = edges;
+    if (winner[v] == UNKNOWN)
+      game.successors[edges++] = v;
+    else
+      for (size_t j = begin; j < game.succ_offsets[v + 1]; j++)
+        game.successors[edges++] = game.successors[j];
+  }
+  game.succ_offsets[n] = game.edge_count = edges;
+  out = fopen("verify.pg", "w");
+  io(out && pg_game_write_pgsolver(out, &game, false) && fclose(out) == 0);
+  return "verify.pg";
+}
+
 static void partition(size_t start) {
   size_t n = game.vertex_count, count[3] = {0};
   unsigned char *records = array(n, 9);
@@ -186,11 +688,29 @@ int main(int argc, char **argv) {
       load_game(pg, string(spec, "pg_sha256"), flag(request, "knor"));
   FILE *passes = fopen("passes.json", "w");
   io(passes != nullptr);
-  require(!strcmp(string(spec, "solver"), "oink"), "unknown solver");
-  solution(output);
-  io(fputs("[]", passes) >= 0 && fclose(passes) == 0);
+  fputc('[', passes);
+  if (!strcmp(string(spec, "solver"), "oink"))
+    solution(output);
+  else {
+    JSONValue *doc = document(output);
+    certificates(doc, spec, passes);
+    json_input_destroy(doc);
+    pg = export_solution(pg);
+  }
+  io(fputc(']', passes) >= 0 && !ferror(passes) && fclose(passes) == 0);
   partition(start);
-  puts("\"rounds\":null,\"host\":[],\"occupied\":[]}");
+  if (rounds) {
+    printf("\"rounds\":%zu,\"host\":[", rounds);
+    write_host(stdout, hosts[0]);
+    fputc(',', stdout);
+    write_host(stdout, hosts[1]);
+    fputs("],\"occupied\":[", stdout);
+    write_shape(stdout, shapes[0]);
+    fputc(',', stdout);
+    write_shape(stdout, shapes[1]);
+    puts("]}");
+  } else
+    puts("\"rounds\":null,\"host\":[],\"occupied\":[]}");
   io(!ferror(stdout) && fflush(stdout) == 0 &&
      dup2(STDERR_FILENO, STDOUT_FILENO) >= 0);
   execl(argv[2], argv[2], pg, "verify.sol", (char *)nullptr);
