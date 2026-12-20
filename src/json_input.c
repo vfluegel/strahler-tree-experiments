@@ -120,7 +120,7 @@ JSONValue const *json_member(JSONValue const *object, char const *key) {
   return nullptr;
 }
 
-static bool scalar(char const **text, JSONValue *value) {
+static bool scalar(char const **text, JSONValue *value, bool exported) {
   if (**text == '"') {
     value->kind = J_STRING;
     value->string = string(text);
@@ -130,6 +130,11 @@ static bool scalar(char const **text, JSONValue *value) {
   } else if (strncmp(*text, "null", 4) == 0) {
     *text += 4;
     value->kind = J_NULL;
+  } else if (exported && (strncmp(*text, "true", 4) == 0 ||
+                          strncmp(*text, "false", 5) == 0)) {
+    value->kind = J_BOOL;
+    value->number = **text == 't';
+    *text += value->number ? 4 : 5;
   } else if (**text >= '0' && **text <= '9') {
     value->kind = J_NUMBER;
     if (**text == '0' && isdigit((unsigned char)(*text)[1])) {
@@ -143,6 +148,29 @@ static bool scalar(char const **text, JSONValue *value) {
       value->number = value->number * 10 + digit;
       ++*text;
     }
+    if (exported && **text == '.') {
+      value->kind = J_DECIMAL;
+      ++*text;
+      if (!isdigit((unsigned char)**text)) {
+        return false;
+      }
+      while (isdigit((unsigned char)**text)) {
+        ++*text;
+      }
+    }
+    if (exported && (**text == 'e' || **text == 'E')) {
+      value->kind = J_DECIMAL;
+      ++*text;
+      if (**text == '+' || **text == '-') {
+        ++*text;
+      }
+      if (!isdigit((unsigned char)**text)) {
+        return false;
+      }
+      while (isdigit((unsigned char)**text)) {
+        ++*text;
+      }
+    }
   } else {
     return false;
   }
@@ -153,7 +181,7 @@ static char closing(JSONValue const *container) {
   return container->kind == J_OBJECT ? '}' : ']';
 }
 
-JSONValue *json_parse_input(char const *text) {
+static JSONValue *parse(char const *text, bool exported) {
   if (text == nullptr) {
     return nullptr;
   }
@@ -187,7 +215,7 @@ JSONValue *json_parse_input(char const *text) {
         continue;
       }
       ++text;
-    } else if (!scalar(&text, value)) {
+    } else if (!scalar(&text, value, exported)) {
       break;
     }
     space(&text);
@@ -209,3 +237,7 @@ JSONValue *json_parse_input(char const *text) {
   json_input_destroy(root);
   return nullptr;
 }
+
+JSONValue *json_parse_input(char const *text) { return parse(text, false); }
+
+JSONValue *json_parse_export(char const *text) { return parse(text, true); }

@@ -45,6 +45,18 @@ ISA, assertions, dependencies, CLI inventory, deviations and test logs in the bu
 The runner copies them by hash. Verify the operator-supplied commits before freezing. Use
 Knor’s own Oink `594c101`, Lace `a1e5428`, Sylvan `bab1de8` and ABC `806a996`.
 
+### Build the independent verifiers
+
+Build the library's `pg2cert-check` Meson target with zlib and OpenSSL
+libcrypto development files installed. At Oink `5dcbb40` the standalone
+`src/tools/verify.cpp` is an extra tool, disabled by default. From the same
+source checkout used for the solver, build the `verify` target with
+
+```sh
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DOINK_BUILD_TOOLS=ON -DOINK_BUILD_EXTRA_TOOLS=ON
+cmake --build build --target verify -j 2
+```
+
 ### Stage the cache
 
 * **K** uses [Figshare 6004130.v1](https://doi.org/10.6084/m9.figshare.6004130.v1).
