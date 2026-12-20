@@ -192,6 +192,14 @@ def native_starts(work):
         compare(work, pg, dict(spec, native_start=wrong), doc, False, knor)
 
 
+def lexicographic_shave(work):
+    pg = ROOT / "tests/games/strahler_two.pg"
+    spec, doc = solve(work, pg, "A.lexicographic.on")
+    assert len(doc["shaves"]) == 1
+    assert doc["round_pairs"] == [[1, 0], [1, 0]]
+    compare(work, pg, spec, doc, True)
+
+
 def exports(work):
     pg, proof = work / "export.pg", work / "certificate"
 
@@ -267,6 +275,7 @@ if __name__ == "__main__":
             fixtures(work)
             host_boundaries(work)
             native_starts(work)
+            lexicographic_shave(work)
             random_games(work)
             print(counts)
             solutions(work)
