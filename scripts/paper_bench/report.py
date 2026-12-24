@@ -6,8 +6,10 @@ from statistics import median
 
 from . import NS, RECORD, digest, encode, publish, require, sha
 from .outcome import dispatch, read_json
-from .plan import BASELINES, ORDERS, SIMD
+from .plan import BASELINES, ORDERS, RELEASE, SIMD, SIMD_ARMS
 from .run import NON_TRIALS, intact, journal, outstanding
+
+REPORT_VERSION = 2
 
 
 def groups(rows, key):
@@ -62,7 +64,7 @@ def joined(root, phase, captures=False):
             row.update(classification="quarantined", status="disagreement")
             continue
         row["classification"] = "verified_"+status
-        if row["arm"] in SIMD and result.get("handoff") is None:
+        if status == "complete" and row["arm"] in SIMD_ARMS and result.get("handoff") is None:
             row.update(status="route_unknown", classification="route_unknown")
         answer = row["input"].get("original_answer")
         if answer and result["start_winner"] is not None:
@@ -89,7 +91,7 @@ def joined(root, phase, captures=False):
         for work, row in outstanding(root, journal(root,"events",phase)[1], rows):
             if row.get("status")=="not_started":
                 continue
-            if row["stage"]=="solver" and row["arm"] in SIMD and "termination" not in row:
+            if row["stage"]=="solver" and row["arm"] in SIMD_ARMS and "termination" not in row:
                 log = "\n".join(p.read_text(errors="replace") for p in (work/row["stdout"], work/"err") if p.exists())
                 row["result"] = dispatch(row["arm"], log, row["input"]["n"])
             solvers.append(dict(row, classification="uncommitted"))
@@ -99,7 +101,7 @@ def joined(root, phase, captures=False):
 def handoffs(rows):
     counts = defaultdict(Counter)
     for r in rows:
-        if r["arm"] not in SIMD or r["stage"]!="solver":
+        if r["arm"] not in SIMD_ARMS or r["stage"]!="solver":
             continue
         result, status = r["result"], r["classification"]
         handoff, route = result["handoff"], result["dispatch"]
@@ -107,9 +109,9 @@ def handoffs(rows):
             attempts=1, uncommitted=int(status=="uncommitted"), handoffs=int(handoff is True), unknown=int(handoff is None),
             missing_size=int(handoff is True and result["handoff_n"] is None),
             whole_game_tl=int(route=="whole game"), residual_tl=int(route.startswith("residual ")),
-            missing_final_budget=int(result["final_k"] is None or r["arm"]=="strpm-simd" and result["final_t"] is None),
+            missing_final_budget=int(result["final_k"] is None or r["arm"] in RELEASE and result["final_t"] is None),
             verified_pm_only=int(route=="PM-only" and success(r)), route_unknown=int(status=="route_unknown"),
-            unverified=int(not success(r) and status!="route_unknown"))
+            unverified=int(not success(r)))
     return [dict(set=s,arm=a,**c) for (s,a),c in sorted(counts.items())]
 
 
@@ -127,8 +129,11 @@ def first(r):
     return r["repetition"] == int(r["rq"]=="rq4") and not r["warmup"]
 
 
+COMPLETE = ("verified_complete", "route_unknown")
+
+
 def success(r):
-    return r["classification"] == "verified_complete"
+    return r["classification"] in COMPLETE
 
 
 def wall(r):
@@ -150,6 +155,8 @@ def key(r):
     series, arm = r["series"], r["arm"]
     if series in ("pilot","rq2") and arm.startswith(("P.2.","A.2.")):
         arm = arm[0]+".upper"
+    if series == "nester":
+        arm = arm[0]
     return series,r["input"]["set"],arm
 
 
@@ -234,22 +241,46 @@ CONTRASTS = {
             [("A.skip-chain-tab.on","A.skip-chain-scc.on"), ("P.skip-chain-tab.on","P0")]),
     "rq4": [("P.scalar","P.simd"), ("A.scalar","A.fused"), ("A.fused","A.dirty"), ("A.packed","A.dirty")],
     "rq5": [(a,"zlk") for a in ("P0","Y0",*SIMD)],
+    "release": [RELEASE],
+    "nester": [("A","Y")],
 }
+CONTRASTS["counters"] = CONTRASTS["rq5"]
+
+
+def nester_medians(values):
+    ratios = [a/y for a,y in values if y > 0]
+    return dict(ordinary=median(a for a,y in values) if values else None,
+                symmetric=median(y for a,y in values) if values else None,
+                ratio=median(ratios) if ratios else None)
 
 
 def pairs(rows, delta):
     results = defaultdict(list)
+    partials = defaultdict(lambda: dict(ordinary=[],symmetric=[]))
     for (series,s,g), block in groups(rows, lambda r:(r["series"],r["input"]["set"],r["input"]["key"])).items():
         arms = groups(block,lambda r:key(r)[2])
         suffix = series[3:].replace("-", ".") if series.startswith("rq4") else ""
+        variant = ""
+        if series == "nester":
+            game = block[0]["input"]
+            variant = ("plain-mu" if game["family"]=="nester-mu" else
+                       "compact-nu" if "_compact" in game["member"] else "plain-nu")
         for left,right in CONTRASTS.get("rq4" if suffix else series,()):
             a,b = left+suffix,right+suffix
             x,y = arms[a],arms[b]
+            group = series,s,a,b,variant
+            if series == "nester":
+                for arm,trials in (("ordinary",x),("symmetric",y)):
+                    if any(r["status"]=="partial" for r in trials):
+                        partials[group][arm].append(g)
             if not x or [r["repetition"] for r in x] != [r["repetition"] for r in y]:
                 continue
             row = dict(key=g, left=x[0]["classification"],right=y[0]["classification"],
                        statuses=[x[0]["status"],y[0]["status"]], runs=[r["run_id"] for r in x+y])
             if all(success(r) for r in x+y):
+                if series == "nester":
+                    row["wall_seconds"] = [wall(x[0]),wall(y[0])]
+                    row["attractors"] = [x[0]["result"]["attractors"],y[0]["result"]["attractors"]]
                 for field in ("wall_ns","cpu_ns","memory_peak_bytes"):
                     u,v = [median(r["observed"][field] for r in items) for items in (x,y)]
                     if field == "memory_peak_bytes":
@@ -258,13 +289,24 @@ def pairs(rows, delta):
                         row["log_"+field] = log(u/v)
                 row["within_margin"] = abs(row.get("log_wall_ns",0))<=delta
                 row["round_log_ratios"] = [log(wall(u)/wall(v)) for u,v in zip(x,y) if min(wall(u),wall(v))>0]
-            results[series,s,a,b].append(row)
-    for (series,s,a,b), points in sorted(results.items()):
+            results[group].append(row)
+    for group in sorted(results.keys() | partials.keys()):
+        series,s,a,b,variant = group
+        points = results[group]
         ratios = [r["log_wall_ns"] for r in points if "log_wall_ns" in r]
-        yield dict(series=series,set=s,left=a,right=b,points=points,
-                   quartiles=[quantile(ratios,q) for q in (.25,.5,.75)],
-                   counts=Counter(("both" if l and r else "left" if l else "right" if r else "neither")
-                       for l,r in [(p["left"]=="verified_complete",p["right"]=="verified_complete") for p in points]))
+        counts = Counter(("both" if l and r else "left" if l else "right" if r else "neither")
+                         for l,r in [(p["left"] in COMPLETE,p["right"] in COMPLETE) for p in points])
+        result = dict(series=series,set=s,left=a,right=b,points=points,counts=counts,
+                      quartiles=[quantile(ratios,q) for q in (.25,.5,.75)])
+        if series == "nester":
+            joint = [p for p in points if "wall_seconds" in p]
+            result.update(variant=variant, counts=dict(both=counts["both"], ordinary_only=counts["left"],
+                          symmetric_only=counts["right"], neither=counts["neither"]),
+                          partials=partials[group],
+                          median_wall_seconds=nester_medians([p["wall_seconds"] for p in joint]),
+                          median_attractors=nester_medians([p["attractors"] for p in joint
+                                                           if None not in p["attractors"]]))
+        yield result
 
 
 def frontier(rows):
@@ -308,7 +350,8 @@ def generate(root, phase):
                    statuses=Counter(r["classification"] for r in coverage), split_blocks=sorted(split),
                    preparation=Counter(g.get("prep_status","unprepared") for g in slots),
                    pilot=pilot_report if phase=="pilot" else None)
-    version = digest([digest(schedule),slots,delta,totals,[(r["run_id"],r["checks"]["checker_run_ids"]) for r in rows]])
+    version = digest([REPORT_VERSION,digest(schedule),slots,delta,totals,
+                      [(r["run_id"],r["checks"]["checker_run_ids"]) for r in rows]])
     destination = root/"tables"/phase/version
     def table(name, items):
         publish(destination/(name+".jsonl"), (encode(item)+b"\n" for item in items))

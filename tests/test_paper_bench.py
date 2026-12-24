@@ -92,11 +92,102 @@ def test_frozen_commands(tmp_path):
     assert plan.limits(60,True)["memory_max_bytes"]==4*GIB
 
 
+def test_supplementary(tmp_path):
+    tc = tmp_path/"tc"
+    tc.write_bytes(b"#!/bin/sh\ncat <<'PG'\n"+GAME+b"PG\n")
+    tc.chmod(0o755)
+    counters = list(inputs.counters(tmp_path,tc))
+    assert [g["generator_argv"] for g in counters] == [[str(tc),str(i)] for i in range(4,25,4)]
+    for g in counters:
+        assert g["generator_sha256"] == sha(tc)
+        assert sha(tmp_path/"inputs"/g["pg_sha256"]) == g["source_sha256"]
+    games = pool()
+    fixtures = [dict(games[0],set="F",family="nester",key="K/"+name,member=name)
+                for n in range(1,8) for name in (f"Nestern={n}.gm.bz2",f"Nestern={n}_compact.gm.bz2")]
+    fixtures += [dict(g,prep_status="ready",pg_sha256=g["source_sha256"]) for g in inputs.fixtures()]
+    games += fixtures+counters
+    prep = plan.plan(games,"p","main",studies=plan.SUPPLEMENTARY,preparation=True)
+    assert not prep["jobs"] and len(prep["slots"]) == 87
+    schedule = plan.plan(prep["slots"],"p","main",studies=plan.SUPPLEMENTARY)
+    assert schedule["counts"] == dict(release=120,nester=42,counters=30)
+    assert schedule["worst_seconds"] == 14760
+    rows = [dict(j,status="timeout",classification="unavailable",run_id=j["job_id"]) for j in schedule["jobs"]]
+    pairs = list(report.pairs(rows,0))
+    assert {(p.get("variant",p["series"]),p["left"],p["right"]):len(p["points"]) for p in pairs} == {
+        ("release",*plan.RELEASE):60, **{(v,"A","Y"):7 for v in ("plain-nu","plain-mu","compact-nu")},
+        **{("counters",arm,"zlk"):6 for arm in ("P0","Y0",*plan.SIMD)}}
+    for pair in pairs:
+        if pair["series"]=="nester":
+            assert pair["counts"]==dict(both=0,ordinary_only=0,symmetric_only=0,neither=7)
+            assert pair["median_wall_seconds"]==pair["median_attractors"]==dict(ordinary=None,symmetric=None,ratio=None)
+    assert any(r["stage"]=="nester" and "floor(n/2)" in r["rule"] for r in schedule["ranks"])
+    rq3 = plan.plan(games,"p","main",studies=["rq3"])
+    expected = {j["input"]["key"] for j in rq3["jobs"] if j["input"]["set"]=="K"}
+    assert {g["key"] for g in prep["slots"] if g["set"]=="K"} == expected
+    for block in report.groups(schedule["jobs"],lambda j:j["block_id"]).values():
+        game, series = block[0]["input"], block[0]["series"]
+        if series == "nester":
+            t = int(game["member"].split("=")[1][0])//2
+            arms = [f"{m}.{t+1}.{t}" for m in "AY"]
+            for arm in arms:
+                cmd = plan.command(PATHS,arm,"pg",tmp_path,series)
+                assert (cmd["host_mode"],cmd["k"],cmd["t"],cmd["backend_request"])==("fixed",t+1,t,"dirty")
+                assert cmd["env"]["STRAHLER_AD_BACKEND"]=="dirty" and "STRAHLER_BACKEND_REPORT" not in cmd["env"]
+                assert not any(cmd[k] for k in ("initial_shave","iter_shave","repeat_fixed","policy"))
+        else:
+            arms = plan.RELEASE if series=="release" else plan.RQ5
+        assert [j["arm"] for j in block] == plan.block_order(series,game,arms,0)
+        assert all(j["limits"] == plan.limits(15 if series=="release" else 180)
+                   and not j["warmup"] and j["repetition"]==0 for j in block)
+    with pytest.raises(ValueError,match="bad plan"):
+        plan.plan(games,"p","main",studies=["rq1","release"])
+
+
+def test_nester_pairs():
+    rows = []
+    for i,(times,work) in enumerate([((2,1),(2,2)), ((9,3),(8,0)), ((4,8),(0,4)),
+                                     ((30,None),(20,None)), ((None,40),(None,10)), ((None,None),(None,None))]):
+        game = dict(set="F",family="nester",key=str(i),member=f"Nestern={i+1}.gm.bz2")
+        for arm,t,w in zip("AY",times,work):
+            status = "complete" if t is not None else "partial"
+            rows.append(dict(series="nester",arm=arm+".1.0",input=game,repetition=0,run_id=arm+str(i),
+                             status=status,classification="verified_"+status,result=dict(attractors=w),
+                             observed=dict(wall_ns=(t or 0)*NS,cpu_ns=1,memory_peak_bytes=1)))
+    pair, = report.pairs(rows,0)
+    assert pair["variant"]=="plain-nu"
+    assert pair["counts"]==dict(both=3,ordinary_only=1,symmetric_only=1,neither=1)
+    assert pair["partials"]==dict(ordinary=["4","5"],symmetric=["3","5"])
+    assert pair["median_wall_seconds"]==dict(ordinary=4,symmetric=3,ratio=2)
+    assert pair["median_attractors"]==dict(ordinary=2,symmetric=2,ratio=.5)
+    pair, = report.pairs(rows[:-1],0)
+    assert pair["partials"]==dict(ordinary=["4","5"],symmetric=["3"])
+    pair, = report.pairs(rows[-1:],0)
+    assert not pair["points"] and pair["partials"]==dict(ordinary=[],symmetric=["5"])
+
+
+def test_supplementary_copy(tmp_path):
+    source = tmp_path/"frozen"
+    source.mkdir()
+    path = source/"game"
+    path.write_bytes(GAME)
+    game = inputs.validate(source,dict(set="F",family="nester",key="K/test"),path)
+    campaign = SimpleNamespace(phase="main",root=tmp_path,reserve=lambda s:None,
+                               config=dict(cache=str(source),check_seconds=1,studies=["nester"]))
+    copy, = run.prepare(campaign,dict(slots=[game],jobs=[]),"p")
+    assert copy == game
+    pg = Path("inputs")/game["pg_sha256"]
+    assert not (tmp_path/pg).samefile(source/pg) and (source/pg).read_bytes()==GAME
+    (source/"inputs"/"bad").write_bytes(GAME)
+    with pytest.raises(ValueError,match="PG digest mismatch"):
+        inputs.extract(tmp_path,source,dict(game,pg_sha256="bad"),tmp_path)
+
+
 def test_handoff_evidence():
     logs = ["Solved with k = 2, t = 5", "strpm-simd exhausted representable parameters (k <= 9, t <= 7) "
             "with 12 vertices unsolved; falling back to tangle learning.", "solution verified (1 strategies)."]
     results = [outcome.dispatch("strpm-simd",log,13) for log in logs]
     assert [r["dispatch"] for r in results]==["PM-only","residual 12 of 13","unknown"]
+    assert [outcome.dispatch(plan.OLD_STRPM,log,13) for log in logs] == results
     assert results[0]["final_t"]==5 and results[1]["handoff_n"]==12 and results[1]["final_k"] is None
     for solved,label in [(0,"whole game"),(1,"residual 12 of 12")]:
         log = f"Trial 0 k = 1, t = 1 solved {solved}\n"+logs[1]
@@ -382,6 +473,30 @@ def test_changed_priority(solver,tmp_path):
         check.audit(pg,proof,dict(solver="oink",pg_sha256=pg.name),tmp_path)
 
 
+def test_frozen_results(tmp_path,monkeypatch):
+    from paper_bench.__main__ import main
+    config = tmp_path/"cfg"
+    (tmp_path/"FROZEN").touch()
+    monkeypatch.setattr(run,"validate_config",lambda *_:None)
+    for studies in ({},dict(studies=["nester"])):
+        config.write_bytes(encode(dict(results=str(tmp_path),cache="",benchmarks="",paths={},**studies)))
+        for action in ("inventory","plan","prepare","pilot","main","resume","check"):
+            monkeypatch.setattr(sys,"argv",["bench",str(config),action])
+            with pytest.raises(ValueError,match="FROZEN"):
+                main()
+            assert not (tmp_path/"lock").exists()
+    for action in ("tables","handoffs"):
+        monkeypatch.setattr(sys,"argv",["bench",str(config),action])
+        main()
+
+
+def test_table_version(tmp_path,monkeypatch):
+    before,_ = report.generate(tmp_path,"main")
+    monkeypatch.setattr(report,"REPORT_VERSION",report.REPORT_VERSION+1)
+    after,_ = report.generate(tmp_path,"main")
+    assert before != after and (before/"summary.json").read_bytes()==(after/"summary.json").read_bytes()
+
+
 def test_uncommitted_handoff(tmp_path,solver,monkeypatch,capsys):
     from paper_bench.__main__ import main
     cfg, job, _ = solver
@@ -417,6 +532,50 @@ def test_preflight(solver,tmp_path):
     for arm in ("tl","npp"):
         with pytest.raises(ValueError,match="preflight"):
             run.preflight(cfg["paths"],[job,dict(job,arm=arm)],tmp_path)
+
+
+def test_nester_preflight(solver,tmp_path):
+    cfg, job, _ = solver
+    ad = tmp_path/"ad"
+    cfg["paths"]["ad"] = str(ad)
+    script = """#!/bin/sh
+test "$STRAHLER_AD_BACKEND" = dirty && test "$STRAHLER_BACKEND_REPORT" = 1 || exit 1
+echo '{}'
+echo 'start: vertex=0 winner=even' >&2
+echo 'result=complete' >&2
+echo 'AD symmetric recursive rank check: 64 vertices' >&2
+"""
+    reach = "echo 'AD reach avx2: 1 snapshots, 8 sweeps, 0 queue switches, 62 dirty visits' >&2\n"
+    ad.write_text(script+reach)
+    ad.chmod(0o755)
+    jobs = [dict(job,series="nester",arm=a+".1.0") for a in "AY"]
+    run.preflight(cfg["paths"],jobs,tmp_path)
+    fused = script+reach.replace("62 dirty","0 dirty")
+    ad.write_text(fused)
+    with pytest.raises(ValueError,match="dirty backend"):
+        run.preflight(cfg["paths"],jobs,tmp_path)
+    ad.write_text(fused+reach)
+    with pytest.raises(ValueError,match="preflight Y.*dirty backend"):
+        run.preflight(cfg["paths"],jobs,tmp_path)
+
+
+def test_release_binary(solver,tmp_path):
+    cfg, job, _ = solver
+    old = tmp_path/"oink-v010"
+    old.write_text(Path(cfg["paths"]["oink"]).read_text().replace(
+        'assert sys.argv[2:4]==["-c","ratio"]', 'assert sys.argv[2:6]==["-w","1","--no","-v"]'))
+    old.chmod(0o755)
+    cfg["paths"]["oink_v010"] = str(old)
+    jobs = plan.plan([dict(job["input"],key=str(i)) for i in range(60)],"p","main",studies=["release"])["jobs"][:2]
+    run.preflight(cfg["paths"],jobs,tmp_path)
+    runner = run.Campaign(cfg,"main")
+    runner.execute(jobs,"p")
+    rows = report.joined(tmp_path,"main")
+    assert all(report.success(r) and r["result"]["dispatch"]=="PM-only" for r in rows)
+    assert {r["arm"]:r["exec"]["binary_sha256"] for r in rows} == {
+        plan.OLD_STRPM:sha(old), "strpm-simd":sha(Path(cfg["paths"]["oink"]))}
+    pair, = report.pairs(rows,0)
+    assert pair["counts"]=={"both":1}
 
 
 def test_fake_solver_resume_and_tables(tmp_path,solver):
@@ -467,7 +626,11 @@ def test_round_and_coverage(solver,tmp_path):
     counts = {r["arm"]:r for r in map(json.loads,(tables/"coverage.jsonl").read_text().splitlines()) if r["group"]=="all"}
     assert counts["strpm-simd"]["classes"]==dict(verified_complete=1,pending=1,unprepared=1)
     assert counts["P.upper"]["classes"]==dict(pending=2,unprepared=1)
-    assert counts["sspm-simd"]["verified"]==0 and counts["bsspm"]["statuses"]["crash"]==1
+    assert counts["sspm-simd"]["verified"]==1 and counts["bsspm"]["statuses"]["crash"]==1
+    assert sum(c["verified_pm_only"] for c in summary["handoffs"])==1
+    pair, = [p for p in map(json.loads,(tables/"pairs.jsonl").read_text().splitlines())
+             if (p["left"],p["right"])==plan.SIMD]
+    assert pair["counts"]=={"both":1} and "log_wall_ns" in pair["points"][0]
 
 
 def test_no_prepared_slots(tmp_path):
@@ -622,14 +785,24 @@ def test_first_measured_trial_after_interruption(tmp_path,solver,reservation):
     assert "strpm-simd 1/1" in (tables/"rq1-K.svg").read_text()
 
 
+def test_vanished_group_with_live_supervisor(tmp_path):
+    def wait(timeout):
+        raise subprocess.TimeoutExpired("supervisor",timeout)
+    with pytest.raises(RuntimeError,match="incomplete teardown"):
+        run.reap(tmp_path,SimpleNamespace(wait=wait),dict(cgroup=tmp_path/"gone"),time.monotonic_ns()+NS)
+    assert not (tmp_path/"reaped.json").exists()
+
+
 @pytest.mark.parametrize("file,contents,empty",[
     ("cgroup.events","populated 0\n",True), ("cgroup.events","populated 1\n",False),
+    (None,None,True), ("other","",False),
     ("cgroup.procs","",True), ("cgroup.procs","123\n",False)])
 def test_watchdog_reap(tmp_path,solver,reservation,file,contents,empty):
     cfg, job, _ = solver
     group = tmp_path/"measured"
-    group.mkdir()
-    (group/file).write_text(contents)
+    if file:
+        group.mkdir()
+        (group/file).write_text(contents)
     admission = dict(cgroup=str(group),config={})
     (reservation/"admission.json").write_bytes(encode(admission))
     (reservation/"watchdog.json").write_bytes(encode(dict(killed="timeout",outer_watchdog=True)))
@@ -734,6 +907,8 @@ def test_full_quotas_and_budget():
     family = [dict(g,set="F",key=f"F/{i}",family="ladder" if i<18 else "nester",extension=i>=44)
               for i,g in enumerate(panels[:47])]
     main = plan.plan(panels+family,"x","main")
+    # Frozen before adding supplementary studies, including every ordered job and ID.
+    assert digest(main)=="d0aaabdf1d3d58eb8cbe96c8a1148e785c66e454910ea7fee12e8e47665a80a5"
     assert main["counts"]["rq1"]==17479 and main["counts"]["rq2"]==5876
     assert main["counts"]["rq5"]==235 and main["counts"]["rq5-fixed"]==108
     assert main["worst_seconds"]==538380
@@ -760,6 +935,8 @@ def test_backend_stats(tmp_path):
     outcome.native(row,tmp_path,tmp_path/"stdout","PM strahler backend simd\neven: lifts=3 attempts=4")
     assert row["result"]["backend_counts"]==dict(simd=1)
     assert row["result"]["partial_stream"] and row["result"]["lifts"]==3
+    outcome.native(row,tmp_path,tmp_path/"stdout","lifting: attractors=15")
+    assert row["result"]["attractors"]==15
 
 
 def test_nondeterministic_process_settings():

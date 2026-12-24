@@ -4,10 +4,12 @@ import json
 import re
 
 from . import NS
-from .plan import SIMD
+from .plan import OLD_STRPM, SIMD
 
 
 def dispatch(arm, log, n):
+    if arm == OLD_STRPM:
+        arm = "strpm-simd"
     evidence = dict(dispatch="unknown", handoff_n=None, handoff_m=None, pm_passes=None,
                     final_k=None, final_t=None, handoff=None)
     if arm not in SIMD:
@@ -94,7 +96,7 @@ def native(row, work, stdout, err, log=""):
     result["timing_parts_ns"] = {name: round(float(value)*NS) for name, value in
         re.findall(r"(parsing|solving|verification|preprocessing) took (\d+(?:\.\d+)?) sec", log)}
     result["backend_counts"] = dict(Counter(re.findall(r"(?:PM strahler backend |AD reach )([\w-]+)", err))) or None
-    for field in ("attempts", "lifts"):
+    for field in ("attempts", "lifts", "attractors"):
         counts = re.findall(r"\b"+field+r"=(\d+)", err)
         result[field] = sum(map(int, counts)) if counts else None
     if term["status"] != "complete":

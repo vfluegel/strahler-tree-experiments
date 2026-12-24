@@ -15,6 +15,7 @@ import time
 
 from otj22 import hk
 from game_cases import EXAMPLES, REGRESSIONS
+from test_lift_backends import check_symmetric_stats
 from test_pg_game_property import generated_games
 from trace_replay import Replay, check_input, vertices
 
@@ -60,8 +61,11 @@ def run(binary, checker, game, options, directory, counting=None):
         print(f'counting invariance times: {game.name} {options} '
               f'untraced={cold_seconds:.3f}s '
               f'observed={time.monotonic() - started:.3f}s', flush=True)
-    assert (cold.returncode, cold.stdout, cold.stderr) == (
-        observed.returncode, observed.stdout, observed.stderr), (game, options, cold.returncode, observed.returncode, cold.stderr, observed.stderr)
+    assert (cold.returncode, cold.stdout) == (observed.returncode, observed.stdout), (game, options, cold.stderr, observed.stderr)
+    if any(opt in ('--algorithm=lifting-sym', '--algorithm=zielonka-sym') for opt in options):
+        check_symmetric_stats(observed.stderr, cold.stderr)
+    else:
+        assert cold.stderr == observed.stderr, (game, options, cold.stderr, observed.stderr)
     if counting is not None and (game.name == 'thesis_f4.pg' or
                                 (game.name == 'cabp_swp.ehoa.pg' and '--adaptive-t' in options)):
         assert cold.returncode == 0, cold.stderr
@@ -103,6 +107,10 @@ def run(binary, checker, game, options, directory, counting=None):
                                                  in enumerate(zip(actual, claims)) if a != b])
     if any(option in ('--algorithm=zielonka', '--algorithm=zielonka-sym') for option in options):
         assert counts['call'] == int(re.search(rb'calls=(\d+)', cold.stderr)[1])
+    else:
+        # Each shave also traces two non-recursive dominion closures.
+        work = counts['attractor'] - 2 * len(last['result']['shaves'])
+        assert re.findall(rb'attractors=(\d+)', observed.stderr) == [str(work).encode()]
     trees = last['result']['trees']
     assert tuple(canonical(t) for t in trees) == parse_dot('\n'.join(line for line in cold.stdout.decode().splitlines()
         if not re.search(r'(?:even|odd)_shav', line))), (game, options)
@@ -114,6 +122,8 @@ def test_seeded_search_replay(tmp_path):
     build = Path(os.environ.get('STRAHLER_BUILD_DIR', ROOT / 'build'))
     for options in (['--search=ratio'], ['--search=lexicographic'],
                     ['--search=table'], ['--search=skip-chain-tab', '--iter-shave'],
+                    ['--algorithm=lifting-sym', '--search=lexicographic'],
+                    ['--algorithm=lifting-sym', '--tree-k=1', '--iter-shave'],
                     ['--adaptive-t', '--iter-shave']):
         assert run(build / 'pg2adot', build / 'trace_check',
                    ROOT / 'tests/games/strahler_two.pg', options, tmp_path) is not None

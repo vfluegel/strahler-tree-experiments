@@ -234,6 +234,17 @@ def validate(root, game, path, key=None):
     return dict(game, **meta, raw_sha256=raw, map_ref=ref, prep_status="ready")
 
 
+def counters(root, tc):
+    binary = sha(tc)
+    for size in range(4, 25, 4):
+        argv = [str(tc), str(size)]
+        part = root/"tc.part"
+        with part.open("wb") as stream:
+            subprocess.run(argv, stdout=stream, check=True)
+        yield validate(root, dict(set="F", family="tc", key=f"tc/{size}", generated=True,
+                                  generator_argv=argv, generator_sha256=binary, source_sha256=sha(part)), part)
+
+
 def expand(root, game, source, work):
     part = work/"expanded.part"
     unpack = bz2.BZ2Decompressor()
@@ -255,6 +266,12 @@ def expand(root, game, source, work):
 
 
 def extract(root, cache, game, work, verified=None):
+    if game.get("prep_status") == "ready":
+        if game["family"] == "tc":
+            return game
+        pg = game["pg_sha256"]
+        shutil.copyfile(cache/"inputs"/pg, work/"pg.part")
+        return validate(root, game, work/"pg.part", pg)
     member = game["member"]
     if game["set"] == "F":
         source = J/game["key"][2:]

@@ -1,6 +1,7 @@
 preprocess: residual=0 shaved_even=3 shaved_odd=0 single=3 loops=0 wcwc=0
 lifting: vertices=0 t_full=0 result=complete
 iter-shave: rounds=0
+lifting: attractors=0
 lifting: first_complete_t=none budget_exhausted=no
 start: vertex=0 winner=even
 digraph attractor_decompositions {

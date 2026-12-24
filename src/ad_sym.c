@@ -32,6 +32,7 @@ typedef struct {
   PGSet lower;
   PGSet checked;
   ADSymStats *stats;
+  bool count_ranks;
   ADTrace *trace;
 } Sym;
 
@@ -125,6 +126,21 @@ static ADReach *rank_view(Sym *state, PGSet const *domain,
         .kind = label.kind == AD_POS_REGULAR ? AD_REACH_REGULAR
                 : label.node == 0 && label.kind == AD_POS_PLUS ? AD_REACH_TOP
                                                                : AD_REACH_LAZY};
+  }
+  if (state->count_ranks) {
+    PGSet lazy = {0};
+    if (!pg_set_init(&lazy, 3 * tree->node_count)) {
+      ad_reach_destroy(work);
+      return nullptr;
+    }
+    for (size_t v = pg_set_next(domain, 0); v != SIZE_MAX;
+         v = pg_set_next(domain, v + 1)) {
+      if (labels[v].kind == AD_REACH_LAZY) {
+        pg_set_add(&lazy, labels[v].rank);
+      }
+    }
+    state->stats->attractors += pg_set_count(&lazy);
+    pg_set_destroy(&lazy);
   }
   ad_reach_compute(work);
   return work;
@@ -294,8 +310,7 @@ static void sym_error(ADLiftError *error, char const *message) {
   unsigned char const *good = ad_reach_good(work);
   *valid = false;
   pg_set_clear(&state->checked);
-  /* Replay the original inspection order, including early failure and the
-   * number of side-attractor tests. Computing later fibres cannot affect it. */
+  /* Replay can stop early, but the rank view evaluated every lazy fibre. */
   for (size_t v = pg_set_next(domain, 0); v != SIZE_MAX;
        v = pg_set_next(domain, v + 1)) {
     if (!in_core(state, player, node, v)) {
@@ -311,7 +326,6 @@ static void sym_error(ADLiftError *error, char const *message) {
       }
       continue;
     }
-    state->stats->attractors++;
     bool reached = true;
     for (size_t other = v; other != SIZE_MAX;
          other = pg_set_next(domain, other + 1)) {
@@ -738,6 +752,7 @@ sym_solve_trace(PGGame const *game, PGSet const *domain,
                .memory = hosts == nullptr,
                .arity = pg_set_count(domain),
                .stats = stats,
+               .count_ranks = stats != &local,
                .trace = trace};
   PGSet separator = {0};
   uint64_t maximum = 0;
