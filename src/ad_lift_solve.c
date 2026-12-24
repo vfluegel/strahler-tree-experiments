@@ -50,6 +50,7 @@ typedef struct {
 typedef struct {
   ParameterQueue queue;
   SCCProbe probe;
+  size_t attractors;
 } ADSearch;
 
 typedef struct {
@@ -139,6 +140,7 @@ typedef struct {
   stats->host_positions = host->position_count;
   stats->lift = labelling.stats;
   stats->total_lifts += labelling.stats.lifts;
+  solver->search->attractors += labelling.stats.attractors;
   stats->tree = ad_tree_metrics(root);
   PlayerOutcome *outcome = solver->outcome + player;
   outcome_destroy(outcome);
@@ -370,10 +372,13 @@ check_strahler_budget(Solver *solver, PGPlayer const player, size_t const k,
   ADResult result = {0};
   if (!ad_sym_solve_trace(solver->game, solver->domain, solver->hosts,
                           solver->options->verify, &result,
-                          &solver->stats->symmetric, solver->error,
-                          solver->options->trace)) {
+                          solver->options->skip_symmetric_stats
+                              ? nullptr
+                              : &solver->stats->symmetric,
+                          solver->error, solver->options->trace)) {
     return false;
   }
+  solver->search->attractors += solver->stats->symmetric.attractors;
   for (size_t player = 0; player < 2; player++) {
     PlayerOutcome *outcome = solver->outcome + player;
     outcome_destroy(outcome);
@@ -708,10 +713,12 @@ solve_once(PGGame const *game, PGSet const *domain, PGSet const *host_domain,
   if (succeeded && options->symmetric && !options->lexicographic &&
       !options->ratio && !options->table) {
     ad_result_destroy(result);
-    succeeded =
-        ad_sym_solve_trace(game, domain, solver.hosts, options->verify, result,
-                           &stats->symmetric, error, options->trace);
+    succeeded = ad_sym_solve_trace(
+        game, domain, solver.hosts, options->verify, result,
+        options->skip_symmetric_stats ? nullptr : &stats->symmetric, error,
+        options->trace);
     if (succeeded) {
+      search->attractors += stats->symmetric.attractors;
       for (size_t player = 0; player < 2; player++) {
         stats->player[player].tree =
             ad_tree_metrics(result->decomposition[player]);
@@ -1021,6 +1028,7 @@ bool ad_lift_solve(PGGame const *game, PGSet const *domain,
       solve_with_options(game, domain, options, &search, result, stats, error);
   if (success && stats != nullptr) {
     stats->probe = search.probe;
+    stats->total_attractors = search.attractors;
   }
   parameter_queue_destroy(&search.queue);
   if (trace != nullptr) {

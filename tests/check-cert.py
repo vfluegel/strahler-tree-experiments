@@ -161,6 +161,12 @@ def host_boundaries(work):
         spec, doc = solve(work, pg, arm)
         compare(work, pg, spec, doc, True)
 
+    for arm in ("A.2.1", "Y.2.1"):
+        spec, doc = solve(work, pg, arm)
+        assert doc["parameters"] == [dict(H=2, K=2, t=1), dict(H=1, K=1, t=1)]
+        assert not doc["shaves"] and "round_pairs" not in doc
+        compare(work, pg, spec, doc, True)
+
     for arm, empty_valid in [("P.1.1", True), ("P.2.0", False)]:
         spec, doc = solve(work, pg, arm)
         row = doc["rounds"][0]

@@ -10,6 +10,7 @@ import os
 from pathlib import Path
 import platform
 import random
+import re
 import subprocess
 import tempfile
 
@@ -34,6 +35,19 @@ def run(build, tool, flags, path, backend, report=False):
     document = json.loads(result.stdout)
     document.pop('version', None)
     return document, result.stderr
+
+
+def shared_stats(stats):
+    # Older builds omit ordinary attractors and report only the last symmetric solve.
+    return re.sub(rb'^lifting: attractors=\d+\n| attractors=\d+', b'', stats, flags=re.M)
+
+
+def check_symmetric_stats(scalar, eager):
+    if scalar != eager:
+        # Tracing and scalar checks can stop before examining every lazy label.
+        old, new = (re.search(rb'attractors=(\d+)', stats) for stats in (scalar, eager))
+        assert old and new and int(new[1]) > int(old[1])
+        assert scalar.replace(old[0], new[0]) == eager
 
 
 def main():
@@ -82,6 +96,22 @@ def main():
         comparisons += 1
     with tempfile.TemporaryDirectory() as directory:
         path = Path(directory) / 'arena.gm'
+        # Two chain iterations each make three explicit calls. At the root
+        # Even tests T, Odd tests S and T (scalar stops at S). The child tests
+        # one lazy label per player. The leaf and both completions test none.
+        flags = ['--algorithm=lifting-sym', '--tree-k=1', '--tree-t=0', '--initial-shave=none']
+        for n in (63, 64):
+            path.write_text(f'parity {n - 1};\n0 2 0 0;\n1 1 0 1;\n' +
+                            ''.join(f'{v} 0 0 {v};\n' for v in range(2, n)))
+            scalar, stats = run(build, 'pg2adot', flags, path, 'scalar')
+            dirty, diagnostics = run(build, 'pg2adot', flags, path, 'dirty', report=True)
+            assert scalar == dirty and b'attractors=10 ' in stats
+            assert diagnostics.count(b'AD symmetric recursive rank check:') == (2 if n == 64 else 0)
+            assert (b'attractors=11 ' if n == 64 else b'attractors=10 ') in diagnostics
+            # A tests Even's root T and child S, then Odd's root T.
+            for backend in ('scalar', 'dirty'):
+                _, stats = run(build, 'pg2adot', ['--algorithm=lifting', *flags[1:]], path, backend)
+                assert b'lifting: attractors=3\n' in stats
         for sample in range(args.cases):
             path.write_text(arena(rng, rng.randrange(64, 161)), encoding='utf-8')
             for tool, modes, backends in [
@@ -90,8 +120,17 @@ def main():
             ]:
                 for flags in modes:
                     expected = run(baseline, tool, flags, path, 'scalar')
+                    if baseline != build and tool == 'pg2adot':
+                        current = run(build, tool, flags, path, 'scalar')
+                        assert current[0] == expected[0], (sample, tool, flags)
+                        assert shared_stats(current[1]) == shared_stats(expected[1]), (sample, tool, flags)
+                        expected = current
                     for backend in backends:
-                        assert run(build, tool, flags, path, backend) == expected, (sample, tool, flags, backend)
+                        actual = run(build, tool, flags, path, backend)
+                        if flags[0] == '--algorithm=lifting-sym' and backend == 'fused':
+                            check_symmetric_stats(expected[1], actual[1])
+                            expected = expected[0], actual[1]
+                        assert actual == expected, (sample, tool, flags, backend)
                         comparisons += 1
             _, diagnostics = run(build, 'pg2adot', ad_modes[3], path, 'dirty', report=True)
             recursive |= b'AD symmetric recursive rank check:' in diagnostics

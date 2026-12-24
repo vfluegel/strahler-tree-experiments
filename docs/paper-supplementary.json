@@ -1,0 +1,30 @@
+{
+  "schema": "strahler-bench/1",
+  "campaign": "cav27-supp",
+  "studies": ["release", "nester", "counters"],
+  "seed": "cav27-r3-019e769-v1",
+  "results": "~/results/cav27-supp",
+  "cache": "~/results/cav27-a-06",
+  "benchmarks": "~/scratch/code/oink-v010/build",
+  "paths": {
+    "oink": "~/paper-bin/oink",
+    "oink_v010": "~/scratch/code/oink-v010/build/oink",
+    "ad": "~/scratch/wt-supp/build-supp/pg2adot",
+    "pm": "~/scratch/wt-supp/build-supp/pg2pmdot",
+    "checker": "~/scratch/wt-supp/build-supp/pg2cert-check",
+    "verify": "~/paper-bin/verify",
+    "knor": "~/paper-bin/knor"
+  },
+  "commits": {
+    "library": "0a106ce59ec35203f7a9f7faaf8468b0f5edd539",
+    "oink_v010": "85230b6d06307adbf6db6e474ec5fcf546b09400",
+    "oink": "5dcbb40b8e0797464f52a7fdd61e763c8b592e68",
+    "upstream": "98f6eac0567f21d156a6b787971f162e71c818ad",
+    "knor": "9910afe5c31c4595381965ed3236762dd7653609"
+  },
+  "build_records": ["~/scratch/code/oink-v010/build-record.json"],
+  "cpu": 0, "jobs": 1,
+  "cgroup_parent": "/sys/fs/cgroup/user.slice/user-1000.slice/user@1000.service/experiments.slice",
+  "check_seconds": 300, "guard_seconds": 2, "prior_cpu_seconds": 0,
+  "disk_reserve_bytes": 10737418240
+}

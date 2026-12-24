@@ -72,8 +72,9 @@ def provenance(config):
                    ram=Path("/proc/meminfo").read_text().splitlines()[0],
                    rlimits={k:resource.getrlimit(getattr(resource,k)) for k in dir(resource) if k.startswith("RLIMIT_")})
     paths = config["paths"]
-    require(set(paths) == {"ad", "pm", "knor", "oink", "checker", "verify"},
-            "expected six executable paths")
+    require(set(paths) - {"oink_v010"} == {"ad", "pm", "knor", "oink", "checker", "verify"},
+            "expected six executable paths and optional oink_v010")
+    require("release" not in config.get("studies", ()) or "oink_v010" in paths, "release requires oink_v010")
     binaries = {name: sha(Path(path)) for name,path in paths.items()}
     for key in ("library", "knor", "oink", "upstream"):
         require(re.fullmatch("[0-9a-f]{40}", config["commits"][key]), f"full {key} commit required")
@@ -111,16 +112,22 @@ def audit_command(paths, work):
 
 
 def preflight(paths, jobs, root, launcher=()):
-    """Exercise each distinct solver argv/environment on the same tiny PG."""
+    """Exercise each distinct solver command on a tiny PG."""
     def command(spec):
         return (*launcher, "env", "-i", *(f"{k}={v}" for k,v in spec["env"].items()), *spec["argv"])
 
-    meta = inputs.read_pg(TINY, load=False)[2]
     seen = set()
     with tempfile.TemporaryDirectory(dir=root) as directory:
         work = Path(directory)
+        chain = work/"chain.pg"
         for arm, series in dict.fromkeys((j["arm"], j["series"]) for j in jobs):
-            spec = plan.command(paths, arm, TINY, work, series)
+            pg = chain if series == "nester" else TINY
+            spec = plan.command(paths, arm, pg, work, series)
+            if series == "nester":
+                # Reach Y's rank threshold and force propagation past eight sweeps.
+                chain.write_text("parity 63;\n0 2 0 0;\n" +
+                                 "".join(f"{v} 1 0 {(v+1)%64};\n" for v in range(1,64)))
+                spec["env"]["STRAHLER_BACKEND_REPORT"] = "1"
             argv = command(spec)
             if argv in seen:
                 continue
@@ -130,23 +137,28 @@ def preflight(paths, jobs, root, launcher=()):
             with stdout.open("wb") as out:
                 proc = subprocess.run(argv, cwd=work, stdin=subprocess.DEVNULL, stdout=out,
                                       stderr=subprocess.PIPE, timeout=8, text=True)
-            log = stdout.read_text() if arm in plan.OINK else ""
+            log = stdout.read_text() if spec["solver"] == "oink" else ""
             term = outcome.classify({"code":proc.returncode}, log or proc.stderr, "solver", spec["solver"])
+            meta = inputs.read_pg(pg, load=False)[2]
             row = dict(input=meta, arm=arm, exec=spec, result={}, checks={}, termination=term)
             outcome.native(row, work, stdout, proc.stderr, log)
             require(term["output_complete"], f"preflight {arm}: {term['status']} {proc.stderr}")
+            if series == "nester":
+                prefix = r"^AD symmetric recursive rank check: .*\nAD reach .*" if arm.startswith("Y") else ""
+                require(re.search(prefix+r"\b[1-9]\d* dirty visits", proc.stderr, re.M),
+                        f"preflight {arm}: dirty backend not exercised")
             spec.update(pg_sha256=meta["pg_sha256"], native_start=row["result"].get("native_start"))
-            output = proof if arm in plan.OINK else stdout
-            (work/"audit.json").write_bytes(encode(dict(pg=str(TINY), output=str(output), exec=spec, knor=False)))
+            output = proof if spec["solver"] == "oink" else stdout
+            (work/"audit.json").write_bytes(encode(dict(pg=str(pg), output=str(output), exec=spec, knor=False)))
             audit = audit_command(paths, work)
             proc = subprocess.run(command(audit), cwd=work,
                                   stdin=subprocess.DEVNULL, capture_output=True, timeout=8, text=True)
             require(proc.returncode == 0, f"preflight {arm}: {proc.stderr}")
             require(json.loads(proc.stdout)["complete"] and row["result"]["complete"],
                     f"preflight {arm}: incomplete solution")
-            if arm in plan.SIMD:
+            if arm in plan.SIMD_ARMS:
                 print(arm, row["result"]["dispatch"])
-    print(f"Preflight passed: {len(seen)} verified command vectors on {TINY.name}")
+    print(f"Preflight passed: {len(seen)} verified command vectors")
 
 
 def reap(work, proc, admission, deadline):
@@ -157,7 +169,10 @@ def reap(work, proc, admission, deadline):
             try:
                 empty = guard.numbers(group/"cgroup.events")["populated"] == 0
             except FileNotFoundError:
-                empty = not (group/"cgroup.procs").read_text().strip()
+                procs = guard.read(group/"cgroup.procs")
+                if procs is None and group.exists():
+                    raise
+                empty = not procs
             now = time.monotonic_ns()
             if now >= deadline:
                 raise TimeoutError("measured cgroup did not drain")
@@ -420,7 +435,7 @@ class Campaign:
         else:
             require(sha(pg) == pg.name, "input changed")
             spec = plan.command(cfg["paths"], job["arm"], pg, work, job["series"])
-        binary = self.header["binaries"][spec["solver"]]
+        binary = self.header["binaries"][spec.get("binary",spec["solver"])]
         require(sha(Path(spec["argv"][0])) == binary, "changed executable")
         spec.update(cwd_ref=str(work.relative_to(root)), binary_sha256=binary, build_id=digest(self.header["binaries"]),
                     machine_id=digest(self.header["machine"]), harness_sha256=self.header["harness_sha256"])
@@ -507,7 +522,7 @@ def prepare(campaign, schedule, plan_id):
             g = dict(g, prep_id=row["run_id"])
         prepared[key] = dict(g, extra=phase=="pilot" and g.get("stratum") is None)
     games = list(prepared.values())
-    if phase == "main":
+    if phase == "main" and "studies" not in campaign.config:
         inputs.family_panel(games)
     manifest = root/f"{phase}-prepared.json"
     if any(g.get("prep_status")=="missing_input" for g in read_json(manifest,[])):

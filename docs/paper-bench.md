@@ -4,6 +4,9 @@ Run `python3 scripts/paper_bench CONFIG ACTION` at the repository root with Pyth
 3.11 or newer. The harness never builds, downloads, edits the historical
 journals or starts more than one measured job. A pilot is separate from main.
 Start with a new directory on a persistent filesystem. Never use `/tmp` or tmpfs.
+A file named `FROZEN` in the results directory permits only `tables` and `handoffs`.
+The harness rejects other actions before opening the lock. Both reporting commands
+open the lock and `tables` writes versioned reports.
 
 ## Protocol file and staged data
 
@@ -145,7 +148,7 @@ python3 scripts/paper_bench "$cfg" main
 ```
 
 Select studies only in the signed decision. Execution follows frozen order. Before the first timed
-solver in each phase, automatic preflight runs every distinct command and environment on
+solver in each phase, automatic preflight runs each distinct pilot or RQ1–RQ5 command on
 `tests/games/split_winners.pg`. Each needs native evidence and an independently verified complete
 export. An inventory or empty export fails. Resume reuses the successful receipt for that plan.
 
@@ -196,6 +199,67 @@ with a new warm-up and all three or five rounds. After following `supersedes`, o
 block from one session contributes matched medians. `split_blocks` lists excluded blocks.
 Original observations remain in the journal and the points or exclusions table.
 
+### Supplementary campaign
+
+[The separate config](paper-supplementary.json) uses the frozen `~/paper-bin/oink`
+at `5dcbb40` for v0.2.0. Its `build_records` entry covers both Oink releases.
+Both target generic x86-64, including the CLI and Lace. The STRPM kernels use
+SSE2. Both binaries also dispatch large bitset counts to AVX2 on this machine.
+
+Build the supplementary library and tools in Release mode with assertions disabled.
+This keeps Y's extra debug validation solves out of the measurements. Use a separate
+build with assertions enabled for tests. Add `--reconfigure` to `meson setup` for an
+existing build directory.
+
+```sh
+~/.local/bin/capped meson setup build-supp --buildtype=release -Db_ndebug=true
+~/.local/bin/capped meson compile -C build-supp -j2 strahler pg2adot pg2pmdot pg2cert-check
+```
+
+The config's `studies` list selects a separate main phase without a pilot or Knor conversions.
+Use `inventory`, `prepare`, then `plan` as above. Here `cache` points to the read-only
+cav27-a-06 results and `benchmarks` contains the v0.1.0 build of `tc`. Preparation copies
+the selected PGs into the new results directory and checks their frozen digests.
+
+Each game has one seeded block, one run per arm and a 2 GiB limit per solver.
+
+| Study | Selection and commands | Solver ceiling |
+|---|---|---|
+| release | The 60 RQ3 Keiren games. Both Oink versions use `--strpm-simd -w 1 --no -v -o FILE PG`. Only v0.2.0 adds `-c ratio`. | 120 × 15 s = 30 min |
+| nester | The 14 Keiren Nester and seven Nester-μ games. A and Y request dirty and fixed `k=floor(n/2)+1`, `t=k-1` from the family parameter, with no shaving. | 42 × 180 s = 2 h 6 min |
+| counters | `tc N` for N = 4, 8, 12, 16, 20, 24 bits, with the five primary RQ5 arms. | 30 × 180 s = 1 h 30 min |
+
+The optional `paths.oink_v010` names the old solver. Its ratio order is built in.
+It logs dispatch without `-t` (per-vertex trace). Both releases use `-v` for native
+verification and the same independent checker and verifier for the full solution.
+The ceilings exclude independent checks and shutdown.
+
+The Nester host parameters `(k,t)` form a fixed experimental bound. The ν-first index determines `k`.
+It does not establish that `t=k-1` supplies enough leaves or that the μ-first
+index fits. A partial is an outcome under this bound. There is no search or retry.
+Preflight uses a 64-vertex chain for these arms to check dirty visits and Y's
+recursive rank path. Measured commands keep `--stats` and omit backend diagnostics.
+
+Under Appendix B.6, `result.attractors` counts each distinct non-TOP lazy label
+examined once per snapshot, even when vertices share a label or labels share a
+traversal. Ordinary lifting (A) evaluates every occupied lazy label, including
+in scalar mode. Symmetric lifting (Y) does the same in eager recursive checks,
+even if replay stops early. For recursive domains below 64 vertices, tracing or
+scalar fallback, Y tests labels in vertex order and stops at the first failure.
+It counts the failing lazy test if reached and skips all unexamined labels.
+This difference follows from which tests the algorithms evaluate. Both use the
+same definition. Y also counts each explicit recursive attractor call once.
+Totals include both players' lifting passes, including Y's completion passes,
+across all attempted hosts and rounds. Regular checks, TOP, shaving, seeding
+and verification contribute no tests.
+
+In `pairs.jsonl`, Nester has one row each for plain ν, plain μ and compact ν.
+Only verified complete solves count toward the four coverage categories.
+`partials` lists the unverified games with partial results by arm, even if the
+partial certificate passed checking. Wall seconds and attractor counts are
+medians over joint solves. Each ratio is the median of per-game A/Y ratios
+with positive Y denominators. A null median means no qualifying pair.
+
 ## Reading the evidence
 
 `handoffs` counts every SIMD attempt in the phase, including failures with a TL message.
@@ -206,7 +270,8 @@ in the event journal and contributes no attempt or coverage observation. STRPM n
 `solved with … lifts, … lift attempts, max l …` or the explicit bit-budget fallback. Its last pass
 can supply residual size. “Whole game” means all n vertices remained and no PM trial solved
 anything. Other known sizes read “residual r of n”. Missing sizes and final budgets stay null.
-A verified `route_unknown` counts as unsolved and makes `handoffs` exit nonzero.
+A verified complete `route_unknown` counts in coverage and pairs. It stays out of
+PM-only counts and makes `handoffs` exit nonzero.
 Unresolved attempts preclude an all-games claim.
 
 [Terminal rows](../scripts/paper_bench/run.schema.json) in `runs.jsonl` carry the session, job and
@@ -238,7 +303,8 @@ original game and solver export.
 The checker stores little-endian uint64 IDs and uint8 winners (0 Even, 1 Odd, 2 unresolved).
 The library’s `native_start` must match the PG start (default 0) and its certified winner.
 For Knor the published answer uses the vertex labelled `initial`. Peer conflicts are
-quarantined. `tables` regenerates versioned inputs,
+quarantined. The table directory digest includes the reporting semantics version.
+`tables` regenerates versioned inputs,
 points, exclusions, coverage, pairs, matched repeats, witness frontiers and RQ1 cactus curves by
 collection. Coverage uses the first measured trial even after replacement and includes pending
 jobs and failures. Frozen full-panel arms retain unprepared slots even if none are ready.

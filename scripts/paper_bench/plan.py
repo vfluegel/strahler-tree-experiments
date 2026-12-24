@@ -2,11 +2,15 @@
 from collections import Counter, defaultdict, deque
 from hashlib import sha256
 from itertools import product
+import re
 
 from . import GIB, NS, digest, require
 
 SEED = "cav27-r3-019e769-v1"
 SIMD = ("strpm-simd", "sspm-simd")
+OLD_STRPM = "strpm-simd-v0.1.0"
+RELEASE = (OLD_STRPM, "strpm-simd")
+SIMD_ARMS = (*SIMD, OLD_STRPM)
 BASELINES = ("zlk", "tl", "npp", "bsspm", "gpm-strahler")
 OINK = (*BASELINES, *SIMD)
 RQ1 = (*OINK, "Z", "A0", "Y0", "P0")
@@ -15,6 +19,8 @@ RQ3 = [f"{m}.{order}.{s}" for order, m, s in product(ORDERS, "PA", ("off", "on")
     "P.skip-chain-tab.on", "A.skip-chain-tab.on", "A.skip-chain-scc.on", "P0"]
 RQ4 = ("P.scalar", "P.simd", "A.scalar", "A.fused", "A.packed", "A.dirty")
 STUDIES = ("rq1", "rq2", "rq3", "rq4", "rq5")
+SUPPLEMENTARY = ("release", "nester", "counters")
+RQ5 = ["P0", "Y0", "zlk", *SIMD]
 CEILING = 540000
 PILOT = 14400
 OVERHEAD = 31275
@@ -96,11 +102,15 @@ def command(paths, arm, pg, work, series):
     if arm == "knor":
         argv = [paths[arm], "--print-game", str(pg)]
         info.update(solver=arm, algorithm="conversion", native_verify=False)
-    elif arm in OINK:
+    elif arm in OINK or arm == OLD_STRPM:
+        # v0.1.0 has a built-in ratio queue and uses the same Oink solution format.
+        if arm == OLD_STRPM:
+            info.update(binary="oink_v010")
         options = ["-c", "ratio"] if arm == "strpm-simd" else []
-        argv = [paths["oink"], "--"+arm, *options, "-w", "1", "--no", "-v",
+        algorithm = "strpm-simd" if arm in RELEASE else arm
+        argv = [paths[info.get("binary","oink")], "--"+algorithm, *options, "-w", "1", "--no", "-v",
                 "-o", str(work / "solution.part"), str(pg)]
-        info.update(solver="oink", algorithm=arm, policy="ratio" if options else "")
+        info.update(solver="oink", algorithm=algorithm, policy="ratio" if arm in RELEASE else "")
     else:
         method, *args = arm.split(".")
         pm = method.startswith("P")
@@ -114,7 +124,8 @@ def command(paths, arm, pg, work, series):
             backend = args.pop(0) if rq4 else "simd" if pm else "dirty"
             shave = rq4 or not args or args[-1]=="on"
             env["STRAHLER_" + solver.upper() + "_BACKEND"] = backend
-            env["STRAHLER_BACKEND_REPORT"] = "1"
+            if series != "nester":
+                env["STRAHLER_BACKEND_REPORT"] = "1"
             info.update(backend_request=backend, iter_shave=shave, prefix_floors=pm and (rq4 or arm=="P0"))
             if pm:
                 argv.append("--prefix-floors" if info["prefix_floors"] else "--no-prefix-floors")
@@ -155,7 +166,9 @@ def job(protocol, phase, series, g, arm, rep, seconds):
 
 def plan(games, protocol, phase, seconds=15, rounds=3, studies=STUDIES, preparation=False):
     pilot = phase == "pilot"
-    require(seconds in (15, 20) and rounds in (3, 5) and set(studies) <= set(STUDIES), "bad plan")
+    supplement = bool(studies) and set(studies) <= set(SUPPLEMENTARY)
+    require(seconds in (15, 20) and rounds in (3, 5) and
+            (set(studies) <= set(STUDIES) or supplement and not pilot), "bad plan")
     log, skipped, jobs, full = [], [], [], {}
     pools = [[g for g in games if g["set"] == s] for s in ("K", "S2")]
     if pilot and preparation:
@@ -185,7 +198,38 @@ def plan(games, protocol, phase, seconds=15, rounds=3, studies=STUDIES, preparat
     def upper(g):
         return fixed(2, min(7, g["n"].bit_length()-1)) if g else ["P.upper","A.upper"]
 
-    if preparation:
+    if supplement:
+        games = []
+        if "release" in studies:
+            sample_k = pools[0]
+            if preparation or not all("stratum" in g for g in sample_k):
+                sample_k = draw(sample_k, "rq3", 3, 20, log)
+            require(len(sample_k) == 60, "expected the 60 RQ3 Keiren games")
+            games.extend(sample_k)
+            if not preparation:
+                blocks("release", sample_k, RELEASE, 15)
+        if "nester" in studies:
+            panel = [g for g in families if g["family"] == "nester-mu" or
+                     g["family"] == "nester" and g["key"].startswith("K/")]
+            require(Counter(g["family"] for g in panel) == {"nester":14, "nester-mu":7},
+                    "expected 14 Keiren Nester and 7 Nester-mu games")
+            games.extend(panel)
+            log.append(dict(stage="nester", rule="Fixed experimental bound for family parameter n: "
+                            "k=floor(n/2)+1 (nu-first AD index), t=k-1. "
+                            "A partial counts as unverified, with no retry."))
+            def hosts(g, _):
+                n = int(re.search(r"n=(\d+)", g["member"])[1])
+                t = n // 2
+                return [f"{m}.{t+1}.{t}" for m in "AY"]
+            if not preparation:
+                blocks("nester", panel, hosts, 180)
+        if "counters" in studies:
+            panel = [g for g in families if g["family"] == "tc"]
+            require(len(panel) == 6, "expected six two-counter games")
+            games.extend(panel)
+            if not preparation:
+                blocks("counters", panel, RQ5, 180)
+    elif preparation:
         blocks(phase+"-conversion", [g for g in games if g["set"] == "S2"], ["knor"], 60)
     elif pilot:
         blocks("pilot", panels, lambda g, r: [*RQ1, *(upper(g) if not r else [])], 20,
@@ -218,12 +262,11 @@ def plan(games, protocol, phase, seconds=15, rounds=3, studies=STUDIES, preparat
             skipped.append(dict(reason="20s core only", series=["rq2-grid", "rq3", "rq4", "rq5"]))
         if "rq5" in studies and not core:
             available = CEILING - OVERHEAD - PILOT - 432*60 - cost(jobs)
-            primary = ["P0", "Y0", "zlk", *SIMD]
-            if 180*len(primary)*len(families) > available:
+            if 180*len(RQ5)*len(families) > available:
                 skipped.append(dict(reason="budget", series="rq5"))
                 families = []
             else:
-                blocks("rq5", families, primary, 180)
+                blocks("rq5", families, RQ5, 180)
             extra = [g for g in families if g.get("extension")]
             ladders = [g for g in families if g["family"] in ("ladder", "recursiveladder")]
             skipped.append(dict(reason="padding hook absent", series="rq5-padded"))
@@ -239,8 +282,10 @@ def plan(games, protocol, phase, seconds=15, rounds=3, studies=STUDIES, preparat
                 skipped.append(dict(reason="budget", series="rq5-fixed"))
     for i, j in enumerate(jobs):
         j.update(order=i, previous_arm=jobs[i-1]["arm"] if i else None)
-    worst = cost(jobs) + (1000 + (0 if preparation else 26*60) if pilot else
-                          OVERHEAD + PILOT + (0 if preparation else 432*60))
+    worst = cost(jobs)
+    if not supplement:
+        worst += (1000 + (0 if preparation else 26*60) if pilot else
+                  OVERHEAD + PILOT + (0 if preparation else 432*60))
     require(worst <= (PILOT if pilot else CEILING), f"oversubscribed plan {worst}s")
     return dict(jobs=jobs, counts=dict(Counter(j["series"] for j in jobs)), ranks=log, skipped=skipped,
                 worst_seconds=worst, slots=games, full=full)

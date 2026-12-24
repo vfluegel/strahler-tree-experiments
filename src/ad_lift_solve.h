@@ -77,6 +77,8 @@ typedef struct {
   bool iter_shave;
   /* Algorithm 9; adaptive hosts require an explicit search order. */
   bool symmetric;
+  /* The CLI still needs host parameters when statistics are disabled. */
+  bool skip_symmetric_stats;
   /* Repeat known-empty passes for differential testing. */
   bool lift_known_empty;
   /* Start every lifting pass cold for differential tests. */
@@ -109,6 +111,8 @@ typedef struct {
 typedef struct {
   ADLiftPlayerStats player[2];
   ADSymStats symmetric;
+  /* Lazy-label tests and explicit recursive attractors over all passes. */
+  size_t total_attractors;
   size_t vertices;
   /* floor(log2 n) for n domain vertices. */
   size_t t_full;

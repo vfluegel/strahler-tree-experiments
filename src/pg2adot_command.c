@@ -242,8 +242,10 @@ static void write_lifting_stats(CLIIO *io, ADLiftSolveStats const *stats,
     fprintf(io->err,
             "%s: calls=%zu attractors=%zu moves=%zu sets=%zu "
             "certification_lifts=%zu separator=%zu\n",
-            name, counts->calls, counts->attractors, counts->moves,
+            name, counts->calls, stats->total_attractors, counts->moves,
             counts->sets, counts->certification_lifts, counts->separator);
+  } else {
+    fprintf(io->err, "%s: attractors=%zu\n", name, stats->total_attractors);
   }
   if (search != nullptr) {
     fprintf(io->err, "lifting: search=%s budget_exhausted=%s\n", search,
@@ -663,6 +665,7 @@ int pg2adot_command(int argc, char *argv[], CLIIO *io) {
         "--adaptive-t cannot be used with --algorithm=lifting-sym");
   }
   lift_options.symmetric = algorithm == ALGORITHM_LIFTING_SYM;
+  lift_options.skip_symmetric_stats = !print_stats;
   if (adaptive_t) {
     lift_options.mode = AD_LIFT_HOST_ADAPTIVE;
     lift_options.t = start_t;
@@ -874,8 +877,8 @@ int pg2adot_command(int argc, char *argv[], CLIIO *io) {
   } else if (algorithm == ALGORITHM_ZIELONKA_SYM) {
     ADSymStats stats = {0};
     ADLiftError error = {0};
-    if (!ad_sym_solve_trace(&game, domain, nullptr, verify, &result, &stats,
-                            &error, trace)) {
+    if (!ad_sym_solve_trace(&game, domain, nullptr, verify, &result,
+                            print_stats ? &stats : nullptr, &error, trace)) {
       fprintf(io->err, "Solver failed: %s\n", error.message);
       status = EXIT_SOLVER;
       goto cleanup;

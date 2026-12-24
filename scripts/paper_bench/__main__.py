@@ -8,7 +8,7 @@ import signal
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from paper_bench import digest, encode, freeze, inputs, plan, report, require, run
+from paper_bench import digest, encode, freeze, inputs, plan, report, require, run, sha
 
 
 def decision(root, path):
@@ -29,6 +29,15 @@ def decision(root, path):
 
 def inventory(root, cfg):
     cache = Path(cfg["cache"])
+    if "studies" in cfg:
+        source = cache/"main-prepared.json"
+        require(sha(source) == "f9f5db7346d9f2e997f30a0b8356cfc4bce1c3c48fb1ad0d048676fc410813ea",
+                "expected the frozen cav27-a-06 input manifest")
+        games = [g for g in run.read_json(source) if g["set"] != "S2" and g["prep_status"] == "ready"]
+        if "counters" in cfg["studies"]:
+            games.extend(inputs.counters(root, Path(cfg["benchmarks"])/"tc"))
+        print(json.dumps(dict(inventory=freeze(root/"inventory.json", games))))
+        return
     games = inputs.keiren_games(cache) + inputs.syntcomp(cache, Path(cfg["benchmarks"]), root) + inputs.fixtures()
     freeze(root/"inventory.json", games)
     freeze(root/"historical.json", inputs.recount(cache, root))
@@ -59,7 +68,9 @@ def run_phase(args, cfg, root, campaign):
     if args.action==phase:
         prep = games is None or any(g.get("prep_status")=="missing_input" for g in games)
     policy = dict(seconds=15,rounds=3,studies=plan.STUDIES)
-    if not pilot:
+    if "studies" in cfg:
+        policy.update(studies=cfg["studies"])
+    elif not pilot:
         if args.action=="plan" and not args.decision and not (root/"decision.json").exists():
             policy.update(seconds=args.seconds, rounds=args.rounds)
         else:
@@ -68,7 +79,7 @@ def run_phase(args, cfg, root, campaign):
     if prep:
         games = run.read_json(root/"inventory.json")
         require(games, "inventory required")
-        schedule = plan.plan(games,protocol,phase,preparation=True)
+        schedule = plan.plan(games,protocol,phase,studies=policy.get("studies",plan.STUDIES),preparation=True)
         if args.action=="plan":
             return show_plan(cfg,root,schedule,digest(schedule))
         games = run.prepare(campaign,schedule,freeze(root/f"{phase}-conversion.json",schedule))
@@ -116,6 +127,11 @@ def main():
         for field in fields:
             section[field] = str(Path(section[field]).expanduser().resolve())
     root = Path(cfg["results"])
+    require(args.action in ("tables","handoffs") or not (root/"FROZEN").is_file(),
+            "FROZEN results allow only tables and handoffs")
+    if "studies" in cfg:
+        require(args.phase == "main" and cfg["studies"] and set(cfg["studies"]) <= set(plan.SUPPLEMENTARY),
+                "expected supplementary studies only")
     run.validate_config(next(p for p in (root,*root.parents) if p.exists()),cfg)
     root.mkdir(exist_ok=True,parents=True)
     with (root/"lock").open("a") as lock:
