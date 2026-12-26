@@ -140,6 +140,9 @@ zielonka_dep = declare_dependency(
   link_with : zielonka_lib,
 )
 
+ad_exact_lib = static_library('ad_exact', 'src/ad_exact.c', dependencies : ad_tree_dep)
+ad_exact_dep = declare_dependency(dependencies : ad_tree_dep, link_with : ad_exact_lib)
+
 ad_lift_tree_lib = static_library(
   'ad_lift_tree',
   'src/ad_lift_tree.c',
@@ -215,10 +218,14 @@ pms2dot = executable('pms2dot',
   install : true
 )
 
+pgstrahler = executable('pgstrahler', 'src/pgstrahler.c',
+  dependencies : [ad_exact_dep, pg_preprocess_dep, cli_version_dep],
+  install : true)
+
 pg2adot = executable(
   'pg2adot',
   ['src/pg2adot.c', 'src/pg2adot_command.c'],
-  dependencies : [ad_lift_dep, zielonka_dep, ad_tree_dot_dep, cli_version_dep, pg_preprocess_dep],
+  dependencies : [ad_lift_dep, zielonka_dep, ad_exact_dep, ad_tree_dot_dep, cli_version_dep, pg_preprocess_dep],
   install : true,
 )
 
@@ -334,6 +341,10 @@ test_zielonka_exe = executable(
 )
 test('test_zielonka', test_zielonka_exe)
 
+test_exact_cache_exe = executable('test_exact_cache', 'tests/test_exact_cache.c',
+  dependencies : ad_tree_dep, c_args : ['-UNDEBUG'])
+test('test_exact_cache', test_exact_cache_exe)
+
 test_ad_lift_tree_exe = executable(
   'test_ad_lift_tree',
   'tests/test_ad_lift_tree.c',
@@ -353,6 +364,7 @@ python = find_program('python3')
 meson.add_dist_script(python, files('ci/version.py'), '--dist', meson.project_version())
 test('test_version', python,
   args : files('tests/test_version.py'), suite : 'python')
+test('test_exact', python, args : [files('tests/test_exact.py'), pg2adot, pgstrahler], suite : 'python')
 test('test_pg_game_property', python,
   args : [files('tests/test_pg_game_property.py'), pgfilt], suite : 'python')
 test('test_pg_game_memory', python,
@@ -488,7 +500,7 @@ test(
 )
 test('pms2dot_help_exit', pms2dot, args : ['--help'])
 check_version = find_program('tests/check-version.sh')
-cli_programs = [genstree, pgfilt, pms2dot, pg2adot, pg2pmdot, str_tree]
+cli_programs = [genstree, pgfilt, pgstrahler, pms2dot, pg2adot, pg2pmdot, str_tree]
 if boost_dep.found()
   cli_programs += [lenstree]
 endif
@@ -1496,7 +1508,7 @@ test('trace_check_long_path', run_single_test,
     '@' + meson.project_source_root() / 'tests/trees/rejected-chain.witness',
     files('tests/games/even_loop.pg'), '0'])
 trace_count_pg2adot = executable('trace_count_pg2adot', ['src/pg2adot.c', 'src/pg2adot_command.c'],
-  dependencies : [ad_lift_dep, zielonka_dep, ad_tree_dot_dep, cli_version_dep, pg_preprocess_dep],
+  dependencies : [ad_lift_dep, zielonka_dep, ad_exact_dep, ad_tree_dot_dep, cli_version_dep, pg_preprocess_dep],
   c_args : ['-UNDEBUG', '-DAD_TRACE_COUNT_ONLY'])
 add_test_setup('default', exclude_suites : ['slow'], is_default : true)
 add_test_setup('all')
@@ -1616,7 +1628,7 @@ endif
 strahler_sources = files('src/strahler.c', 'src/json_input.c',
   'src/pg2adot_command.c', 'src/pg2pmdot_command.c',
   'src/genstree_command.c', 'src/pms2dot_command.c')
-strahler_dependencies = [ad_lift_dep, zielonka_dep, ad_tree_dot_dep,
+strahler_dependencies = [ad_lift_dep, zielonka_dep, ad_exact_dep, ad_tree_dot_dep,
   pm_tree_dot_dep, pg_preprocess_dep, cli_version_dep]
 libstrahler = shared_library('strahler', strahler_sources,
   dependencies : strahler_dependencies,
@@ -1637,7 +1649,7 @@ test('test_strahler', api_test)
 api_alloc_sources = files('src/cli_version.c', 'src/cli_commands.c',
   'src/stree.c', 'src/ordered_tree.c', 'src/dot_utils.c', 'src/json_utils.c',
   'src/pg_game.c', 'src/pg_set.c', 'src/pg_attractor.c', 'src/scc_rank.c', 'src/pg_preprocess.c',
-  'src/ad_tree.c', 'src/ad_tree_json.c', 'src/ad_trace.c', 'src/zielonka.c',
+  'src/ad_tree.c', 'src/ad_tree_json.c', 'src/ad_trace.c', 'src/zielonka.c', 'src/ad_exact.c',
   'src/ad_lift_tree.c', 'src/ad_lift.c', 'src/ad_lift_solve.c', 'src/ad_sym.c', 'src/ad_reach.c',
   'src/ad_tree_dot.c', 'src/pg_dot.c', 'src/pm_lift.c', 'src/pm_solve.c',
   'src/strpm.c', 'src/sspm.c', 'src/strpm_simd.c', 'src/pm_tree_dot.c')

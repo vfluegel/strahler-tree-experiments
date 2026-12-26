@@ -99,7 +99,7 @@ Unreachable helpers and debug-only traces are left untested.
 
 ## Releases
 
-Published GitHub releases build and test all seven commands, including
+Published GitHub releases build and test all eight commands, including
 `lenstree`, on Ubuntu 24.04 x86_64 and macOS 15 arm64 with Apple Clang.
 The release assets are `strahler-tree-experiments-<version>-linux-x86_64.tar.gz`
 and `strahler-tree-experiments-<version>-macos-arm64.tar.gz`, each containing
@@ -305,7 +305,7 @@ long option names and attach values with `=`: `--name=value`. Short options,
 abbreviations, and space-separated option values are rejected. Invalid options
 or values exit 2 with one error line and `Try '<prog> --help'.` on stderr.
 Options precede input operands; `--` ends option parsing. Game files and `-`
-for standard input remain positional inputs in `pg2adot` and `pg2pmdot`.
+for standard input remain positional inputs in `pgstrahler`, `pg2adot` and `pg2pmdot`.
 
 Migration: `genstree` and `lenstree` use `--strahler=K`, `--log-leaves=T`,
 `--height=H`, and `--leaf=L` in place of `-k K`, `-t T`, `-h H`, and `-l L`.
@@ -375,6 +375,20 @@ priorities remain distinct.
   < game.pg > compact.pg
 ```
 
+### `pgstrahler [FILE...]`
+
+Read PGSolver games in order. With no file or with `-`, read standard input.
+Each line gives the vertex count, winner counts, the exact numbers for Even
+and Odd, and their maximum. An empty winning region has number zero.
+
+```text
+$ build/pgstrahler tests/games/strahler_two.pg
+n=5 |W0|=5 |W1|=0 P0=2 P1=0 game=2
+```
+
+The [exact algorithm](../ALGOS.md#exact-strahler-number-exact) needs no host.
+It takes exponential time in the worst case. This command skips tree construction.
+
 ### `pg2adot`
 
 Compute and check attractor decompositions of a PGSolver game and write
@@ -388,13 +402,18 @@ standard input. The default algorithm is attractor-decomposition lifting.
 - `--max-set-items=N` limits vertex IDs per set label (default 32).
 - `--priority-mode=original|compact` selects the priority bounds shown in the
   tree. The default is `original`.
-- `--algorithm=lifting|zielonka|zielonka-sym|lifting-sym` selects the solver;
-  the default is `lifting`. `zielonka` runs enhanced Zielonka. All four share
-  preprocessing, statistics and verification.
+- `--algorithm=lifting|zielonka|zielonka-sym|lifting-sym|exact` selects the solver.
+  The default is `lifting`. `zielonka` runs enhanced Zielonka.
+- `--algorithm=exact` builds a minimum-Strahler tree for each nonempty winning
+  region. It closes priority gaps while keeping distinct priorities separate.
+  It accepts `--initial-shave=none` and `--no-iter-shave`. It rejects active
+  shaving and `--compress` because they can change the number. Host options
+  and traces are unavailable.
+  Use `--stats` for both numbers or `--format=json` for the certificates.
 - `--trace=FILE` writes algorithm events as JSON Lines, leaving DOT and statistics
   unchanged. `--trace-limit=N` sets the event budget (default 1,000,000; zero is
   allowed). Exceeding it stops the solver with status 1 and a final `truncated`
-  event. These options are supported with every `pg2adot` option combination.
+  event. Tracing is available for the lifting and Zielonka algorithms.
   See [the schema](#algorithm-traces). Strahler PM accepts `--trace=FILE` with
   `--prefix-floors` to record a summary of each player pass. See
   [bounded PM prefix floors](pm-prefix-floors.md).
@@ -760,7 +779,7 @@ removed by its attractor in each shaving round, and its final root region.
 For example, default lifting on `priority_gap_start.pg` certifies two Odd wins
 in the first shaving round and the third at the final Odd root.
 
-The full host, `--algorithm=zielonka`, and `--algorithm=zielonka-sym` always
+The full host, `exact`, `zielonka` and `zielonka-sym` always
 give a complete result. A restricted host from `--tree-k`, `--kary`,
 `--tree-file`, or a capped or interrupted `--adaptive-t` search may leave
 vertices unresolved. Partial roots use `D` for a certified dominion. Complete
@@ -812,10 +831,9 @@ Strahler number describe this gap-free tree. With
 DOT uses Graphviz's HTML-like labels for variables and subscripts.
 `dot` renders them directly without LaTeX or dot2tex.
 
-The reported Strahler number belongs to the tree that `pg2adot` built. The
-command does not search for the smallest value over every possible
-decomposition. Lifting and Zielonka can build different trees for the same
-game; `tests/games/lifted_shape.pg` is an example.
+The reported Strahler number belongs to the tree that `pg2adot` built.
+Only `--algorithm=exact` guarantees the minimum. Lifting and Zielonka can
+build different trees for the same game, as in `tests/games/lifted_shape.pg`.
 
 [The disagreement study](disagreements.md) compares shapes and vertex
 sets, with seeded generators, shrinking, and paired canonical goldens in
@@ -943,10 +961,21 @@ A `null` tree denotes no decomposition. This object, including key order and
 compact serialization, is **byte-for-byte identical** to the same tree in an
 algorithm trace's `result` event. Its sets and `h` do not depend on the DOT view.
 
-`--player=even|odd` replaces the other player's trees with `null`, recursively
-including shaving certificates; regions and winning summaries remain complete.
-The corresponding metrics slots are also `null`. Otherwise an absent tree has
-all-zero metrics. Metrics use `ad_tree_metrics` for `nodes`, `leaves`, `height`,
+Exact JSON always carries both players' trees. Only an empty winning region
+has a `null` tree. Use `--player=both` (the default) for exact JSON. DOT
+still accepts `--player=even|odd`.
+
+For all algorithms, `pg2cert-check` requires dense vertex IDs from 0 to
+`n - 1` in the input game. Given a complete exact certificate, the checker
+establishes the winners and an upper bound on the Strahler number. The solver
+proves minimality by failing to recover the full winning region at every
+smaller budget.
+
+For other algorithms, `--player=even|odd` replaces the other player's trees
+with `null`, including those in shaving certificates. Regions and winning
+summaries remain complete. The corresponding metrics slots are also `null`.
+Otherwise an absent tree has all-zero metrics.
+Metrics use `ad_tree_metrics` for `nodes`, `leaves`, `height`,
 and `strahler`, supplemented with DECOMP's shape metrics. Each metrics object
 has these keys in order: `nodes`, `leaves`, `internal_nodes`, `height`, `width`,
 `max_arity`, `mean_internal_arity`, `branching_nodes`, `min_leaf_depth`,
@@ -957,8 +986,8 @@ over internal nodes and leaf depths over leaves, respectively, rounded to three
 decimals (zero for an empty denominator). A leaf's Strahler number is 1; an
 internal node takes the largest child number, adding 1 when at least two
 children share that maximum. Empty trees have number 0. These metrics
-describe the represented trees, including partial results, rather than claiming
-a minimum over all possible decompositions. Final winners combine
+describe the represented trees, including partial results. The `exact`
+algorithm minimizes the Strahler number for each player. Final winners combine
 `initial_won`, `regions` of the remaining game, and each shave's `attracted` arrays.
 
 ### Progress measures and prefix trees: strahler-pm/1

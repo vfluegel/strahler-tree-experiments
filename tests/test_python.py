@@ -74,6 +74,30 @@ def test_original_output_bytes(tool, algorithm, flags, fixture, golden):
     assert run.stdout == (ROOT / 'tests/golden' / golden).read_bytes()
 
 
+@pytest.mark.parametrize('path,expected', [
+    ('tests/games/shave_strahler_three.pg', [3, 1]),
+    pytest.param('examples/cabp_swp.ehoa.pg', [0, 2], marks=pytest.mark.slow),
+])
+def test_exact_decomposition(path, expected):
+    with strahler.Game.from_file(ROOT / path) as game:
+        result = strahler.decompose(game, 'exact')
+        assert result.complete and [t['strahler'] for t in result.metrics['trees']] == expected
+        for p in (0, 1):
+            assert strahler.check(game, result.trees[p], p, result.regions[p]).ok
+        with pytest.raises(strahler.StrahlerError, match='trace'):
+            strahler.trace(game, 'exact')
+
+
+def test_exact_options():
+    with strahler.Game.from_file(ROOT / 'tests/games/split_winners.pg') as game:
+        assert all(strahler.decompose(game, 'exact', iter_shave=False).trees)
+        with pytest.raises(strahler.StrahlerError, match='Lifting options'):
+            strahler.decompose(game, 'exact', iter_shave=True)
+        for player in ('even', 'odd'):
+            with pytest.raises(strahler.StrahlerError, match='--player=both'):
+                strahler.decompose(game, 'exact', player=player)
+
+
 def test_original_pm_queue_on_singleton():
     # The explicit ratio order excludes t=1 when floor(log2(n)) is zero.
     text = '0 0 0 0;'

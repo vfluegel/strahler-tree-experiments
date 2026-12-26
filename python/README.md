@@ -65,8 +65,9 @@ Python garbage collection releases it. Keep the handle open during all calls,
 including calls on other threads.
 
 Supported decomposition algorithms are `lifting` (the CLI default),
-`zielonka`, `zielonka-sym`, and `lifting-sym`. Options use the same values and
-compatibility rules as pg2adot:
+`zielonka`, `zielonka-sym`, `lifting-sym` and `exact`. Options follow the CLI.
+`decompose(game, 'exact')` minimizes both Strahler numbers without a host.
+Its JSON certificate requires both players. It accepts `iter_shave=False`.
 
 ```python
 with Game.from_file('tests/games/strahler_two.pg') as game:
@@ -167,6 +168,7 @@ Unfinished children can be `None`. Root TOP labels remain visible in interim
 states; the final state's trees exclude TOP and match the result certificates.
 `trace()` requires both players; `player='even'`/`'odd'` and their raw `args`
 equivalents raise `ValueError`. Omit `player` or use `player='both'`.
+The `exact` algorithm rejects `trace()`.
 `state.materialized(player)` obtains that certificate shape at any step.
 `state.shaves` retains certificates from earlier iterative rounds.
 

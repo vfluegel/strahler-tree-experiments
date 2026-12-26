@@ -92,6 +92,26 @@ if program in ("genstree", "lenstree"):
             result = run(*arguments, f"--leaf={leaf}")
             assert result.returncode == 0, result
             assert result.stdout.endswith(f"Leaf no {leaf} is {bits} {levels}\n"), result
+elif program == "pgstrahler":
+    invalid("--stats")
+    # The second successor after the comma lets Even escape to its loop.
+    spaced = "0 1 0 0, 1; 1 0 0 1;"
+    assert run(input=spaced).stdout == "n=2 |W0|=2 |W1|=0 P0=1 P1=0 game=1\n"
+    high = "0 18446744073709551615 1 0; 1 0 0 1;"
+    assert run("-", input=high).stdout == "n=2 |W0|=1 |W1|=1 P0=1 P1=1 game=1\n"
+    games = source / "tests/games"
+    # Nester n=1 compact and OTJ22 Fig. 1 from Jurdziński's small examples.
+    nester = ("0 0 1 1,2; 1 1 0 3; 2 1 0 4; 3 0 0 3; 4 1 1 1,5; 5 1 0 6;"
+              "6 33 1 7,8; 7 33 0 3; 8 33 0 9; 9 36 1 10,11; 10 36 0 3; 11 36 0 6;")
+    result = run("-", games / "otj22-fig1.gm", games / "shave_strahler_three.pg",
+                 games / "odd_loop.pg", input=nester)
+    assert result.returncode == 0 and result.stdout.splitlines() == [
+        "n=12 |W0|=12 |W1|=0 P0=1 P1=0 game=1",
+        "n=10 |W0|=10 |W1|=0 P0=2 P1=0 game=2",
+        "n=17 |W0|=16 |W1|=1 P0=3 P1=1 game=3",
+        "n=1 |W0|=0 |W1|=1 P0=0 P1=1 game=1",
+    ], result
+    assert run(games / "incomplete.pg").returncode
 elif program == "str-tree":
     assert run("--index=0").returncode == 0
     assert run("--index=0", "--p-level=2").returncode == 0
@@ -194,9 +214,22 @@ else:
             assert ("1:1: successor 17 (position 2) of node 5 has no final declaration"
                     in result.stderr), result
         if program == "pg2adot":
+            for flag in ("--tree-k=2", "--adaptive-t", "--kary=2", "--iter-shave",
+                         "--initial-shave=all", "--compress", "--trace=-", "--trace-limit=1"):
+                invalid("--algorithm=exact", flag)
+            exact = run("--algorithm=exact", "--format=winners", "--initial-shave=none", fixture)
+            assert exact.returncode == 0 and '"regions":[[0,1,2,3,4],[]]' in exact.stdout
+            for player, other in [("even", "odd"), ("odd", "even")]:
+                flags = ("--algorithm=exact", f"--player={player}")
+                invalid(*flags, "--format=json")
+                result = run(*flags, "--no-iter-shave", source / "tests/games/split_winners.pg")
+                assert result.returncode == 0 and f"  {player} [" in result.stdout, result
+                assert f"  {other} [" not in result.stdout
             # Both players win a self-loop. Even's root needs the next source bound.
             max_game = "0 18446744073709551615 1 0;1 0 0 1;"
             for view in ("classic", "tree-relative", "jurdzinski"):
+                result = run("--algorithm=exact", f"--view={view}", "--labels=sets", input=max_game)
+                assert result.returncode == 0 and "18446744073709551616" in result.stdout, result
                 result = run(f"--view={view}", input=max_game)
                 assert result.returncode == 0, result
                 assert "18446744073709551615" in result.stdout, result

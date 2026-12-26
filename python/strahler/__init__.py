@@ -179,15 +179,15 @@ def decompose(game, algorithm=None, *, args=None, **options):
     """Run pg2adot (default: lifting), returning certified complete/partial trees.
 
     With no host, search or shaving option, lifting shaves between rounds using
-    skip-chain-scc (skip-chain-tab for lifting-sym). iter_shave=False selects a
-    single pass on the full host.
+    skip-chain-scc (skip-chain-tab for lifting-sym). For lifting, iter_shave=False
+    selects a single pass on the full host. The exact algorithm needs no host.
     search='lexicographic' accepts start_k/start_t; search='ratio' skips t=0.
     search='skip-chain' with iter_shave=True advances from (1,0) to (2,1).
     'skip-chain-tab' with iter_shave=True continues in monotone-tab order after (1,0) stalls.
     'skip-chain-scc' probes the residual's SCC rank at that stall (non-symmetric lifting only).
     'table' orders small hosts by size; 'monotone-tab' keeps provable embeddings.
-    Algorithms: zielonka, zielonka-sym, lifting, lifting-sym. Host options and
-    preprocessing use the CLI's spelling, e.g. adaptive_t='incremental',
+    Algorithms include exact, zielonka, zielonka-sym, lifting and lifting-sym.
+    Host options and preprocessing follow the CLI, e.g. adaptive_t='incremental',
     tree_k=2, tree_t=1, kary=2, tree_file=path, initial_shave='all', iter_shave=True.
     """
     flags = _native.options(args, options, algorithm)

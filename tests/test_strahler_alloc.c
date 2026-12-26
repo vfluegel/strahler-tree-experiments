@@ -56,7 +56,14 @@ int main(void) {
   char const *adaptive_text = "0 2 0 3;1 2 1 2;2 0 1 1,4;3 0 0 3;4 3 1 3;";
   assert(strahler_game_parse(adaptive_text, strlen(adaptive_text),
                              &adaptive_game, &error) == 0);
-  for (size_t scenario = 0; scenario < 23; scenario++) {
+  /* The 17 non-root levels fill 16 cache slots and force the first rehash. */
+  char const *path = "0 0 0 0;1 2 0 0;2 4 0 1;3 6 0 2;4 8 0 3;5 10 0 4;"
+                     "6 12 0 5;7 14 0 6;8 16 0 7;9 18 0 8;10 20 0 9;"
+                     "11 22 0 10;12 24 0 11;13 26 0 12;14 28 0 13;"
+                     "15 30 0 14;16 32 0 15;17 34 0 16;";
+  strahler_game *path_game = nullptr;
+  assert(strahler_game_parse(path, strlen(path), &path_game, &error) == 0);
+  for (size_t scenario = 0; scenario < 25; scenario++) {
     bool completed = false;
     for (size_t nth = 1; nth < 20000; nth++) {
       allocation = 0;
@@ -143,6 +150,14 @@ int main(void) {
                                             &error);
         break;
       }
+      case 23:
+      case 24: {
+        char const *exact_args[] = {"--algorithm=exact"};
+        status =
+            strahler_decompose(scenario == 23 ? adaptive_game : path_game,
+                               exact_args, 1, nullptr, nullptr, &json, &error);
+        break;
+      }
       default:
         assert(false);
       }
@@ -169,6 +184,7 @@ int main(void) {
   assert(strahler_game_parse(nullptr, 0, &invalid, &error) == 6);
   assert(error == nullptr && invalid == nullptr);
   fail_at = SIZE_MAX;
+  strahler_game_free(path_game);
   strahler_game_free(adaptive_game);
   strahler_game_free(game);
   return 0;

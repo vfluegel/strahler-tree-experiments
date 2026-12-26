@@ -90,6 +90,20 @@ final round, excluding earlier certificates and attracted vertices.
 
 Source: [Oink, TACAS 2018](https://arxiv.org/abs/1801.03859), trivial dominions and priority compression.
 
+## Exact Strahler number (`exact`)
+
+Marcin Jurdziński's algorithm first finds both winning regions with Zielonka.
+For each nonempty region it tries bounds `k = 1, 2, …` on the whole game.
+At each level, `peel` removes the top attractor. It then takes the largest
+legal child of index at most `k - 1` and removes its attractor. If no such
+child exists, one child per pass may use the full bound `k`.
+
+If a pass stalls, `largest` removes the opponent's attractor to the remainder
+and tries again. The first bound that recovers the whole winning region is
+its exact Strahler number. Replaying the successful pass gives a minimum
+tree. An empty region contributes zero. The game takes the larger number.
+No host is needed. Worst-case time is exponential.
+
 ## Zielonka: `zielonka`
 
 Zielonka builds complete decomposition trees by recursively solving smaller
@@ -129,7 +143,7 @@ flowchart TD
 
 Source: [Raghavan's thesis](https://thejaswiniraghavan.github.io/PhD_Thesis.pdf), Algorithm 7.
 
-`pg2adot --trace=steps.jsonl` records the steps of all four decomposition
+`pg2adot --trace=steps.jsonl` records the steps of the lifting and Zielonka
 algorithms, including both players' intermediate H/T/S labels, recursive calls,
 attractors and lifting rounds. Tracing preserves the computed result and statistics.
 The file uses JSON Lines (`strahler-trace/1`); `--trace-limit=N` stops with status

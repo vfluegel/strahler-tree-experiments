@@ -31,9 +31,15 @@ macOS arm64 are available from [GitHub releases](https://github.com/vfluegel/str
 | `lenstree` | Count leaves or select a leaf using the Boost-based implementation. |
 | `pms2dot` | Read progress-measure branches from standard input and draw their prefix tree as DOT or JSON. |
 | `pgfilt` | Read a PGSolver game from standard input, check it, and print statistics or normalized text. |
+| `pgstrahler` | Print winner counts and exact Strahler numbers for one or more games. |
 | `pg2adot` | Compute and verify attractor decompositions; output DOT or JSON. |
 | `pg2pmdot` | Compute Strahler or succinct progress measures; output DOT, JSON, or leaf streams. |
 | `str-tree` | Check p-level successors in the example tree compiled into the binary. |
+
+Marcin Jurdziński wrote the exact algorithm and the original program.
+Use `pgstrahler [FILE...]` for numbers or `pg2adot --algorithm=exact` for
+minimum-Strahler decompositions. Neither needs a host. The algorithm takes
+exponential time in the worst case.
 
 Run these examples from the repository root. They use a small game from
 [tests/games/](tests/games/):
