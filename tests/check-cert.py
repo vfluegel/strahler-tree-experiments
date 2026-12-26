@@ -85,6 +85,39 @@ def compare(work, pg, spec, doc, accept, knor=False):
         assert sha(work / "partition") == summary["winner_sha256"]
 
 
+def exact_certificates(work):
+    pg = ROOT / "tests/games/split_winners.pg"
+    proof = work / "exact.json"
+    ad = Path(sys.argv[1]).resolve().with_name("pg2adot")
+    proof.write_bytes(subprocess.check_output([ad, "--algorithm=exact", "--format=json",
+                                               "--no-iter-shave", pg]))
+    minimal = dict(solver="ad", algorithm="exact", pg_sha256=sha(pg))
+    spec = dict(minimal, initial_shave=False, iter_shave=False, compress=False, player="both",
+                k=None, t=None, host_mode="none", policy="", backend_request="")
+    for request in (spec, minimal):
+        result = run(work, pg, proof, request)
+        assert result.returncode == 0 and json.loads(result.stdout)["complete"], result.stderr
+    for bad in [dict(compress=True), dict(player="even"),
+                dict(k=1, t=0), dict(k=0, t=0), dict(t=0), dict(host_mode="search"),
+                dict(policy="ratio"), dict(leaf_cap=10), dict(pad_levels=1),
+                dict(backend_request="dirty"), dict(iter_shave=True), dict(initial_shave=True),
+                dict(prefix_floors=True), dict(repeat_fixed=True), dict(scc=True)]:
+        result = run(work, pg, proof, dict(spec, **bad))
+        assert result.returncode == 2, (bad, result)
+
+    doc = json.loads(proof.read_bytes())
+    for bad in [dict(complete=False, regions=[[0], []], trees=[doc["trees"][0], None],
+                     unresolved=[1]),
+                dict(complete=False, regions=[[], []], trees=[None, None], unresolved=[0, 1]),
+                dict(complete=False), dict(unresolved=[1]), dict(shaves=[{}]),
+                dict(initial_won=[[0], []]), dict(parameters=[dict(H=2, K=1, t=0), {}]),
+                dict(parameters=[{}, dict(H=1)]), dict(budget_exhausted=True),
+                dict(round_pairs=[[1, 0]]), dict(round_pairs=[])]:
+        proof.write_bytes(encode(dict(doc, **bad)))
+        result = run(work, pg, proof, spec)
+        assert result.returncode == 2, (bad, result)
+
+
 def fixtures(work):
     pg = ROOT / "tests/games/otj22-fig1.gm"
     gold = ROOT / "tests/golden"
@@ -106,6 +139,13 @@ def fixtures(work):
         old, obj[key] = obj[key], bad
         compare(work, pg, spec, doc, False)
         obj[key] = old
+
+    proof = work / "exact.json"
+    ad = Path(sys.argv[1]).resolve().with_name("pg2adot")
+    proof.write_bytes(subprocess.check_output([ad, "--algorithm=exact", "--format=json", pg]))
+    exact = dict(solver="ad", algorithm="exact", iter_shave=False, pg_sha256=sha(pg))
+    result = run(work, pg, proof, exact)
+    assert result.returncode == 0 and json.loads(result.stdout)["even"] == 10, result.stderr
 
     for suffix in ("zielonka", "zielonka_sym"):
         doc = json.loads((gold / f"json_pg2adot_{suffix}.json").read_bytes())
@@ -288,6 +328,7 @@ if __name__ == "__main__":
         with tempfile.TemporaryDirectory() as directory:
             work = Path(directory) / "résultats"
             (work / "oracle").mkdir(parents=True)
+            exact_certificates(work)
             fixtures(work)
             host_boundaries(work)
             native_starts(work)

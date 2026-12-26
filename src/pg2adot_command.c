@@ -10,6 +10,7 @@
 #include <string.h>
 #include <time.h>
 
+#include "ad_exact.h"
 #include "ad_lift_solve.h"
 #include "ad_tree_dot.h"
 #include "ad_tree_json.h"
@@ -37,6 +38,7 @@ typedef enum {
   ALGORITHM_ZIELONKA,
   ALGORITHM_ZIELONKA_SYM,
   ALGORITHM_LIFTING_SYM,
+  ALGORITHM_EXACT,
 } Algorithm;
 
 static void usage(FILE *out, char *argv[]) {
@@ -49,8 +51,10 @@ static void usage(FILE *out, char *argv[]) {
           "  --labels=counts|sets|none                   default: counts\n"
           "  --max-set-items=N                           default: 32\n"
           "  --priority-mode=original|compact            default: original\n"
-          "  --algorithm=lifting|zielonka|zielonka-sym|lifting-sym\n"
+          "  --algorithm=lifting|zielonka|zielonka-sym|lifting-sym|exact\n"
           "                                              default: lifting\n"
+          "    exact uses no host, shaving, compression or tracing\n"
+          "    exact JSON certificates require --player=both\n"
           "  --initial-shave=loops,wcwc,single|all|none  default: none\n"
           "  --iter-shave                                Remove dominions "
           "between lifts\n"
@@ -163,15 +167,16 @@ static void write_tree_stats(CLIIO *io, ADResult const *result,
           metrics.height, metrics.strahler);
 }
 
-static void write_zielonka_stats(CLIIO *io, ADResult const *result,
-                                 size_t const vertices,
-                                 ZielonkaStats const *stats) {
-  fprintf(io->err, "zielonka: vertices=%zu result=%s\n", vertices,
+static void write_solver_stats(CLIIO *io, char const *name,
+                               ADResult const *result, size_t const vertices,
+                               ZielonkaStats const *stats) {
+  fprintf(io->err, "%s: vertices=%zu result=%s\n", name, vertices,
           result_kind(result));
-  fprintf(io->err, "zielonka: calls=%zu attractors=%zu\n", stats->calls,
-          stats->attractors);
+  if (stats)
+    fprintf(io->err, "zielonka: calls=%zu attractors=%zu\n", stats->calls,
+            stats->attractors);
   for (size_t player = 0; player < 2; player++) {
-    fprintf(io->err, "zielonka %s: ", player == PG_EVEN ? "even" : "odd");
+    fprintf(io->err, "%s %s: ", name, player == PG_EVEN ? "even" : "odd");
     write_tree_stats(io, result, player,
                      ad_tree_metrics(result->decomposition[player]));
   }
@@ -380,6 +385,7 @@ int pg2adot_command(int argc, char *argv[], CLIIO *io) {
   bool tree_t_given = false;
   size_t tree_t = 0;
   bool shave_given = false;
+  bool trace_limit_given = false;
   char const *search = nullptr;
   bool adaptive_t = false;
   bool start_t_given = false;
@@ -471,6 +477,8 @@ int pg2adot_command(int argc, char *argv[], CLIIO *io) {
     case OPTION_ALGORITHM:
       if (strcmp(parser.argument, "lifting") == 0) {
         algorithm = ALGORITHM_LIFTING;
+      } else if (strcmp(parser.argument, "exact") == 0) {
+        algorithm = ALGORITHM_EXACT;
       } else if (strcmp(parser.argument, "zielonka") == 0) {
         algorithm = ALGORITHM_ZIELONKA;
       } else if (strcmp(parser.argument, "zielonka-sym") == 0) {
@@ -557,6 +565,7 @@ int pg2adot_command(int argc, char *argv[], CLIIO *io) {
       trace_path = parser.argument;
       break;
     case OPTION_TRACE_LIMIT:
+      trace_limit_given = true;
       if (!parse_size(parser.argument, &trace_limit)) {
         return cli_error_to(io->err, argv[0], "Invalid --trace-limit value");
       }
@@ -595,11 +604,24 @@ int pg2adot_command(int argc, char *argv[], CLIIO *io) {
                         "--format=stats requires verification");
   }
   print_stats = print_stats || stats_only;
-  if (winners && (algorithm != ALGORITHM_ZIELONKA || !verify ||
-                  player != AD_DOT_PLAYER_BOTH)) {
+  bool const exact = algorithm == ALGORITHM_EXACT;
+  if (exact && json && !winners && player != AD_DOT_PLAYER_BOTH)
+    return cli_error_to(io->err, argv[0],
+                        "Exact JSON certificates require --player=both "
+                        "to include both trees");
+  if (exact && (trace_path || trace_limit_given || io->event_callback))
     return cli_error_to(
         io->err, argv[0],
-        "--format=winners requires verified Zielonka for both players");
+        "--algorithm=exact does not support --trace or --trace-limit");
+  if (exact && (preprocess_options.shave || preprocess_options.compress))
+    return cli_error_to(
+        io->err, argv[0],
+        "--initial-shave and --compress can change the exact Strahler number");
+  if (winners && ((!exact && algorithm != ALGORITHM_ZIELONKA) || !verify ||
+                  player != AD_DOT_PLAYER_BOTH)) {
+    return cli_error_to(io->err, argv[0],
+                        "--format=winners requires verified Zielonka or exact "
+                        "for both players");
   }
   if (json && dot_options) {
     return cli_error_to(
@@ -607,7 +629,7 @@ int pg2adot_command(int argc, char *argv[], CLIIO *io) {
         "--format=json conflicts with --view, --labels and --max-set-items");
   }
   static char const *const names[] = {"lifting", "zielonka", "zielonka-sym",
-                                      "lifting-sym"};
+                                      "lifting-sym", "exact"};
   if (lift_options.scc_probe && algorithm == ALGORITHM_LIFTING_SYM) {
     return cli_error_to(io->err, argv[0],
                         "skip-chain-scc requires non-symmetric lifting");
@@ -647,10 +669,14 @@ int pg2adot_command(int argc, char *argv[], CLIIO *io) {
   if (start_t_given && !adaptive_t) {
     return cli_error_to(io->err, argv[0], "--start-t requires --adaptive-t");
   }
-  if ((algorithm == ALGORITHM_ZIELONKA ||
+  if ((exact || algorithm == ALGORITHM_ZIELONKA ||
        algorithm == ALGORITHM_ZIELONKA_SYM) &&
       (strahler_host || start_t_given || arity != 0 || tree_path != nullptr ||
        host_limit_given || lift_options.iter_shave)) {
+    if (exact)
+      return cli_error_to(
+          io->err, argv[0],
+          "Lifting options cannot be used with --algorithm=exact");
     return cli_error_to(
         io->err, argv[0],
         algorithm == ALGORITHM_ZIELONKA
@@ -842,7 +868,7 @@ int pg2adot_command(int argc, char *argv[], CLIIO *io) {
 
   double solve_seconds = 0;
   ADLiftSolveStats lift_stats = {0};
-  if (algorithm == ALGORITHM_ZIELONKA) {
+  if (exact || algorithm == ALGORITHM_ZIELONKA) {
     ZielonkaError solver_error = {0};
     ZielonkaStats stats = {0};
     uint64_t maximum = 0;
@@ -857,9 +883,13 @@ int pg2adot_command(int argc, char *argv[], CLIIO *io) {
       status = EXIT_IO;
       goto cleanup;
     }
-    if (!zielonka_decompose_trace(&game, domain, maximum, &result, &stats,
-                                  &solver_error, trace)) {
-      fprintf(io->err, "Solver failed: %s\n", solver_error.message);
+    bool solved =
+        exact ? ad_exact_solve(&game, domain, &result, nullptr)
+              : zielonka_decompose_trace(&game, domain, maximum, &result,
+                                         &stats, &solver_error, trace);
+    if (!solved) {
+      fprintf(io->err, "Solver failed: %s\n",
+              exact ? "exact decomposition failed" : solver_error.message);
       status = EXIT_SOLVER;
       goto cleanup;
     }
@@ -872,7 +902,8 @@ int pg2adot_command(int argc, char *argv[], CLIIO *io) {
                       (double)(end.tv_nsec - begin.tv_nsec) / 1e9;
     }
     if (print_stats) {
-      write_zielonka_stats(io, &result, pg_set_count(domain), &stats);
+      write_solver_stats(io, names[algorithm], &result, pg_set_count(domain),
+                         exact ? nullptr : &stats);
     }
   } else if (algorithm == ALGORITHM_ZIELONKA_SYM) {
     ADSymStats stats = {0};

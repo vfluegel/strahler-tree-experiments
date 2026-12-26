@@ -808,6 +808,38 @@ static size_t wins(PGPlayer p, bool shave, Json *attracted, bool pm) {
   return won;
 }
 
+static void check_exact(Json *doc, Json *spec) {
+  require(flag(doc, "complete") && !items(doc, "unresolved"),
+          "incomplete exact result");
+  require(!json_member(doc, "round_pairs") &&
+              (!json_member(doc, "budget_exhausted") ||
+               !flag(doc, "budget_exhausted")),
+          "unexpected exact host search");
+  for (unsigned p = 0; p < 2; p++)
+    require(!typed(pair(doc, "parameters", p), J_OBJECT, "parameters")->child,
+            "unexpected exact host");
+
+  /* Full audit requests include the disabled defaults for other solvers. */
+  char const *const bounds[] = {"k", "t", "leaf_cap", "pad_levels"};
+  for (size_t i = 0; i < sizeof(bounds) / sizeof(*bounds); i++) {
+    Json *bound = json_member(spec, bounds[i]);
+    require(!bound || bound->kind == J_NULL, "unexpected exact host bound");
+  }
+  char const *const flags[] = {"initial_shave", "iter_shave", "repeat_fixed",
+                               "prefix_floors", "scc",        "compress"};
+  for (size_t i = 0; i < sizeof(flags) / sizeof(*flags); i++)
+    require(!json_member(spec, flags[i]) || !flag(spec, flags[i]), flags[i]);
+  require(!json_member(spec, "player") ||
+              !strcmp(string(spec, "player"), "both"),
+          "player");
+  require((!json_member(spec, "host_mode") ||
+           !strcmp(string(spec, "host_mode"), "none")) &&
+              (!json_member(spec, "policy") || !*string(spec, "policy")) &&
+              (!json_member(spec, "backend_request") ||
+               !*string(spec, "backend_request")),
+          "unexpected exact lifting request");
+}
+
 static void certificates(Json *doc, Json *spec, FILE *passes) {
   bool pm = !strcmp(string(spec, "solver"), "pm");
   require((pm || !strcmp(string(spec, "solver"), "ad")) &&
@@ -816,10 +848,13 @@ static void certificates(Json *doc, Json *spec, FILE *passes) {
               !strcmp(string(doc, "algorithm"), string(spec, "algorithm")),
           "unexpected certificate");
   PGPriorityMap map = check_game(doc);
+  bool exact = !pm && !strcmp(string(spec, "algorithm"), "exact");
+  if (exact)
+    check_exact(doc, spec);
   Json *k = json_member(spec, "k");
   if (k && k->kind != J_NULL)
     fixed = (Host){number(spec, "k"), number(spec, "t"), 0};
-  bool shave = flag(spec, "iter_shave");
+  bool shave = !exact && flag(spec, "iter_shave");
   Json *step = items(doc, pm ? "rounds" : "shaves"), *params = nullptr;
   if (pm)
     require(step && (shave || !step->next), "selective PM union");
@@ -877,7 +912,7 @@ static void certificates(Json *doc, Json *spec, FILE *passes) {
         attracted = items(tree, "attracted");
       } else {
         size_t h = depth + 1 - p;
-        if (strcmp(string(spec, "algorithm"), "zielonka") != 0)
+        if (!exact && strcmp(string(spec, "algorithm"), "zielonka") != 0)
           hosts[p] = ad_host(doc, step, params, p, h, tree->kind != J_NULL);
         shapes[p] = ad_pass(tree, p, h, hosts[p]);
         Json *region =
