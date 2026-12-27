@@ -7,30 +7,67 @@ import json
 import re
 
 from . import RECORD, digest, require
-from .inputs import read_pg
+from .inputs import VERTEX_FIELDS, declaration, game_info
 
 
 class MissingEvidence(Exception):
     """A retained certificate lacks the host information needed for replay."""
 
 
-def exported(path):
-    return gzip.open(path, "rt") if path.suffix == ".gz" else path.open()
+def exported(path, mode="rt"):
+    return gzip.open(path, mode) if path.suffix == ".gz" else path.open(mode)
+
+
+def natural(text):
+    # Leading zeros do not count towards the C parser's uint64 limit.
+    return int(text.strip().lstrip(b"0") or b"0")
+
+
+def read_pg(path, knor=False):
+    """Audit by original ID, keeping the last declaration as pg_game_read does."""
+    data = path.read_bytes()
+    require(data.isascii() and b"\0" not in data, "invalid game text")
+    header = re.match(rb"\s*(?:parity\s*(\d+)\s*;\s*)?(?:start\s*(\d+)\s*;\s*)?", data)
+    bound = natural(header[1]) if header[1] else 2**64-1
+    native = natural(header[2] or b"0")
+    require(bound < 2**64 and native < 2**64, "invalid header")
+    graph, initial = {}, set()
+    pos = header.end()
+    vertex = re.compile(VERTEX_FIELDS + rb'(?:\s*"([^"]*)")?\s*;\s*')
+    while pos < len(data):
+        row = vertex.match(data, pos)
+        require(row, f"invalid declaration at byte {pos}")
+        pos = row.end()
+        v, q, owner, edges, labelled = declaration(row, bound, natural)
+        require(max(edges) <= bound, f"successor out of range at {v}")
+        graph[v] = q, owner, edges
+        if labelled:
+            initial.add(v)
+        else:
+            initial.discard(v)
+    require(graph and all(u in graph for _, _, edges in graph.values() for u in edges),
+            "empty game or unknown successor")
+    require(not knor or len(initial) <= 1, "ambiguous initial vertex")
+    return game_info(graph, hashlib.sha256(data), len(graph), sum(len(row[2]) for row in graph.values()),
+                     {q for q, _, _ in graph.values()}, native_start_id=native,
+                     start_id=next(iter(initial), None) if knor else native)
 
 
 def solution(path, graph):
     winners, strategy = {}, {}
-    with exported(path) as stream:
-        header = re.fullmatch(r"paritysol\s+(\d+)\s*;", stream.readline().strip())
-        require(header and int(header[1]) == len(graph), "bad solution header")
-        for line in stream:
-            match = re.fullmatch(r"(\d+)\s+([01])(?:\s+(\d+))?\s*;", line.strip())
+    with exported(path, "rb") as stream:
+        lines = (line for line in stream if line != b"\n")
+        header = re.fullmatch(rb"paritysol\s+(\d+)\s*;", next(lines, b"").rstrip())
+        require(header and natural(header[1]) == len(graph), "bad solution header")
+        for line in lines:
+            match = re.fullmatch(rb"(\d+)\s+(\d+)(?:\s+(\d+(?:\s*,\s*\d+)*))?\s*;?", line.strip())
             require(match, "bad strategy record")
-            v, p = int(match[1]), int(match[2])
+            v, p = natural(match[1]), natural(match[2])
+            require(p <= 1, "bad solution winner")
             require(v in graph and v not in winners, f"duplicate or unknown vertex {v}")
             winners[v] = p
             if match[3]:
-                strategy[v] = int(match[3])
+                strategy[v] = tuple(map(natural, match[3].split(b",")))
     require(len(winners) == len(graph), "incomplete solution")
     for p in (0, 1):
         chosen = {}
@@ -39,8 +76,8 @@ def solution(path, graph):
                 continue
             _, owner, edges = graph[v]
             if owner == p:
-                require(strategy.get(v) in edges, f"illegal move at {v}")
-                edges = [strategy[v]]
+                require(v in strategy and all(u in edges for u in strategy[v]), f"illegal move at {v}")
+                edges = strategy[v]
             else:
                 require(v not in strategy, f"unexpected move at {v}")
             for to in edges:
@@ -288,8 +325,9 @@ def ad_node(graph, ambient, node, p, bound, path):
         return path + "".join(f"/{i}" for i in indices)
 
     def enter(node, ambient, bound):
-        if not (node["h"] == bound and bound >= 0):
+        if not (type(node["h"]) is int and node["h"] == bound and bound >= 0):
             raise ValueError(f"AD level at {location()}")
+        require(isinstance(node["children"], list), "invalid AD children")
         high, tail, side = (ids(node[x]) for x in "HTS")
         core = high | tail
         for child in node["children"]:
@@ -350,8 +388,18 @@ def certificates(graph, meta, doc, spec):
     pm = spec["solver"] == "pm"
     require(doc["schema"] == ("strahler-pm/1" if pm else "strahler-decomp/1") and
             doc["algorithm"] == spec["algorithm"], "unexpected certificate")
-    fixed = (spec["k"], spec["t"]) if spec["k"] else None
-    shave = spec["iter_shave"]
+    exact = not pm and spec["algorithm"] == "exact"
+    if exact:
+        require(doc["complete"] is True and doc["unresolved"] == [] and doc["shaves"] == []
+                and doc["parameters"] == [{}, {}] and "round_pairs" not in doc
+                and doc.get("budget_exhausted", False) is False, "invalid exact result")
+        require(all(spec.get(key) is None for key in ("k", "t", "leaf_cap", "pad_levels"))
+                and all(spec.get(key, False) is False for key in
+                        ("initial_shave", "iter_shave", "repeat_fixed", "prefix_floors", "scc", "compress"))
+                and spec.get("player", "both") == "both" and spec.get("host_mode", "none") == "none"
+                and spec.get("policy", "") == spec.get("backend_request", "") == "", "invalid exact request")
+    fixed = (spec["k"], spec["t"]) if spec.get("k") else None
+    shave = not exact and spec["iter_shave"]
     remaining, winners, passes = set(graph), {}, []
     if pm:
         rounds = doc["rounds"]
@@ -364,7 +412,9 @@ def certificates(graph, meta, doc, spec):
             require(row["round"] > (rounds[i-1]["round"] if i else 0), "round order")
         elif row is not doc:
             require(not row["shaves"], "nested AD shave")
-        require(len(row["trees"]) == 2, "expected two players")
+        require(isinstance(row["trees"], list) and len(row["trees"]) == 2, "expected two trees")
+        if not pm:
+            require(isinstance(row["regions"], list) and len(row["regions"]) == 2, "expected two regions")
         additions = {}
         for p, tree in enumerate(row["trees"]):
             domain = remaining - additions.keys() if pm and shave else remaining
@@ -383,7 +433,7 @@ def certificates(graph, meta, doc, spec):
                     require(not side and core == finite, "AD root")
                 else:
                     require(not finite, "missing AD")
-                if spec["algorithm"] != "zielonka":
+                if not exact and spec["algorithm"] != "zielonka":
                     cap = meta["n"].bit_length()-1
                     pair = fixed
                     if not pair and row is not doc:
@@ -442,19 +492,23 @@ def audit(pg, output, spec, directory, knor=False):
     else:
         with exported(output) as stream:
             doc = json.load(stream, object_pairs_hook=unique)
-        require(doc["game"] == dict(vertices=len(graph), edges=meta["m"], priorities=sorted(mapping)),
+        game = doc["game"]
+        require(type(game["vertices"]) is int and type(game["edges"]) is int
+                and all(type(q) is int for q in game["priorities"])
+                and game == dict(vertices=len(graph), edges=meta["m"], priorities=sorted(mapping)),
                 "wrong graph metadata")
         for v, (q, p, edges) in graph.items():
             graph[v] = mapping[q], p, edges
         winners, passes = certificates(graph, meta, doc, spec)
-        if start := spec.get("native_start"):
-            v = (read_pg(pg, load=False)[2] if knor else meta)["start_id"]
-            require(start["id"] == v and ("even", "odd", "unresolved")[winners.get(v, 2)] == start["winner"],
+        if (start := spec.get("native_start")) is not None:
+            v = meta["native_start_id"]
+            require(type(start["id"]) is int and start["id"] == v and
+                    ("even", "odd", "unresolved")[winners.get(v, 2)] == start["winner"],
                     "native start disagrees with certified partition")
     (directory/"passes.json").write_text(json.dumps(passes))
     checksum = hashlib.sha256()
     with (directory/"partition").open("wb") as stream:
-        for v in range(len(graph)):
+        for v in sorted(graph):
             record = RECORD.pack(v, winners.get(v, 2))
             checksum.update(record)
             stream.write(record)

@@ -97,6 +97,7 @@ static void sha256(void const *bytes, size_t length, Digest hex) {
 }
 
 static PGGame game;
+static bool dense;
 static unsigned char *winner;
 static size_t *strategy;
 
@@ -113,18 +114,29 @@ static size_t load_game(char const *path, char const *expected, bool knor) {
   io(fclose(in) == 0);
   free(data);
   size_t n = game.vertex_count, start = knor ? SIZE_MAX : game.start_vertex;
-  for (size_t v = 0; v < n; v++) {
+  require(n, "empty game");
+  /* The parser retains one declaration per ID in ascending order. */
+  dense = game.vertices[n - 1].external_id == n - 1;
+  for (size_t v = 0; knor && v < n; v++) {
     PGVertex const *vertex = &game.vertices[v];
-    require(vertex->external_id == v, "expected dense original IDs");
-    if (knor && vertex->name && !strcmp(vertex->name, "initial")) {
+    if (vertex->name && !strcmp(vertex->name, "initial")) {
       require(start == SIZE_MAX, "ambiguous initial vertex");
       start = v;
     }
   }
-  require(start < n, "missing start");
   winner = array(n, sizeof(*winner));
   memset(winner, UNKNOWN, n);
   return start;
+}
+
+static size_t vertex_index(uint64_t id) {
+  if (dense) {
+    require(id < game.vertex_count, "vertex ID out of range");
+    return id;
+  }
+  size_t v = pg_game_find_vertex(&game, id);
+  require(v != SIZE_MAX, "unknown vertex ID");
+  return v;
 }
 
 static char *skip_space(char *text) {
@@ -133,12 +145,12 @@ static char *skip_space(char *text) {
   return text;
 }
 
-static size_t solution_number(char **cursor, char const *why) {
+static uint64_t solution_number(char **cursor, char const *why) {
   char *start = skip_space(*cursor), *end;
   require(isdigit((unsigned char)*start), why);
   errno = 0;
   unsigned long long value = strtoull(start, &end, 10);
-  require(errno == 0 && end != start && value <= SIZE_MAX, why);
+  require(errno == 0 && end != start && value <= UINT64_MAX, why);
   *cursor = skip_space(end);
   return value;
 }
@@ -152,30 +164,45 @@ static void check_target(size_t v, uintmax_t u, size_t const *source) {
 }
 
 /* Oink remaps single moves before checking edges. Check every target here,
- * including comma-separated moves, before passing on the original solution. */
+ * including comma-separated moves, and preserve them all when renumbering. */
 static void solution(char const *path) {
-  char *data = read_file(path, nullptr);
-  FILE *out = fopen("verify.sol", "w");
-  io(out && fputs(data, out) >= 0 && fclose(out) == 0);
+  size_t length, n = game.vertex_count;
+  char *data = read_file(path, &length);
   char *state, *line = strtok_r(data, "\n", &state);
   char const prefix[] = "paritysol";
   require(line && !strncmp(line, prefix, strlen(prefix)), "solution header");
   line += strlen(prefix);
-  size_t n = solution_number(&line, "solution header");
-  require(n == game.vertex_count && *line == ';' && !*skip_space(line + 1),
+  require(isspace((unsigned char)*line) &&
+              solution_number(&line, "solution header") == n && *line == ';' &&
+              !*skip_space(line + 1),
           "solution header");
+
+  char *translated = nullptr;
+  FILE *out = nullptr;
+  if (!dense) {
+    out = open_memstream(&translated, &length);
+    io(out != nullptr);
+    io(fprintf(out, "paritysol %zu;\n", n) >= 0);
+  }
   size_t count = 0, *source = array(n, sizeof(*source));
   while ((line = strtok_r(nullptr, "\n", &state))) {
     char *move = line;
-    size_t v = solution_number(&move, "solution record");
-    size_t p = solution_number(&move, "solution record");
-    require(v < n && p < 2 && winner[v] == UNKNOWN, "solution record");
+    size_t v = vertex_index(solution_number(&move, "solution record"));
+    uint64_t p = solution_number(&move, "solution record");
+    require(p < 2 && winner[v] == UNKNOWN, "solution record");
+    if (out)
+      io(fprintf(out, "%zu %" PRIu64, v, p) >= 0);
     if (game.vertices[v].owner == p) {
       for (size_t j = game.succ_offsets[v]; j < game.succ_offsets[v + 1]; j++)
         source[game.successors[j]] = v + 1;
+      char sep = ' ';
       for (;;) {
-        size_t u = solution_number(&move, "invalid strategy target");
+        size_t u =
+            vertex_index(solution_number(&move, "invalid strategy target"));
         check_target(v, u, source);
+        if (out)
+          io(fprintf(out, "%c%zu", sep, u) >= 0);
+        sep = ',';
         if (*move != ',')
           break;
         move++;
@@ -184,11 +211,27 @@ static void solution(char const *path) {
     if (*move == ';')
       move = skip_space(move + 1);
     require(!*move, "unexpected text or strategy target");
+    if (out)
+      io(fputs(";\n", out) >= 0);
     winner[v] = p;
     count++;
   }
   require(count == n, "incomplete solution");
   free(source);
+  if (out) {
+    io(fclose(out) == 0);
+    free(data);
+    data = translated;
+  } else {
+    /* read_file rejects NUL, so only strtok_r could have put one here. */
+    for (size_t i = 0; i < length; i++)
+      if (!data[i])
+        data[i] = '\n';
+  }
+  out = fopen("verify.sol", "wb");
+  io(out != nullptr);
+  bool written = fwrite(data, 1, length, out) == length && !ferror(out);
+  io(fclose(out) == 0 && written);
   free(data);
 }
 
@@ -212,8 +255,8 @@ static Json *pair(Json *v, char const *name, unsigned p) {
   return p ? first->next : first;
 }
 
-static void consume(Json **next, size_t v, char const *why) {
-  require(integer(*next, why) == v, why);
+static void consume(Json **next, uint64_t expected, char const *why) {
+  require(typed(*next, J_NUMBER, why)->number == expected, why);
   *next = (*next)->next;
 }
 
@@ -251,9 +294,8 @@ static size_t remaining, finite;
 static void append_ids(Json *list) {
   size_t previous = 0;
   for (Json *item = list; item; item = item->next) {
-    size_t v = integer(item, "vertex ID");
-    require(v < game.vertex_count && active[v] && pos[v] == SIZE_MAX &&
-                (item == list || previous < v),
+    size_t v = vertex_index(typed(item, J_NUMBER, "vertex ID")->number);
+    require(active[v] && pos[v] == SIZE_MAX && (item == list || previous < v),
             "duplicate, unordered or out-of-domain ID");
     previous = v;
     pos[v] = finite;
@@ -640,7 +682,7 @@ static void set_hash(FILE *out, size_t limit) {
   for (size_t i = 0; i < remaining; i++) {
     size_t v = domain[i];
     if (pos[v] < limit) {
-      fprintf(stream, "%c%zu", sep, v);
+      fprintf(stream, "%c%" PRIu64, sep, game.vertices[v].external_id);
       sep = ',';
     }
   }
@@ -802,7 +844,7 @@ static size_t wins(PGPlayer p, bool shave, Json *attracted, bool pm) {
     require(winner[v] == UNKNOWN, "overlapping regions");
     winner[v] = p;
     if (shave && (!pm || pos[v] >= finite))
-      consume(&attracted, v, "attraction");
+      consume(&attracted, game.vertices[v].external_id, "attraction");
   }
   require(!attracted, "unexpected attraction");
   return won;
@@ -838,6 +880,10 @@ static void check_exact(Json *doc, Json *spec) {
               (!json_member(spec, "backend_request") ||
                !*string(spec, "backend_request")),
           "unexpected exact lifting request");
+}
+
+static unsigned start_winner(size_t start) {
+  return start == SIZE_MAX ? UNKNOWN : winner[start];
 }
 
 static void certificates(Json *doc, Json *spec, FILE *passes) {
@@ -920,7 +966,7 @@ static void certificates(Json *doc, Json *spec, FILE *passes) {
         for (size_t i = 0; i < remaining; i++) {
           size_t v = domain[i];
           if (pos[v] < finite) {
-            consume(&region, v, "AD root");
+            consume(&region, game.vertices[v].external_id, "AD root");
             certified[v] = true;
           }
         }
@@ -941,7 +987,7 @@ static void certificates(Json *doc, Json *spec, FILE *passes) {
     for (size_t i = 0; i < remaining; i++) {
       size_t v = domain[i];
       if (pm ? winner[v] == UNKNOWN : !certified[v]) {
-        consume(&unresolved, v, "unresolved");
+        consume(&unresolved, game.vertices[v].external_id, "unresolved");
         left++;
       }
     }
@@ -959,10 +1005,11 @@ static void certificates(Json *doc, Json *spec, FILE *passes) {
   pg_priority_map_destroy(&map);
   Json *start = json_member(spec, "native_start");
   if (start && start->kind != J_NULL) {
-    size_t v = number(start, "id");
-    require(v < n && v == game.start_vertex, "native start ID");
+    uint64_t id = typed(json_member(start, "id"), J_NUMBER, "id")->number;
+    require(id == game.start_id, "native start ID");
+    unsigned p = start_winner(game.start_vertex);
     require(!strcmp(string(start, "winner"),
-                    ((char const *[]){"even", "odd", "unresolved"})[winner[v]]),
+                    ((char const *[]){"even", "odd", "unresolved"})[p]),
             "native start winner");
   }
 }
@@ -986,7 +1033,7 @@ static void export_solution(void) {
 
 /* The audit counts repeated edges. Only now deduplicate and isolate unresolved
  * vertices, checking that the certified strategy cannot reach them. */
-static void export_game(void) {
+static void prepare_game(void) {
   size_t n = game.vertex_count, edges = 0;
   size_t *source = array(n, sizeof(*source));
   for (size_t v = 0; v < n; v++) {
@@ -1013,16 +1060,24 @@ static void export_game(void) {
   }
   free(source);
   game.succ_offsets[n] = game.edge_count = edges;
+}
+
+static void export_game(void) {
+  /* Only Oink needs dense IDs. The partition has already used the originals. */
+  if (!dense)
+    for (size_t v = 0; v < game.vertex_count; v++)
+      game.vertices[v].external_id = v;
   FILE *out = fopen("verify.pg", "w");
   io(out && pg_game_write_pgsolver(out, &game, false) && fclose(out) == 0);
 }
 
-static void partition(size_t start) {
+static void export_results(size_t start) {
   size_t n = game.vertex_count, count[3] = {0};
   unsigned char *records = array(n, 9);
   for (size_t v = 0; v < n; v++) {
+    uint64_t id = game.vertices[v].external_id;
     for (unsigned j = 0; j < 8; j++)
-      records[9 * v + j] = (unsigned char)((uint64_t)v >> (8 * j));
+      records[9 * v + j] = (unsigned char)(id >> (8 * j));
     records[9 * v + 8] = winner[v];
     count[winner[v]]++;
   }
@@ -1031,10 +1086,11 @@ static void partition(size_t start) {
   Digest hash;
   sha256(records, 9 * n, hash);
   free(records);
+  export_game();
   printf("{\"complete\":%s,\"even\":%zu,\"odd\":%zu,\"unresolved\":%zu,"
          "\"winner_sha256\":\"%s\",\"start_winner\":%s,",
          count[2] ? "false" : "true", count[0], count[1], count[2], hash,
-         ((char const *[]){"0", "1", "null"})[winner[start]]);
+         ((char const *[]){"0", "1", "null"})[start_winner(start)]);
 }
 
 int main(int argc, char **argv) {
@@ -1057,11 +1113,11 @@ int main(int argc, char **argv) {
     certificates(doc, spec, passes);
     json_input_destroy(doc);
   }
-  export_game();
+  prepare_game();
   if (strategy)
     export_solution();
   io(fputc(']', passes) >= 0 && !ferror(passes) && fclose(passes) == 0);
-  partition(start);
+  export_results(start);
   if (rounds) {
     printf("\"rounds\":%zu,\"host\":[", rounds);
     write_host(stdout, hosts[0]);
