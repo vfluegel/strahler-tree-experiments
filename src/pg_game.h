@@ -59,6 +59,10 @@ bool pg_game_read(FILE *input, PGGame *game, PGParseError *error);
 
 void pg_game_destroy(PGGame *game);
 
+/* Parsed vertices are sorted by external ID. Return SIZE_MAX if absent. */
+[[nodiscard]]
+size_t pg_game_find_vertex(PGGame const *game, uint64_t external_id);
+
 [[nodiscard]]
 bool pg_game_write_pgsolver(FILE *out, PGGame const *game, bool include_names);
 

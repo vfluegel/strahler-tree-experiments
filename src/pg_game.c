@@ -418,8 +418,7 @@ failure:
   return true;
 }
 
-[[nodiscard]] static size_t find_vertex(PGGame const *game,
-                                        uint64_t const external_id) {
+size_t pg_game_find_vertex(PGGame const *game, uint64_t const external_id) {
   size_t begin = 0;
   size_t end = game->vertex_count;
   while (begin < end) {
@@ -539,7 +538,7 @@ failure:
         game->succ_offsets[source] + declaration->successor_count;
   }
   game->start_id = parser->start_id;
-  game->start_vertex = find_vertex(game, game->start_id);
+  game->start_vertex = pg_game_find_vertex(game, game->start_id);
 
   bool const reuse = sizeof(size_t) == sizeof(uint64_t);
   if (reuse) {
@@ -568,8 +567,8 @@ failure:
       uint64_t id = 0;
       memcpy(&id, parser->successors + declaration->first_successor + index,
              sizeof(id));
-      size_t const target =
-          dense ? (id < count ? (size_t)id : SIZE_MAX) : find_vertex(game, id);
+      size_t const target = dense ? (id < count ? (size_t)id : SIZE_MAX)
+                                  : pg_game_find_vertex(game, id);
       if (target == SIZE_MAX) {
         char message[256];
         (void)snprintf(message, sizeof(message),

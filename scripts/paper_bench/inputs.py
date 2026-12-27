@@ -16,8 +16,8 @@ import zipfile
 import gen_keiren as keiren
 from . import ROOT, digest, freeze, require, sha, sync
 
-VERTEX = re.compile(rb'(\d+)\s+(\d+)\s+([01])\s+(\d+(?:\s*,\s*\d+)*)'
-                    rb'(?:\s+"((?:[^"\\]|\\.)*)")?\s*;')
+VERTEX_FIELDS = rb'(\d+)\s+(\d+)\s+(\d+)\s+(\d+(?:\s*,\s*\d+)*)'
+VERTEX = re.compile(VERTEX_FIELDS + rb'(?:\s+"((?:[^"\\]|\\.)*)")?\s*;')
 J = ROOT/"jupyter-examples"
 H = J/"data/kt-heatmap"
 REV = "3472fb6c383ce88c64a85bbd0a4d37afa5ecc4e3"
@@ -29,6 +29,24 @@ REPAIRS = {"mlsolver/games/"+name+".gm.bz2" for name in
            ("LTMucalcBinaryCountern=2", "Petrin=3_compact", "Petrin=4")} | {
     f"pgsolver/games/steadygame(1000,_1,_20,_1,_20)id={i}.gm.bz2" for i in (5, 6, 10)}
 SUFFIX = re.compile(rb"timeout: WARNING: Wait\(\d+\) failed: No child processes(?:\r?\n)?\Z")
+
+
+def declaration(match, bound, number=int):
+    v, q, owner = map(number, match.groups()[:3])
+    edges = tuple(map(number, match[4].split(b",")))
+    require(v <= bound and q < 2**64 and owner <= 1, f"range at {v}")
+    return v, q, owner, edges, match[5] == b"initial"
+
+
+def game_info(graph, checksum, n, m, priorities, **start):
+    compact, level = {}, -1
+    for q in sorted(priorities):
+        level += 1 if level % 2 != q % 2 else 2
+        compact[q] = level
+    depth = [(level+1)//2, level//2+1]
+    meta = dict(pg_sha256=checksum.hexdigest(), n=n, m=m, priority_count=len(priorities), priority_max=max(priorities),
+                **start, depth=depth, height=[depth[0]+1, depth[1]])
+    return graph, compact, meta
 
 
 def read_pg(path, knor=False, load=True):
@@ -53,15 +71,13 @@ def read_pg(path, knor=False, load=True):
                 start = int(match[1])
                 continue
             match = VERTEX.fullmatch(line)
-            require(match, f"invalid declaration on line {i}")
-            v, q, owner = map(int, match.groups()[:3])
-            edges = tuple(map(int, match[4].split(b",")))
-            require(v <= bound and v < size and q < 2**64, f"range at {v}")
+            require(match and match[3] in (b"0", b"1"), f"invalid declaration on line {i}")
+            v, q, owner, edges, labelled = declaration(match, min(bound, size-1))
             if v >= len(seen):
                 seen.extend(bytes(v+1-len(seen)))
             require(not seen[v], f"duplicate vertex {v}")
             seen[v] = 1
-            if match[5] == b"initial":
+            if labelled:
                 initial.append(v)
             priorities.add(q)
             largest = max(largest, max(edges))
@@ -75,14 +91,7 @@ def read_pg(path, knor=False, load=True):
         require(len(initial) == 1 and start in (None, initial[0]), "ambiguous Knor initial vertex")
         start, source = initial[0], "initial"
     require((start or 0) < n, "missing start ID")
-    compact, level = {}, -1
-    for q in sorted(priorities):
-        level += 1 if level % 2 != q % 2 else 2
-        compact[q] = level
-    depth = [(level+1)//2, level//2+1]
-    meta = dict(pg_sha256=checksum.hexdigest(), n=n, m=m, priority_count=len(priorities), priority_max=max(priorities),
-                start_id=start or 0, start_source=source, depth=depth, height=[depth[0]+1, depth[1]])
-    return graph, compact, meta
+    return game_info(graph, checksum, n, m, priorities, start_id=start or 0, start_source=source)
 
 
 def selector(repo, path, expected):

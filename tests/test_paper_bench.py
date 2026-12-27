@@ -234,15 +234,17 @@ def test_repair_and_wrapped_member(tmp_path):
 def test_graph_and_conversion(tmp_path):
     path = tmp_path/"pg"
     path.write_bytes(GAME)
-    _, mapping, meta = check.read_pg(path)
+    _, mapping, meta = inputs.read_pg(path)
     assert mapping=={0:0,7:1} and meta["height"]==[2,1]
+    assert inputs.read_pg(path,load=False)==({},mapping,meta)
     for data in [b"could not open file",GAME[:-4],GAME+GAME.splitlines(keepends=True)[-1],
-                 GAME.replace(b" 0;",b" 2;"),GAME.replace(b"1 7",b"3 7")]:
+                 GAME.replace(b" 0;",b" 2;"),GAME.replace(b"1 7",b"3 7"),
+                 GAME.replace(b"1 7 1 1;",b"2 7 1 2;"),GAME.replace(b"1 7 1 1;",b"1 7 01 1;")]:
         path.write_bytes(data)
         with pytest.raises(ValueError):
-            check.read_pg(path)
+            inputs.read_pg(path)
     path.write_bytes(GAME.replace(b"1 7 1 1;",b'1 7 1 1 "initial";'))
-    assert check.read_pg(path,True)[2]["start_id"]==1
+    assert inputs.read_pg(path,True)[2]["start_id"]==1
     row = dict(stage="conversion",input=dict(set="S2",acceptance="parity max even"),stdout="knor.out",checks={},result={})
     (tmp_path/"knor.out").write_text("diagnostic")
     (tmp_path/"observed.json").write_text('{"code":0}')

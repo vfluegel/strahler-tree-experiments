@@ -291,9 +291,11 @@ verdict requires both checks. A verifier rejection (exit 255) or certificate
 rejection (exit 2) quarantines the result. Missing shave evidence (exit 3)
 remains unsupported.
 
-The checker writes a normalized header and one row per original ID with the
-original priority, owner and distinct successors. Oink requires a total solution, so for
-partial certificates the checker rules out opponent escapes and chosen moves to
+The checker numbers vertices densely in `verify.pg` and `verify.sol` in ascending
+order of original ID. The partition and pass hashes keep the original IDs.
+The game retains the original priorities, owners and distinct successors.
+Oink requires a total solution, so for partial certificates the checker
+rules out opponent escapes and chosen moves to
 unresolved vertices, then isolates those vertices as winning self-loops in a
 temporary `verify.pg`. Only the certified winners enter the partition. The checker
 row records only the SHA-256 hashes of `verify.pg` and `verify.sol` in

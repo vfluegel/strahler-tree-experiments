@@ -969,8 +969,8 @@ Exact JSON always carries both players' trees. Only an empty winning region
 has a `null` tree. Use `--player=both` (the default) for exact JSON. DOT
 still accepts `--player=even|odd`.
 
-For all algorithms, `pg2cert-check` requires dense vertex IDs from 0 to
-`n - 1` in the input game. Given a complete exact certificate, the checker
+`pg2cert-check` accepts sparse IDs. Certificates and solutions use the
+original vertex IDs. Given a complete exact certificate, the checker
 establishes the winners and an upper bound on the Strahler number. The solver
 proves minimality by failing to recover the full winning region at every
 smaller budget.

@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import random
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -15,6 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 from paper_bench import check, encode, plan, sha
 
+TRUE = shutil.which("true")
 VERIFY = os.getenv("OINK_VERIFY", str(Path(__file__).resolve()))
 
 
@@ -39,6 +41,11 @@ def solutions(work):
     knor.write_text('  parity 2;\n0 0 0 0,0;\n1 1 1 1 "initial";\n')
     result = run(work, knor, proof, dict(spec, pg_sha256=sha(knor)), knor=True)
     assert result.returncode == 0 and json.loads(result.stdout)["start_winner"] == 1
+    dense = b"paritysol 2;\r\n\n0 0 0;\n1 1 1;"
+    compare(work, pg, spec, dense, True)
+    assert (work / "verify.sol").read_bytes() == dense
+    compare(work, pg, spec, b"paritysol 2;\n0 0 0;\n1 1 1,0;\n", False)
+    assert (work / "verify.sol").read_bytes() == dense
     for n, v, p in [(2**64 + 2, 0, 0), (2, 2**64, 0), (2, 0, 2**32), (2, 0, "x")]:
         proof.write_bytes(gzip.compress(f"paritysol {n};\n{v} {p} 0;\n1 1 1;\n".encode()))
         result = run(work, pg, proof, spec)
@@ -62,60 +69,62 @@ def solutions(work):
 counts = Counter()
 
 
-def compare(work, pg, spec, doc, accept, knor=False):
+def compare(work, pg, spec, doc, accept, knor=False, verify=TRUE):
     proof = work / "proof"
     proof.write_bytes(doc if isinstance(doc, bytes) else encode(doc))
     try:
         summary = check.audit(pg, proof, spec, work / "oracle", knor)
     except check.MissingEvidence:
         code = 3
-    except (ValueError, KeyError, TypeError, IndexError, AttributeError):
+    except (ValueError, KeyError, TypeError, AttributeError):
         code = 2
     else:
         code = 0
         passes = json.loads((work / "oracle/passes.json").read_bytes())
-    # Compare certificate verdicts only. The strategy verifier has its own cases.
-    result = run(work, pg, proof, spec, knor, verify="/bin/true")
+    # Most cases compare certificate verdicts independently of the strategy verifier.
+    result = run(work, pg, proof, spec, knor, verify)
     assert (accept is None or (code == 0) == accept) and result.returncode == code, (
-        pg.read_text(), spec["algorithm"], doc, code, result.returncode, result.stderr)
+        pg.read_text(), spec.get("algorithm", spec["solver"]), doc, code, result.returncode, result.stderr)
     counts[spec["solver"], code] += 1
     if not code:
         assert json.loads(result.stdout) == json.loads(encode(summary))
         assert json.loads((work / "passes.json").read_bytes()) == passes
         assert sha(work / "partition") == summary["winner_sha256"]
+        return summary
 
 
 def exact_certificates(work):
     pg = ROOT / "tests/games/split_winners.pg"
-    proof = work / "exact.json"
     ad = Path(sys.argv[1]).resolve().with_name("pg2adot")
-    proof.write_bytes(subprocess.check_output([ad, "--algorithm=exact", "--format=json",
-                                               "--no-iter-shave", pg]))
+    doc = json.loads(subprocess.check_output([ad, "--algorithm=exact", "--format=json",
+                                              "--no-iter-shave", pg]))
     minimal = dict(solver="ad", algorithm="exact", pg_sha256=sha(pg))
     spec = dict(minimal, initial_shave=False, iter_shave=False, compress=False, player="both",
                 k=None, t=None, host_mode="none", policy="", backend_request="")
     for request in (spec, minimal):
-        result = run(work, pg, proof, request)
-        assert result.returncode == 0 and json.loads(result.stdout)["complete"], result.stderr
+        summary = compare(work, pg, request, doc, True, verify=VERIFY)
+        assert summary["complete"]
     for bad in [dict(compress=True), dict(player="even"),
                 dict(k=1, t=0), dict(k=0, t=0), dict(t=0), dict(host_mode="search"),
                 dict(policy="ratio"), dict(leaf_cap=10), dict(pad_levels=1),
                 dict(backend_request="dirty"), dict(iter_shave=True), dict(initial_shave=True),
                 dict(prefix_floors=True), dict(repeat_fixed=True), dict(scc=True)]:
-        result = run(work, pg, proof, dict(spec, **bad))
-        assert result.returncode == 2, (bad, result)
+        compare(work, pg, dict(spec, **bad), doc, False)
 
-    doc = json.loads(proof.read_bytes())
-    for bad in [dict(complete=False, regions=[[0], []], trees=[doc["trees"][0], None],
-                     unresolved=[1]),
+    even, odd = doc["trees"]
+    for bad in [dict(shaves={}), dict(regions=doc["regions"] + [[]]), dict(trees=[even, odd, None]),
+                dict(regions=[[0]]),
+                dict(trees=[dict(even, h=2.0), odd]), dict(trees=[even, dict(odd, h=True)]),
+                dict(trees=[even, dict(odd, children={})]), dict(regions=[[0.0], [1]]),
+                dict(game=dict(doc["game"], vertices=2.0)), dict(game=dict(doc["game"], edges=2.0)),
+                dict(game=dict(doc["game"], priorities=[False, 1])),
+                dict(complete=False, regions=[[0], []], trees=[even, None], unresolved=[1]),
                 dict(complete=False, regions=[[], []], trees=[None, None], unresolved=[0, 1]),
                 dict(complete=False), dict(unresolved=[1]), dict(shaves=[{}]),
                 dict(initial_won=[[0], []]), dict(parameters=[dict(H=2, K=1, t=0), {}]),
                 dict(parameters=[{}, dict(H=1)]), dict(budget_exhausted=True),
                 dict(round_pairs=[[1, 0]]), dict(round_pairs=[])]:
-        proof.write_bytes(encode(dict(doc, **bad)))
-        result = run(work, pg, proof, spec)
-        assert result.returncode == 2, (bad, result)
+        compare(work, pg, spec, dict(doc, **bad), False)
 
 
 def fixtures(work):
@@ -186,8 +195,14 @@ def fixtures(work):
 def solve(work, pg, arm):
     build = Path(sys.argv[1]).resolve().parent
     paths = dict(pm=str(build/"pg2pmdot"), ad=str(build/"pg2adot"))
-    spec = plan.command(paths, arm, pg, work, "rq2")
-    argv = [arg for arg in spec["argv"] if not arg.startswith("--max-host-leaves=")]
+    if arm in ("exact", "succinct"):
+        solver = "ad" if arm == "exact" else "pm"
+        spec = dict(solver=solver, algorithm=arm, iter_shave=False, k=None, t=None)
+        argv = [paths[solver], "--algorithm="+arm, "--format=json", "--stats",
+                "--priority-mode=compact", "--initial-shave=none", "--no-iter-shave", pg]
+    else:
+        spec = plan.command(paths, arm, pg, work, "rq2")
+        argv = [arg for arg in spec["argv"] if not arg.startswith("--max-host-leaves=")]
     proc = subprocess.run(argv, check=True, capture_output=True, text=True)
     v, answer = re.search(r"start: vertex=(\d+) winner=(\w+)", proc.stderr).groups()
     spec.update(pg_sha256=sha(pg), native_start=dict(id=int(v), winner=answer))
@@ -230,6 +245,80 @@ def host_boundaries(work):
         compare(work, pg, spec, doc, valid)
 
 
+def sparse_ids(work):
+    pg = work / "sparse.pg"
+    high = 2**64-1
+    pg.write_text(f"start 1; {high} 1 1 {high}; 1 0 0 1;\n")
+    for arm in ("Z", "A0", "Y0", "exact", "P0", "succinct"):
+        spec, doc = solve(work, pg, arm)
+        summary = compare(work, pg, spec, doc, True, verify=VERIFY)
+        assert summary["start_winner"] == 0
+        assert (work / "partition").read_bytes() == check.RECORD.pack(1, 0) + check.RECORD.pack(high, 1)
+        assert (work / "verify.pg").read_text() == "parity 1;\n0 0 0 0;\n1 1 1 1;\n"
+        assert (work / "verify.sol").read_text() == "paritysol 2;\n0 0 0;\n1 1 1;\n"
+
+        # Index 0 has original ID 1. Check each copy of the ID independently.
+        spec.pop("native_start")
+        if spec["solver"] == "ad":
+            even, odd = doc["trees"]
+            left, right = even["children"][0]["H"], odd["H"]
+            doc["regions"][0][0] = 0
+            compare(work, pg, spec, doc, False)
+            doc["regions"][0][0] = 1
+        else:
+            left, right = [t["tree"]["children"][0]["node"]["vertices"]
+                           for t in doc["rounds"][0]["trees"]]
+        left[0] = 0
+        compare(work, pg, spec, doc, False)
+        left[0], right[0] = high, 1
+        if spec["solver"] == "ad":
+            doc["regions"] = [left, right]
+        compare(work, pg, spec, doc, False)
+
+    pg.write_text("parity 20;\n20 0 0 5,20;\n5 0 0 5;\n")
+    spec, doc = solve(work, pg, "exact")
+    compare(work, pg, spec, doc, True)
+    compare(work, pg, spec, dict(doc, trees=doc["trees"][:1]), False)
+    for ids in (doc["trees"][0]["H"], doc["regions"][0]):
+        assert ids == [5, 20]
+        ids.reverse()
+        compare(work, pg, spec, doc, False)
+        ids.reverse()
+
+    spec = dict(solver="oink", pg_sha256=sha(pg))
+    compare(work, pg, spec, b"paritysol 2;\n20 0 5,20;\n5 0 5;\n", True, verify=VERIFY)
+    assert (work / "verify.pg").read_text() == "parity 1;\n0 0 0 0;\n1 0 0 0,1;\n"
+    assert (work / "verify.sol").read_text() == "paritysol 2;\n1 0 0,1;\n0 0 0;\n"
+    (work / "verify.sol").unlink()
+    compare(work, pg, spec, b"paritysol 2;\n5 0 5;\n", False)
+    assert not (work / "verify.sol").exists()
+    for row in ("1 0 5", "20 0 5,1", "5 0 5"):
+        compare(work, pg, spec, f"paritysol 2;\n{row};\n5 0 5;\n".encode(), False)
+        assert not (work / "verify.sol").exists()
+
+
+def readers(work):
+    pg = work / "readers.pg"
+    # Superseded edges, priorities and initial labels do not survive.
+    pg.write_text('5 7 1 8,8 "initial"; 20 1 1 20 "initial"; 5 0 0 5;')
+    spec, doc = solve(work, pg, "exact")
+    assert compare(work, pg, spec, doc, True, knor=True)["start_winner"] == 1
+
+    proof = b"paritysol 1;\n5 0 5;\n"
+    for text, valid in [('5 0 0 5"initial";', True), ('005 00 00 005;', True),
+                        ('5 0 0 5 "café";', False), ('5 0 0 5 "a\\"b";', False),
+                        ('parity 5; 5 0 0 8; 5 0 0 5;', False), ('5 0 0 5; 5 0 0 5,8;', False)]:
+        pg.write_text(text)
+        compare(work, pg, dict(solver="oink", pg_sha256=sha(pg)), proof, valid, knor=True)
+
+    pg.write_text("5 0 0 5;")
+    spec = dict(solver="oink", pg_sha256=sha(pg))
+    for valid in (b"\nparitysol 1;\n\n5 0 5;\n\n", b"paritysol 01;\n05 00 05;\n"):
+        compare(work, pg, spec, valid, True, verify=VERIFY)
+    for bad in (b"paritysol1;\n5 0 5;\n", b"paritysol 1;\n5 02;\n", "paritysol 1;\n5 ٠ 5;\n".encode()):
+        compare(work, pg, spec, bad, False)
+
+
 def native_starts(work):
     pg = work / "loops.pg"
     for directive, start, knor in [("", 0, False), ("start 1;\n", 1, False), ("", 0, True)]:
@@ -240,6 +329,21 @@ def native_starts(work):
         # A correct winner at the other loop is still the wrong native answer.
         wrong = dict(id=1-start, winner="even" if start else "odd")
         compare(work, pg, dict(spec, native_start=wrong), doc, False, knor)
+
+    for text, knor in [("parity 1;\nstart 3;\n0 0 0 0;\n1 1 1 1;\n", False),
+                       ("5 0 0 5;\n", False), ("0 0 0 0;\n", True)]:
+        pg.write_text(text)
+        spec, doc = solve(work, pg, "P0")
+        summary = compare(work, pg, spec, doc, True, knor, verify=VERIFY)
+        assert summary["start_winner"] is None
+        if not knor:
+            assert spec["native_start"]["winner"] == "unresolved"
+            for bad in (dict(spec["native_start"], winner="even"), dict(id=9, winner="unresolved")):
+                compare(work, pg, dict(spec, native_start=bad), doc, False)
+
+    pg.write_text('0 0 0 0 "initial";\n1 1 1 1 "initial";\n')
+    spec, doc = solve(work, pg, "P0")
+    compare(work, pg, spec, doc, False, knor=True)
 
 
 def lexicographic_shave(work):
@@ -262,6 +366,8 @@ def exports(work):
         return json.loads(result.stdout)
 
     canonical = "parity 1;\n0 6 0 0;\n1 3 1 1;\n"
+    assert verify("start 5; 5 0 0 5;")["start_winner"] == 0
+    assert verify("0 0 0 0; 20 1 1 20;")["start_winner"] == 0
     for text, winner in [("  " + canonical, 0), (canonical.replace("0 6 0 0;", "0 6 0 0,0;"), 0),
                          ("parity 2;\nstart 1;\n1 3 1 1;\n0 6 0 0;\n", 1)]:
         summary = verify(text)
@@ -287,11 +393,12 @@ def exports(work):
 def random_games(work):
     rng = random.Random(20261219)
     pg = work/"random.pg"
-    for _ in range(24):
+    for case in range(28):
         n = rng.randrange(2, 15)
-        lines = [f"parity {n-1};", f"start {rng.randrange(n)};"]
-        for v in range(n):
-            moves = rng.sample(range(n), rng.randint(1, min(n, 4)))
+        ids = range(n) if case < 24 else range(3*n, n, -2)
+        lines = [f"parity {max(ids)};", f"start {rng.choice(ids)};"]
+        for v in ids:
+            moves = rng.sample(ids, rng.randint(1, min(n, 4)))
             lines.append(f"{v} {rng.randrange(8)} {rng.randrange(2)} {','.join(map(str, moves))};")
         pg.write_text("\n".join(lines)+"\n")
         # Same priorities and edge count, opposite owners. This tests trap,
@@ -331,6 +438,8 @@ if __name__ == "__main__":
             exact_certificates(work)
             fixtures(work)
             host_boundaries(work)
+            sparse_ids(work)
+            readers(work)
             native_starts(work)
             lexicographic_shave(work)
             random_games(work)
