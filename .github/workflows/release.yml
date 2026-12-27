@@ -6,15 +6,28 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Existing release tag to build and upload
-        required: true
+        description: Existing release tag (required unless dry_run is enabled)
+        required: false
         type: string
+      dry_run:
+        description: Build and test the selected ref without uploading
+        type: boolean
+        default: false
 
 permissions:
   contents: write
 
 jobs:
+  missing-tag:
+    if: github.event_name == 'workflow_dispatch' && !inputs.dry_run && inputs.tag == ''
+    runs-on: ubuntu-24.04
+    steps:
+      - run: |
+          echo "::error::Provide an existing release tag or enable dry_run."
+          exit 1
+
   wheels:
+    if: github.event_name == 'push' || (!inputs.dry_run && inputs.tag != '')
     uses: ./.github/workflows/wheels.yml
     with:
       tag: ${{ inputs.tag || github.ref_name }}
@@ -51,6 +64,7 @@ jobs:
 
   package:
     needs: notebooks
+    if: ${{ !cancelled() && (inputs.dry_run || needs.notebooks.result == 'success') }}
     name: Release ${{ matrix.platform }}
     strategy:
       fail-fast: false
@@ -68,15 +82,15 @@ jobs:
             cxx: clang++
     runs-on: ${{ matrix.os }}
     env:
-      RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+      RELEASE_TAG: ${{ !inputs.dry_run && (inputs.tag || github.ref_name) || '' }}
       GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       CC: ${{ matrix.cc }}
       CXX: ${{ matrix.cxx }}
     steps:
-      - name: Check out release tag
+      - name: Check out source
         uses: actions/checkout@v7
         with:
-          ref: refs/tags/${{ env.RELEASE_TAG }}
+          ref: ${{ env.RELEASE_TAG && format('refs/tags/{0}', env.RELEASE_TAG) || github.sha }}
           fetch-depth: 0
 
       - name: Check release and architecture
@@ -84,26 +98,33 @@ jobs:
           EXPECTED_ARCH: ${{ matrix.arch }}
         run: |
           test "$(uname -m)" = "$EXPECTED_ARCH"
-          gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY"
+          if [[ -n "$RELEASE_TAG" ]]; then
+            gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY"
+          fi
 
       - name: Install Linux dependencies
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y clang-18 graphviz libboost-dev ninja-build pipx
-          pipx install meson==1.8.5
 
       - name: Install macOS dependencies
         if: runner.os == 'macOS'
-        run: brew install boost graphviz meson ninja
+        run: brew install boost graphviz ninja
 
-      - name: Check release version
+      - name: Install Meson
+        run: |
+          pipx install meson==1.8.5
+          pipx environment --value PIPX_BIN_DIR >> "$GITHUB_PATH"
+
+      - name: Determine package version
         run: |
           project_version=$(python3 ci/version.py)
-          if [[ "$project_version" != "${RELEASE_TAG#v}" ]]; then
+          if [[ -n "$RELEASE_TAG" && "$project_version" != "${RELEASE_TAG#v}" ]]; then
             echo "::error::Derived version $project_version does not match release tag $RELEASE_TAG. Check the checkout, fetched tags and STRAHLER_VERSION."
             exit 1
           fi
+          echo "PROJECT_VERSION=$project_version" >> "$GITHUB_ENV"
 
       - name: Build and test
         run: |
@@ -119,13 +140,14 @@ jobs:
         env:
           PLATFORM: ${{ matrix.platform }}
         run: |
-          version=${RELEASE_TAG#v}
-          if [[ ! "$version" =~ ^[0-9][0-9A-Za-z._+-]*$ ]]; then
-            echo "Release tag must be a version, optionally prefixed with v" >&2
+          if [[ ! "$PROJECT_VERSION" =~ ^[0-9][0-9A-Za-z._+-]*$ ]]; then
+            echo "Invalid package version $PROJECT_VERSION" >&2
             exit 1
           fi
-          name="strahler-tree-experiments-$version-$PLATFORM"
+          name="strahler-tree-experiments-$PROJECT_VERSION-$PLATFORM"
           meson install -C build-release --no-rebuild --destdir "$PWD/package/$name"
           cp README.md LICENSE LICENSE-APACHE-2.0 "package/$name/"
           tar -czf "$name.tar.gz" -C package "$name"
-          gh release upload "$RELEASE_TAG" "$name.tar.gz" --clobber --repo "$GITHUB_REPOSITORY"
+          if [[ -n "$RELEASE_TAG" ]]; then
+            gh release upload "$RELEASE_TAG" "$name.tar.gz" --clobber --repo "$GITHUB_REPOSITORY"
+          fi
