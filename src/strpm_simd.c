@@ -23,17 +23,16 @@
 #include <limits.h>
 #include <string.h>
 
-#if (defined(__x86_64__) || defined(__aarch64__)) &&                           \
-    (defined(__GNUC__) || defined(__clang__))
-#define STRPM_VECTOR 1
+#if STRPM_VECTOR
 #if defined(__x86_64__)
-#include <emmintrin.h>
+#include <immintrin.h>
 #else
 #include <arm_neon.h>
 #endif
-#else
-#define STRPM_VECTOR 0
 #endif
+
+#ifndef STRPM_AVX2
+#include "lift_simd.h"
 
 bool strpm_simd_available(void) { return STRPM_VECTOR != 0; }
 
@@ -85,6 +84,8 @@ void strpm_simd_unpack(STRPMVector const *from, PMMeasure *to) {
   }
 }
 
+#endif
+
 #if STRPM_VECTOR
 typedef uint16_t Vec __attribute__((vector_size(16)));
 static Vec const lanes = {0, 1, 2, 3, 4, 5, 6, 7};
@@ -114,14 +115,35 @@ static inline void save(STRPMVector *m, Label const label) {
   memcpy(m->levels, &label.levels, 16);
   m->count = (uint8_t)label.count;
 }
-static inline Vec popcount(Vec x) {
+/* Each 128-bit half scans one rank. The scalar carry is independent. */
+#ifdef STRPM_AVX2
+typedef uint16_t Scan __attribute__((vector_size(32)));
+static inline Scan join(Vec const a, Vec const b) {
+  return (Scan)_mm256_set_m128i((__m128i)b, (__m128i)a);
+}
+static inline Vec low(Scan const x) {
+  return (Vec)_mm256_castsi256_si128((__m256i)x);
+}
+static inline Vec high(Scan const x) {
+  return (Vec)_mm256_extracti128_si256((__m256i)x, 1);
+}
+#else
+typedef Vec Scan;
+static inline Scan join(Vec const a, Vec const b) {
+  (void)b;
+  return a;
+}
+static inline Vec low(Scan const x) { return x; }
+#endif
+
+static inline Scan popcount(Scan x) {
   /* The high byte of every string mask is zero. */
 #if defined(__aarch64__)
   return (Vec)vcntq_u8((uint8x16_t)x);
 #else
-  x -= (x >> 1) & splat(0x55);
-  x = (x & splat(0x33)) + ((x >> 2) & splat(0x33));
-  return (x + (x >> 4)) & splat(0x0f);
+  x -= (x >> 1) & 0x55;
+  x = (x & 0x33) + ((x >> 2) & 0x33);
+  return (x + (x >> 4)) & 0x0f;
 #endif
 }
 static inline unsigned sum(Vec const x) {
@@ -133,8 +155,13 @@ static inline unsigned sum(Vec const x) {
   return vaddvq_u16((uint16x8_t)x);
 #endif
 }
-static inline Vec prefix(Vec x) {
-#if defined(__x86_64__)
+static inline Scan prefix(Scan x) {
+#ifdef STRPM_AVX2
+  x += (Scan)_mm256_slli_si256((__m256i)x, 2);
+  x += (Scan)_mm256_slli_si256((__m256i)x, 4);
+  x += (Scan)_mm256_slli_si256((__m256i)x, 8);
+  return x;
+#elif defined(__x86_64__)
   __m128i v = (__m128i)x;
   v = _mm_add_epi16(v, _mm_slli_si128(v, 2));
   v = _mm_add_epi16(v, _mm_slli_si128(v, 4));
@@ -192,7 +219,8 @@ static inline void truncate(Label *m, int const cutoff, int const k,
   if (retained == (unsigned)k - 1) {
     return;
   }
-  unsigned const used = sum(popcount(m->masks & keep)) - retained;
+  Scan const masks = join(m->masks & keep, splat(0));
+  unsigned const used = sum(low(popcount(masks))) - retained;
   Vec const fill =
       (Vec)(lanes >= splat(retained)) & (Vec)(lanes < splat((unsigned)k - 1));
   Vec const head = (Vec)(lanes == splat(retained));
@@ -242,33 +270,9 @@ static inline void successor_one(Label *m, int const cutoff, int const depth,
   m->masks[0] = (uint16_t)full;
 }
 
-static inline void successor(Label *m, int const cutoff, int const depth,
-                             int const k, int const t) {
-  if (top(*m)) {
-    return;
-  }
-  if (m->count == 0 || cutoff < 0) {
-    make_top(m);
-    return;
-  }
-  if (k == 2) {
-    /* With one string there are no other lanes to count or move. */
-    successor_one(m, cutoff, depth, t);
-    return;
-  }
-  Vec const has_bits = (Vec)(m->masks > splat(0));
-  Vec const per_lane = popcount(m->masks >> 1);
-  Vec counts = prefix(per_lane);
-  Vec const before = counts - per_lane;
-  Vec const filled =
-      (Vec)(m->levels == splat((unsigned)(depth - (int)m->count)) + lanes);
-  Vec const stuck =
-      has_bits & ((Vec)(before == splat((unsigned)t)) |
-                  ((Vec)(counts == splat((unsigned)t)) &
-                   (((Vec)(m->bits == (m->masks & splat(0xfffe))) & filled) |
-                    (Vec)(m->bits == m->masks))));
-  Vec const valid =
-      has_bits & (Vec)(m->levels <= splat((unsigned)cutoff)) & ~stuck;
+static inline void finish_successor(Label *m, int const cutoff, int const depth,
+                                    int const k, int const t, Vec counts,
+                                    Vec const valid) {
   int match = last(valid);
   if (match < 0) {
     if (m->levels[0] == 0) {
@@ -339,6 +343,56 @@ static inline void successor(Label *m, int const cutoff, int const depth,
   }
 }
 
+static inline void scan_successors(Label *a, Label *b, int const cutoff,
+                                   int const depth, int const k, int const t) {
+  assert(a->count != 0 && (b == nullptr || b->count != 0));
+  Label const *const other = b == nullptr ? a : b;
+  Scan const masks = join(a->masks, other->masks);
+  Scan const levels = join(a->levels, other->levels);
+  Scan const bits = join(a->bits, other->bits);
+  Scan const base = join(splat((unsigned)depth - a->count),
+                         splat((unsigned)depth - other->count));
+  Scan const per_lane = popcount(masks >> 1);
+  Scan const counts = prefix(per_lane);
+  Scan const before = counts - per_lane;
+  Scan const filled = (Scan)(levels == base + join(lanes, lanes));
+  Scan const stuck =
+      (Scan)(before == (uint16_t)t) |
+      ((Scan)(counts == (uint16_t)t) &
+       (((Scan)(bits == (masks & 0xfffe)) & filled) | (Scan)(bits == masks)));
+  Scan const valid =
+      (Scan)(masks > 0) & (Scan)(levels <= (uint16_t)cutoff) & ~stuck;
+  finish_successor(a, cutoff, depth, k, t, low(counts), low(valid));
+#ifdef STRPM_AVX2
+  if (b != nullptr) {
+    finish_successor(b, cutoff, depth, k, t, high(counts), high(valid));
+  }
+#endif
+}
+
+/* Inlining both calls in the SSE2 lift slows sparse games. */
+#if defined(__x86_64__) && !defined(STRPM_AVX2)
+#define STRPM_INLINE
+#else
+#define STRPM_INLINE inline
+#endif
+static STRPM_INLINE void successor(Label *m, int const cutoff, int const depth,
+                                   int const k, int const t) {
+  if (top(*m)) {
+    return;
+  }
+  if (m->count == 0 || cutoff < 0) {
+    make_top(m);
+    return;
+  }
+  if (k == 2) {
+    /* With one string there are no other lanes to count or move. */
+    successor_one(m, cutoff, depth, t);
+    return;
+  }
+  scan_successors(m, nullptr, cutoff, depth, k, t);
+}
+
 static inline int compare(Label const a, Label const b, int const cutoff) {
   if (top(a) || top(b)) {
     return (int)top(a) - (int)top(b);
@@ -351,12 +405,28 @@ static inline int compare(Label const a, Label const b, int const cutoff) {
   Vec const bit = delta & (splat(0) - delta);
   Vec const greater = (Vec)(((a.bits | ~(a.masks | b.bits)) & bit) != splat(0));
   Vec const different = (Vec)(delta != splat(0));
+#ifdef STRPM_AVX2
+  /* Empty masks and levels past the cutoff share a sentinel. It fits in
+   * a signed lane since cutoff <= depth <= 32766. */
+  assert(cutoff < INT16_MAX);
+  Scan const masks = join(a.masks, b.masks);
+  Scan const levels = join(a.levels, b.levels) | (Scan)(masks == 0);
+  __m256i const end = _mm256_set1_epi16((short)(cutoff + 1));
+  Scan const clipped = (Scan)_mm256_min_epu16((__m256i)levels, end);
+  __m128i const left = (__m128i)low(clipped), right = (__m128i)high(clipped);
+  Vec const a_earlier = (Vec)_mm_cmpgt_epi16(right, left);
+  Vec const b_earlier = (Vec)_mm_cmpgt_epi16(left, right);
+  Vec const same = (Vec)_mm_cmpeq_epi16(left, right) &
+                   (Vec)_mm_cmpgt_epi16(_mm256_castsi256_si128(end), left) &
+                   different;
+#else
   Vec const pi = splat((unsigned)cutoff);
   Vec const in_a = (Vec)(lanes < splat(a.count)) & (Vec)(a.levels <= pi);
   Vec const in_b = (Vec)(lanes < splat(b.count)) & (Vec)(b.levels <= pi);
   Vec const a_earlier = in_a & (~in_b | (Vec)(a.levels < b.levels));
   Vec const b_earlier = in_b & (~in_a | (Vec)(b.levels < a.levels));
   Vec const same = in_a & in_b & (Vec)(a.levels == b.levels) & different;
+#endif
   Vec const a_one = (Vec)((a.bits & splat(1)) != splat(0));
   Vec const b_one = (Vec)((b.bits & splat(1)) != splat(0));
   Vec const wins =
@@ -370,20 +440,20 @@ static inline int compare(Label const a, Label const b, int const cutoff) {
   return (mask_bits(wins) & first) != 0 ? 1 : -1;
 }
 
-void strpm_simd_successor(STRPMVector *m, int const cutoff, int const depth,
-                          int const k, int const t) {
+static void strpm_simd_successor(STRPMVector *m, int const cutoff,
+                                 int const depth, int const k, int const t) {
   Label label = load(m);
   successor(&label, cutoff, depth, k, t);
   save(m, label);
 }
-void strpm_simd_truncate(STRPMVector *m, int const cutoff, int const k,
-                         int const t) {
+static void strpm_simd_truncate(STRPMVector *m, int const cutoff, int const k,
+                                int const t) {
   Label label = load(m);
   truncate(&label, cutoff, k, t);
   save(m, label);
 }
-int strpm_simd_compare(STRPMVector const *a, STRPMVector const *b,
-                       int const cutoff) {
+static int strpm_simd_compare(STRPMVector const *a, STRPMVector const *b,
+                              int const cutoff) {
   return compare(load(a), load(b), cutoff);
 }
 
@@ -418,7 +488,23 @@ bool strpm_simd_lift(PGGame const *game, PGSet const *active, PMResult *result,
       }
       Label candidate = load(measures + to);
       if (strict) {
-        successor(&candidate, cutoff, result->depth, k, t);
+#ifdef STRPM_AVX2
+        /* Reduce adjacent active successors in order. Ties keep the first. */
+        if (k > 2 && cutoff >= 0 && !top(candidate) &&
+            edge + 1 < game->succ_offsets[vertex + 1] &&
+            pg_set_contains(active, game->successors[edge + 1]) &&
+            measures[game->successors[edge + 1]].levels[0] != UINT16_MAX) {
+          Label second = load(measures + game->successors[++edge]);
+          scan_successors(&candidate, &second, cutoff, result->depth, k, t);
+          int const order = compare(second, candidate, cutoff);
+          if (maximum ? order > 0 : order < 0) {
+            candidate = second;
+          }
+        } else
+#endif
+        {
+          successor(&candidate, cutoff, result->depth, k, t);
+        }
       }
       int const cmp = have_best ? compare(candidate, best, cutoff) : 0;
       if (!have_best || (maximum ? cmp > 0 : cmp < 0)) {
@@ -438,38 +524,32 @@ bool strpm_simd_lift(PGGame const *game, PGSet const *active, PMResult *result,
   result->lifts++;
   return true;
 }
+
+#ifdef STRPM_AVX2
+STRPMKernel const strpm_avx2 = {
 #else
-void strpm_simd_truncate(STRPMVector *m, int cutoff, int k, int t) {
-  (void)m;
-  (void)cutoff;
-  (void)k;
-  (void)t;
-  assert(false);
-}
-void strpm_simd_successor(STRPMVector *m, int cutoff, int depth, int k, int t) {
-  (void)m;
-  (void)cutoff;
-  (void)depth;
-  (void)k;
-  (void)t;
-  assert(false);
-}
-int strpm_simd_compare(STRPMVector const *a, STRPMVector const *b, int cutoff) {
-  (void)a;
-  (void)b;
-  (void)cutoff;
-  assert(false);
-  return 0;
-}
-bool strpm_simd_lift(PGGame const *game, PGSet const *active, PMResult *result,
-                     STRPMVector *measures, size_t vertex, size_t target) {
-  (void)game;
-  (void)active;
-  (void)result;
-  (void)measures;
-  (void)vertex;
-  (void)target;
-  assert(false);
-  return false;
+static STRPMKernel const strpm_baseline = {
+#endif
+    .successor = strpm_simd_successor,
+    .truncate = strpm_simd_truncate,
+    .compare = strpm_simd_compare,
+    .lift = strpm_simd_lift};
+#endif
+
+#ifndef STRPM_AVX2
+STRPMKernel const *strpm_simd_kernel(bool const baseline) {
+#if STRPM_VECTOR && defined(__x86_64__)
+  extern STRPMKernel const strpm_avx2;
+  if (!baseline && lift_isa() == LIFT_AVX2) {
+    return &strpm_avx2;
+  }
+#else
+  (void)baseline;
+#endif
+#if STRPM_VECTOR
+  return &strpm_baseline;
+#else
+  return nullptr;
+#endif
 }
 #endif

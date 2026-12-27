@@ -190,8 +190,8 @@ ad_tree_dot_dep = declare_dependency(
 
 pm_lift_lib = static_library(
   'pm_lift',
-  ['src/pm_lift.c', 'src/pm_solve.c', 'src/strpm.c', 'src/sspm.c', 'src/strpm_simd.c'],
-  dependencies : [pg_attractor_dep, json_utils_dep],
+  ['src/pm_lift.c', 'src/pm_solve.c', 'src/strpm.c', 'src/sspm.c', 'src/strpm_simd.c', 'src/strpm_simd_x86.c'],
+  dependencies : [pg_attractor_dep, json_utils_dep, lift_simd_dep],
 )
 pm_lift_dep = declare_dependency(
   dependencies : pg_attractor_dep,
@@ -1652,7 +1652,7 @@ api_alloc_sources = files('src/cli_version.c', 'src/cli_commands.c',
   'src/ad_tree.c', 'src/ad_tree_json.c', 'src/ad_trace.c', 'src/zielonka.c', 'src/ad_exact.c',
   'src/ad_lift_tree.c', 'src/ad_lift.c', 'src/ad_lift_solve.c', 'src/ad_sym.c', 'src/ad_reach.c',
   'src/ad_tree_dot.c', 'src/pg_dot.c', 'src/pm_lift.c', 'src/pm_solve.c',
-  'src/strpm.c', 'src/sspm.c', 'src/strpm_simd.c', 'src/pm_tree_dot.c')
+  'src/strpm.c', 'src/sspm.c', 'src/strpm_simd.c', 'src/strpm_simd_x86.c', 'src/pm_tree_dot.c')
 api_alloc_test = executable('test_strahler_alloc',
   ['tests/test_strahler_alloc.c', strahler_sources, api_alloc_sources, lift_simd_sources, version_header],
   include_directories : source_includes,

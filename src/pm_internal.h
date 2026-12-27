@@ -26,11 +26,13 @@
 #define PM_INTERNAL_H 1
 
 #include "pm_lift.h"
+#include "strpm_simd.h"
 
 /* Reuse these arrays while the graph and its priorities stay fixed. */
 typedef struct {
   size_t *vertices;
   size_t *predecessors;
+  STRPMKernel const *kernel;
 } PMLiftOrder;
 
 [[nodiscard]] bool pm_lift_pass(PGGame const *game, PGSet const *active,
