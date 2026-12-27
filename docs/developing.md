@@ -387,7 +387,11 @@ n=5 |W0|=5 |W1|=0 P0=2 P1=0 game=2
 ```
 
 The [exact algorithm](../ALGOS.md#exact-strahler-number-exact) needs no host.
-It takes exponential time in the worst case. This command skips tree construction.
+Our change to Marcin Jurdziński's original program is to find the winners by
+running both players' searches until their results cover the active game.
+Each player's number is the first budget that attained its final region size.
+This command skips tree construction. `pg2adot --algorithm=exact` replays each
+nonempty region at its own minimum budget. Worst-case time is exponential.
 
 ### `pg2adot`
 
