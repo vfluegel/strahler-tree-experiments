@@ -9,7 +9,7 @@
 #include "utils.h"
 
 typedef struct {
-  size_t *v;
+  uint32_t *v;
   size_t n;
 } List;
 
@@ -50,14 +50,14 @@ static void add_vertices(PGSet *set, List x) {
 }
 
 typedef struct {
-  size_t generation, pending;
+  uint32_t generation, pending;
 } Mark;
 
 typedef struct {
   PGGame const *game;
   Mark *marks;
-  size_t generation;
-  size_t *queue;
+  uint32_t generation;
+  uint32_t *queue;
 } Work;
 
 static List high(Work *w, List x, uint64_t d) {
@@ -71,6 +71,8 @@ static List high(Work *w, List x, uint64_t d) {
 /* Return the borrowed queue. A zero pending count marks membership in it.
  * Scan internal successors only when the first attracted edge arrives. */
 static List attract(Work *w, List x, List target, PGPlayer player) {
+  if (!target.n)
+    return (List){w->queue, 0};
   PGGame const *game = w->game;
   if (++w->generation == 0) {
     for (size_t i = 0; i < game->vertex_count; i++)
@@ -80,7 +82,7 @@ static List attract(Work *w, List x, List target, PGPlayer player) {
   for (size_t i = 0; i < x.n; i++) {
     Mark *m = &w->marks[x.v[i]];
     m->generation = w->generation;
-    m->pending = SIZE_MAX;
+    m->pending = UINT32_MAX;
   }
   List a = {w->queue, target.n};
   for (size_t i = 0; i < target.n; i++) {
@@ -95,7 +97,7 @@ static List attract(Work *w, List x, List target, PGPlayer player) {
       if (m->generation != w->generation || !m->pending)
         continue;
       if (game->vertices[v].owner != player) {
-        if (m->pending == SIZE_MAX) {
+        if (m->pending == UINT32_MAX) {
           m->pending = 0;
           for (size_t j = game->succ_offsets[v]; j < game->succ_offsets[v + 1];
                j++)
@@ -121,6 +123,8 @@ static void filter(Work const *w, List x, List *out) {
 }
 
 static bool remainder_of(Work const *w, List x, List a, List *out) {
+  if (!a.n) /* Empty targets leave the marks untouched. */
+    return copy(out, x);
   if (!allocate(out, x.n - a.n))
     return false;
   if (out->n)
@@ -139,9 +143,9 @@ static uint64_t maximum(PGGame const *game, List x) {
 typedef struct Entry {
   struct Entry *next;
   uint64_t hash, d;
-  size_t k, key_count, value_count;
+  uint32_t key_count, value_count, key_bytes;
+  uint8_t k; /* At most 32 budgets for a uint32_t vertex count. */
   bool complement;
-  unsigned char const *value;
   unsigned char data[];
 } Entry;
 
@@ -150,27 +154,34 @@ typedef struct {
   size_t count, capacity;
 } Cache;
 
-/* Unsigned base-128 deltas, starting from vertex zero for each list. */
-static size_t encoded_size(List x) {
-  size_t bytes = x.n, prev = 0;
-  for (size_t i = 0; i < x.n; i++) {
-    for (size_t gap = x.v[i] - prev; gap >= 128; gap >>= 7)
-      bytes++;
-    prev = x.v[i];
+static unsigned char *write_delta(unsigned char *dst, size_t gap) {
+  while (gap >= 128) {
+    *dst++ = (unsigned char)(gap | 128);
+    gap >>= 7;
   }
-  return bytes;
+  *dst++ = (unsigned char)gap;
+  return dst;
 }
 
+static size_t run_end(List x, size_t i) {
+  size_t end = i + 1;
+  while (end < x.n && x.v[end] == x.v[end - 1] + 1)
+    end++;
+  return end;
+}
+
+/* Sorted, distinct IDs. Each run stores the gap after the previous run
+ * with a low bit indicating a length field for non-singletons. */
 static unsigned char *encode(unsigned char *dst, List x) {
   size_t prev = 0;
-  for (size_t i = 0; i < x.n; i++) {
-    size_t gap = x.v[i] - prev;
-    while (gap >= 128) {
-      *dst++ = (unsigned char)(gap | 128);
-      gap >>= 7;
-    }
-    *dst++ = (unsigned char)gap;
-    prev = x.v[i];
+  for (size_t i = 0; i < x.n;) {
+    size_t end = run_end(x, i);
+    size_t length = end - i;
+    dst = write_delta(dst, 2 * (x.v[i] - prev) + (length > 1));
+    if (length > 1)
+      dst = write_delta(dst, length);
+    prev = x.v[end - 1] + 1;
+    i = end;
   }
   return dst;
 }
@@ -185,28 +196,38 @@ static size_t read_delta(unsigned char const **src) {
   }
 }
 
+static size_t read_run(unsigned char const **src, size_t *v) {
+  size_t gap = read_delta(src);
+  *v += gap >> 1;
+  return gap & 1 ? read_delta(src) : 1;
+}
+
 static bool matches(Entry const *e, List x) {
   if (e->key_count != x.n)
     return false;
   unsigned char const *src = e->data;
   size_t v = 0;
-  for (size_t i = 0; i < x.n; i++) {
-    v += read_delta(&src);
-    if (v != x.v[i])
+  for (size_t i = 0; i < x.n;) {
+    size_t length = read_run(&src, &v);
+    /* Strict ordering fixes every interior ID given both endpoints. */
+    if (x.v[i] != v || x.v[i + length - 1] != v + length - 1)
       return false;
+    i += length;
+    v += length;
   }
   return true;
 }
 
-static bool recall(Entry const *e, List x, size_t *scratch, List *out) {
+static bool recall(Entry const *e, List x, uint32_t *scratch, List *out) {
   List value = {scratch, e->value_count};
   if (!e->complement && !allocate(&value, e->value_count))
     return false;
-  unsigned char const *src = e->value;
+  unsigned char const *src = e->data + e->key_bytes;
   size_t v = 0;
-  for (size_t i = 0; i < value.n; i++) {
-    v += read_delta(&src);
-    value.v[i] = v;
+  for (size_t i = 0; i < value.n;) {
+    size_t length = read_run(&src, &v);
+    for (size_t j = 0; j < length; j++)
+      value.v[i++] = v++;
   }
   if (e->complement)
     return difference(out, x, value);
@@ -216,8 +237,10 @@ static bool recall(Entry const *e, List x, size_t *scratch, List *out) {
 
 static uint64_t hash_key(List x, uint64_t d, size_t k) {
   uint64_t h = d ^ ((uint64_t)k << 32);
-  for (size_t i = 0; i < x.n; i++) {
-    h ^= x.v[i];
+  for (size_t i = 0; i < x.n;) {
+    uint64_t first = x.v[i];
+    i = run_end(x, i);
+    h ^= (first << 32) | x.v[i - 1];
     h ^= h >> 33;
     h *= UINT64_C(0xff51afd7ed558ccd);
     h ^= h >> 33;
@@ -237,7 +260,7 @@ static Entry const *lookup(Cache const *cache, uint64_t hash, List x,
 }
 
 static bool remember(Cache *cache, uint64_t hash, List x, uint64_t d, size_t k,
-                     List y) {
+                     List y, uint32_t *scratch) {
   if (cache->count == cache->capacity) {
     if (cache->capacity > SIZE_MAX / 2 / sizeof(Entry *))
       return false;
@@ -264,24 +287,25 @@ static bool remember(Cache *cache, uint64_t hash, List x, uint64_t d, size_t k,
   List value = y;
   if (complement && !difference(&value, x, y))
     return false;
-  Entry *e = malloc(sizeof(*e) + encoded_size(x) + encoded_size(value));
-  if (!e) {
-    if (complement)
-      free(value.v);
+  /* A gap g costs at most g+1 bytes, the optional length r at most r-1.
+   * Each list fits in n bytes, so key_bytes fits and both fit in the queue. */
+  unsigned char *data = (unsigned char *)scratch;
+  unsigned char *mid = encode(data, x);
+  size_t bytes = encode(mid, value) - data;
+  if (complement)
+    free(value.v);
+  Entry *e = malloc(sizeof(*e) + bytes);
+  if (!e)
     return false;
-  }
   *e = (Entry){.next = cache->buckets[slot],
                .hash = hash,
                .d = d,
                .k = k,
                .key_count = x.n,
                .value_count = value.n,
+               .key_bytes = mid - data,
                .complement = complement};
-  unsigned char *dst = encode(e->data, x);
-  e->value = dst;
-  encode(dst, value);
-  if (complement)
-    free(value.v);
+  memcpy(e->data, data, bytes);
   cache->buckets[slot] = e;
   cache->count++;
   return true;
@@ -357,8 +381,7 @@ static bool largest(Work *w, Cache *cache, PGPlayer p, List x, uint64_t d,
           break;
         }
       }
-      if (!copy(&f->y, f->x))
-        goto fail;
+      f->y = f->x; /* Borrow until the first failed peel. */
       f->state = PEEL;
       break;
     case PEEL: {
@@ -409,8 +432,13 @@ static bool largest(Work *w, Cache *cache, PGPlayer p, List x, uint64_t d,
         if (f->node)
           goto fail;
         /* Failed peel: remove the opponent attractor and retry on Y. */
-        attract(w, f->y, f->g, opponent);
-        filter(w, f->y, &f->y);
+        List a = attract(w, f->y, f->g, opponent);
+        if (f->y.v == f->x.v) {
+          if (!remainder_of(w, f->x, a, &f->y))
+            goto fail;
+        } else {
+          filter(w, f->y, &f->y);
+        }
         free(f->g.v);
         f->g = (List){0};
         f->state = f->y.n ? PEEL : DONE;
@@ -436,15 +464,16 @@ static bool largest(Work *w, Cache *cache, PGPlayer p, List x, uint64_t d,
       break;
     }
     case DONE:
-      if (f->node) {
-        free(f->y.v);
-      } else {
-        if (depth > 1 && !remember(cache, f->hash, f->x, f->d, f->k, f->y))
-          goto fail;
-        if (f->y.n)
-          piece = f->y;
-        else
+      if (!f->node && depth > 1 &&
+          !remember(cache, f->hash, f->x, f->d, f->k, f->y, w->queue))
+        goto fail;
+      if (f->node || !f->y.n) {
+        if (f->y.v != f->x.v)
           free(f->y.v);
+      } else if (f->y.v != f->x.v) {
+        piece = f->y;
+      } else if (!copy(&piece, f->y)) {
+        goto fail;
       }
       free(f->g.v);
       depth--;
@@ -461,7 +490,8 @@ fail:
     if (f->t.v != f->g.v)
       free(f->t.v);
     free(f->g.v);
-    free(f->y.v);
+    if (f->y.v != f->x.v)
+      free(f->y.v);
   }
   free(stack);
   return false;
@@ -511,9 +541,15 @@ bool ad_exact_solve(PGGame const *game, PGSet const *domain, ADResult *result,
                     ADExactNumbers *numbers) {
   if (result)
     *result = (ADResult){0};
-  if ((!result && !numbers) || !pg_subgame_is_total(game, domain))
+  if ((!result && !numbers) || !game || game->vertex_count > UINT32_MAX ||
+      !pg_subgame_is_total(game, domain))
     return false;
   size_t n = game->vertex_count;
+  /* Parallel edges count separately in pending. */
+  if (game->edge_count > UINT32_MAX)
+    for (size_t v = 0; v < n; v++)
+      if (game->succ_offsets[v + 1] - game->succ_offsets[v] > UINT32_MAX)
+        return false;
   Work w = {.game = game};
   List full = {0};
   Search search[2] = {0};
@@ -536,7 +572,7 @@ bool ad_exact_solve(PGGame const *game, PGSet const *domain, ADResult *result,
     goto done;
   if (full.n) {
     w.marks = calloc(n, sizeof(*w.marks));
-    w.queue = malloc(full.n * sizeof(*w.queue));
+    w.queue = malloc(n * sizeof(*w.queue));
     for (PGPlayer p = PG_EVEN; p <= PG_ODD; p++)
       search[p].d = d + (d % 2 != p);
     if (!w.marks || !w.queue || !cover(&w, full, search))
