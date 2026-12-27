@@ -1,4 +1,5 @@
 """Minimum index by enumerating the legal children of each decomposition."""
+import bz2
 from functools import cache
 from itertools import combinations
 import json
@@ -11,7 +12,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
 from find_disagreements import game_text, random_game
-from incremental_t import attractor
+from incremental_t import attractor, compact
 from paper_bench.check import shape
 from paper_bench.inputs import read_pg
 
@@ -61,10 +62,13 @@ def main(binary, numbers):
         doc = json.loads(subprocess.check_output([binary, '--algorithm=exact', '--format=json'],
                                                  input=text, text=True, timeout=30))
         assert doc['algorithm'] == 'exact' and doc['complete']
+        d = max(row[0] for row in compact(game))
         expected = []
         for p in (0, 1):
             # pg2adot verifies the partition and both trees before writing JSON.
             index = minimum(game, doc['regions'][p], p)
+            if index:
+                assert doc['trees'][p]['h'] == d + (d % 2 != p), (game, doc, p)
             assert shape(doc['trees'][p])['strahler'] == index, (game, doc, p, index)
             assert doc['metrics']['trees'][p]['strahler'] == index, (game, doc, p, index)
             expected.append(index)
@@ -82,9 +86,16 @@ def main(binary, numbers):
              (0, 1, [4, 3]), (1, 1, [4]), (0, 1, [6, 5])]
     graph, _, _ = read_pg(ROOT / 'tests/games/shave_strahler_three.pg')
     three = [graph[v] for v in range(len(graph))]
-    for game, expected in [(seven, [2, 0]), (three, [3, 1])]:
+    # The isolated high loop reaches its final size at k=1 in either colour.
+    mixed = seven[:3] + [(3, 1, [3])]
+    for game, expected in [(seven, [2, 0]), (mixed, [2, 1]), (three, [3, 1])]:
         assert check(game) == expected
         assert check(dual(game)) == expected[::-1]
+
+    # A preliminary Zielonka solve takes exponential time on recursive ladders.
+    ladder = ROOT / 'jupyter-examples/recursiveladder/recursiveladder-100.gm.bz2'
+    line = subprocess.check_output([numbers], input=bz2.decompress(ladder.read_bytes()), timeout=10)
+    assert line == b'n=500 |W0|=0 |W1|=500 P0=0 P1=2 game=2\n', line
 
     rng = random.Random(217)
     for i in range(120):

@@ -92,16 +92,32 @@ Source: [Oink, TACAS 2018](https://arxiv.org/abs/1801.03859), trivial dominions 
 
 ## Exact Strahler number (`exact`)
 
-Marcin Jurdziński's algorithm first finds both winning regions with Zielonka.
-For each nonempty region it tries bounds `k = 1, 2, …` on the whole game.
+Our change to Marcin Jurdziński's original program is to find the winners
+by covering the active game. We try budgets `k = 1, 2, …` for Even and Odd
+in turn. Each player keeps a separate cache across budgets.
+
+Before searching for a player, remove the opponent's attractor to its
+latest nonempty result in the active game. This attractor lies in the
+opponent's winning region. Its complement traps the opponent, so every
+eligible trap there is also eligible before removal and vice versa.
+Keep the maximum priority of the starting active game (before removing
+the attractor), rounded up to the searching player's parity.
+
 At each level, `peel` removes the top attractor. It then takes the largest
 legal child of index at most `k - 1` and removes its attractor. If no such
 child exists, one child per pass may use the full bound `k`.
 
 If a pass stalls, `largest` removes the opponent's attractor to the remainder
-and tries again. The first bound that recovers the whole winning region is
-its exact Strahler number. Replaying the successful pass gives a minimum
+and tries again. It returns the largest trap for the opponent admitting a
+decomposition within budget. These sets grow with `k` and lie in disjoint
+winning regions. As soon as their sizes sum to the active vertex count,
+even halfway through a round, each set is its player's whole winning region.
+
+The last increase in each size gives the first budget that attained its
+final value. We replay on that region at that budget to build a minimum
 tree. An empty region contributes zero. The game takes the larger number.
+An index-`k` tree needs at least `2^(k-1)` disjoint nonempty leaf games,
+so `1 + floor(log2 n)` rounds suffice for `n > 0` active vertices.
 No host is needed. Worst-case time is exponential.
 
 ## Zielonka: `zielonka`

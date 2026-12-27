@@ -1,5 +1,6 @@
 /* Exact Strahler number. Algorithm and original program by Marcin Jurdziński.
- */
+ * Our change is to find the winners by covering the game with the two
+ * searches, without a preliminary Zielonka solve. */
 #include <stdlib.h>
 #include <string.h>
 
@@ -26,10 +27,6 @@ static bool copy(List *out, List x) {
   return true;
 }
 
-static bool equal(List x, List y) {
-  return x.n == y.n && (!x.n || !memcmp(x.v, y.v, x.n * sizeof(*x.v)));
-}
-
 /* Both lists are sorted and y is a subset of x. */
 static bool difference(List *out, List x, List y) {
   if (!y.n)
@@ -54,7 +51,6 @@ static void add_vertices(PGSet *set, List x) {
 
 typedef struct {
   size_t generation, pending;
-  PGPlayer winner;
 } Mark;
 
 typedef struct {
@@ -138,74 +134,6 @@ static uint64_t maximum(PGGame const *game, List x) {
     if (game->vertices[x.v[i]].priority > d)
       d = game->vertices[x.v[i]].priority;
   return d;
-}
-
-/* Zielonka writes winners into the marks. Tentatively assign the top
- * attractor to p, then overwrite it if the opponent wins below. */
-static bool zielonka(Work *w, List full) {
-  typedef struct {
-    List x;
-    PGPlayer player;
-    bool returning;
-  } Frame;
-  Frame *stack = nullptr;
-  size_t depth = 0, capacity = 0;
-  Frame root = {0};
-  if (!copy(&root.x, full))
-    return false;
-  PUSH_OR(stack, depth, capacity, root, {
-    free(root.x.v);
-    return false;
-  });
-  while (depth) {
-    Frame *f = &stack[depth - 1];
-    if (!f->x.n) {
-      free(f->x.v);
-      depth--;
-      continue;
-    }
-    if (!f->returning) {
-      uint64_t d = maximum(w->game, f->x);
-      f->player = (PGPlayer)(d % 2);
-      f->returning = true;
-      List a = attract(w, f->x, high(w, f->x, d), f->player);
-      for (size_t i = 0; i < a.n; i++)
-        w->marks[a.v[i]].winner = f->player;
-      Frame child = {0};
-      if (!remainder_of(w, f->x, a, &child.x))
-        goto fail;
-      PUSH_OR(stack, depth, capacity, child, {
-        free(child.x.v);
-        goto fail;
-      });
-    } else {
-      PGPlayer opponent = (PGPlayer)(1 - f->player);
-      List target = {.v = w->queue};
-      for (size_t i = 0; i < f->x.n; i++) {
-        size_t v = f->x.v[i];
-        if (w->marks[v].winner == opponent)
-          target.v[target.n++] = v;
-      }
-      if (!target.n) {
-        free(f->x.v);
-        depth--;
-        continue;
-      }
-      List b = attract(w, f->x, target, opponent);
-      for (size_t i = 0; i < b.n; i++)
-        w->marks[b.v[i]].winner = opponent;
-      /* The second recursive call is a tail call. */
-      filter(w, f->x, &f->x);
-      f->returning = false;
-    }
-  }
-  free(stack);
-  return true;
-fail:
-  while (depth)
-    free(stack[--depth].x.v);
-  free(stack);
-  return false;
 }
 
 typedef struct Entry {
@@ -403,8 +331,8 @@ fail:
   return nullptr;
 }
 
-/* largest and decompose use the same peel pass. With a node, replay the
- * successful pass on the winning region and record its children in order. */
+/* Without a node, find the largest eligible trap within budget k. With a
+ * node, replay the successful pass on the winning region to build the tree. */
 static bool largest(Work *w, Cache *cache, PGPlayer p, List x, uint64_t d,
                     size_t k, ADNode *node, List *answer) {
   PGPlayer opponent = (PGPlayer)(1 - p);
@@ -417,8 +345,8 @@ static bool largest(Work *w, Cache *cache, PGPlayer p, List x, uint64_t d,
     Frame *f = &stack[depth - 1];
     switch (f->state) {
     case ENTER:
-      /* Each root budget runs once. Only children look up entries during
-       * replay, and every child has a strictly smaller d. */
+      /* Budget search and certificate replay both bypass the cache at the
+       * root. Only child searches use it. */
       if (depth > 1) {
         f->hash = hash_key(f->x, f->d, f->k);
         Entry const *e = lookup(cache, f->hash, f->x, f->d, f->k);
@@ -539,27 +467,41 @@ fail:
   return false;
 }
 
-static bool minimize(Work *w, Cache *cache, PGPlayer p, List full, List region,
-                     uint64_t d, ADResult *result, size_t *number) {
-  if (!region.n)
-    return true;
-  if (d % 2 != p)
-    d++;
-  /* Index k requires at least 2^(k-1) leaves. */
-  for (size_t leaves = region.n, k = 1; leaves; leaves >>= 1, k++) {
-    List y = {0};
-    if (!largest(w, cache, p, full, d, k, nullptr, &y))
-      return false;
-    bool found = equal(y, region);
-    free(y.v);
-    if (found) {
-      *number = k;
-      if (!result)
+typedef struct {
+  Cache cache;
+  List region;
+  uint64_t d;
+  size_t k;
+} Search;
+
+static bool cover(Work *w, List full, Search search[2]) {
+  /* Index k requires at least 2^(k-1) disjoint nonempty leaves. */
+  for (size_t leaves = full.n, k = 1; leaves; leaves >>= 1, k++) {
+    for (PGPlayer p = PG_EVEN; p <= PG_ODD; p++) {
+      Search *s = &search[p];
+      PGPlayer opponent = (PGPlayer)(1 - p);
+      List known = search[opponent].region;
+      List x = full;
+      if (known.n) {
+        /* The remainder traps the opponent and contains all of p's winners. */
+        List a = attract(w, full, known, opponent);
+        if (!remainder_of(w, full, a, &x))
+          return false;
+      }
+      List y = {0};
+      bool ok = largest(w, &s->cache, p, x, s->d, k, nullptr, &y);
+      if (known.n)
+        free(x.v);
+      if (!ok)
+        return false;
+      /* The sets grow with k. Last growth is first attainment of final size. */
+      if (y.n > s->region.n)
+        s->k = k;
+      free(s->region.v);
+      s->region = y;
+      /* Each set lies in its own winning region, even between turns. */
+      if (search[0].region.n + search[1].region.n == full.n)
         return true;
-      ADNode *root = ad_node_create(p, d, w->game->vertex_count);
-      result->decomposition[p] = root;
-      return root && largest(w, cache, p, region, d, k, root, &y) &&
-             root->strahler == k;
     }
   }
   return false;
@@ -573,7 +515,8 @@ bool ad_exact_solve(PGGame const *game, PGSet const *domain, ADResult *result,
     return false;
   size_t n = game->vertex_count;
   Work w = {.game = game};
-  List full = {0}, region = {0};
+  List full = {0};
+  Search search[2] = {0};
   ADExactNumbers counts = {0};
   bool ok = false;
   if (n > SIZE_MAX / sizeof(*w.marks) || !allocate(&full, n))
@@ -582,6 +525,8 @@ bool ad_exact_solve(PGGame const *game, PGSet const *domain, ADResult *result,
   for (size_t v = 0; v < n; v++)
     if (pg_set_contains(domain, v))
       full.v[full.n++] = v;
+  /* Base both bounds on the maximum priority of the starting active game,
+   * before removing any attractor. */
   uint64_t d = maximum(game, full);
   if (d == UINT64_MAX)
     goto done;
@@ -592,24 +537,23 @@ bool ad_exact_solve(PGGame const *game, PGSet const *domain, ADResult *result,
   if (full.n) {
     w.marks = calloc(n, sizeof(*w.marks));
     w.queue = malloc(full.n * sizeof(*w.queue));
-    if (!w.marks || !w.queue || !allocate(&region, full.n) ||
-        !zielonka(&w, full))
+    for (PGPlayer p = PG_EVEN; p <= PG_ODD; p++)
+      search[p].d = d + (d % 2 != p);
+    if (!w.marks || !w.queue || !cover(&w, full, search))
       goto done;
     for (PGPlayer p = PG_EVEN; p <= PG_ODD; p++) {
-      region.n = 0;
-      for (size_t i = 0; i < full.n; i++) {
-        size_t v = full.v[i];
-        if (w.marks[v].winner == p)
-          region.v[region.n++] = v;
-      }
-      counts.won[p] = region.n;
-      if (result)
-        add_vertices(&result->region[p], region);
-      Cache cache = {0};
-      bool solved =
-          minimize(&w, &cache, p, full, region, d, result, &counts.strahler[p]);
-      clear_cache(&cache);
-      if (!solved)
+      Search *s = &search[p];
+      counts.won[p] = s->region.n;
+      counts.strahler[p] = s->k;
+      if (!result || !s->region.n)
+        continue;
+      add_vertices(&result->region[p], s->region);
+      ADNode *root = ad_node_create(p, s->d, n);
+      result->decomposition[p] = root;
+      List unused = {0};
+      if (!root ||
+          !largest(&w, &s->cache, p, s->region, s->d, s->k, root, &unused) ||
+          root->strahler != s->k)
         goto done;
     }
   }
@@ -620,7 +564,10 @@ done:
   free(w.marks);
   free(w.queue);
   free(full.v);
-  free(region.v);
+  for (PGPlayer p = PG_EVEN; p <= PG_ODD; p++) {
+    free(search[p].region.v);
+    clear_cache(&search[p].cache);
+  }
   if (!ok)
     ad_result_destroy(result);
   return ok;
