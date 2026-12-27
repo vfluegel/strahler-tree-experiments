@@ -116,9 +116,15 @@ with auditwheel on Linux and delocate on macOS, checks their tags and license
 metadata, and smoke-tests each installed wheel in a fresh environment outside
 the checkout. Nothing is uploaded to PyPI.
 
-To release, push a tag `vX.Y.Z` (next: `v0.4.0`). No version file edits are needed.
-CI creates the GitHub release and uploads its assets. Run
-`meson test -C <build-dir> --print-errorlogs` before tagging.
+Before tagging, run `meson test -C <build-dir> --print-errorlogs` locally.
+Then dispatch the release workflow on the branch you plan to tag with
+`dry_run` enabled and `tag` left blank. CI builds, tests, installs and
+packages the commands on both platforms. It skips wheels and notebooks
+and uploads nothing.
+
+Once the dry run passes, push a `vX.Y.Z` tag for the tested commit.
+CI creates the GitHub release and uploads its assets. No version file
+edits are needed.
 
 Meson reads the version from `ci/version.py`: a canonical PEP 440
 `STRAHLER_VERSION` override, then Git tags, then a frozen sdist `VERSION`, then
