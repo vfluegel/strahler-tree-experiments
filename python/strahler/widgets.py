@@ -1,52 +1,22 @@
-"""Offline SVG notebook widgets. Install ``strahler[notebooks]`` to use them.
-
-GameView(game, coordinates=None), TreeView(tree, game_view=None, mode=None),
-and Stepper(trace, coordinates=None). No frontend dependencies or remote URLs.
-"""
+"""Offline SVG views. Install strahler[notebooks] for interactive widgets."""
 
 from html import escape
 import json
-from math import ceil, cos, hypot, isfinite, pi, sin, sqrt
-import re
-import warnings
-from xml.etree import ElementTree as ET
 
 try:
     import anywidget
     import traitlets as t
     from ipywidgets import VBox, HBox, Layout
-except ImportError as error:
-    raise ImportError('Notebook views need: pip install "strahler[notebooks]"') from error
+except ImportError:
+    anywidget = None
+    VBox = object
 
-from . import Node, _tree_json
+from . import _tree_json
+from . import drawing
+from .drawing import _OWNER_STYLES, _ascii, _unpack_data
 from ._widget_state import TraceCursor
 
 __all__ = ['GameView', 'TreeView', 'Stepper']
-
-# A regular, point-up pentagon with the same 40-pixel height as the square.
-_PENTAGON_RADIUS = 40 / (1 + cos(pi / 5))
-_OWNER_STYLES = {
-    '0': dict(player='Even', shape='rect', label='square',
-              attrs=dict(x=-20, y=-20, width=40, height=40)),
-    '1': dict(player='Odd', shape='polygon', label='pentagon', attrs=dict(points=' '.join(
-        f'{_PENTAGON_RADIUS*sin(2*pi*i/5):.6f},{_PENTAGON_RADIUS*(1-cos(2*pi*i/5))-20:.6f}'
-        for i in range(5)))),
-}
-_PART_COLOURS = dict(H='#dbeafe', T='#dcfce7', S='#ffedd5')
-_EDGE_LIMIT = 200
-_VIOLATION_COLOURS = ('#2563eb', '#b45309')
-
-
-def _ascii(text):
-    return text.encode('ascii', 'xmlcharrefreplace').decode('ascii')
-
-
-def _violation_title(layer, violation):
-    return f"{layer['name']}: {violation['condition']} at node {json.dumps(violation['path'], separators=(',', ':'))}"
-
-
-def _violations(view, field, value):
-    return [(layer, v) for layer in view.outlines for v in layer['violations'] if v[field] == value]
 
 
 _CSS = """
@@ -57,6 +27,7 @@ _CSS = """
 .strahler [tabindex]:focus-visible { outline: 3px solid #2563eb; }
 .strahler svg { min-width: 300px; max-width: 100%; }
 .strahler text { fill: #182538; font: 12px system-ui, sans-serif; }
+.strahler .compact text { font: 14px "Noto Sans Mono", monospace; }
 .strahler pre { white-space: pre-wrap; max-height: 240px; overflow: auto; }
 .strahler .current { background: #fef08a; } .strahler .badge { padding: 6px; border-left: 5px solid #b45309; }
 .strahler .ok { border-color: #15803d; } .strahler .timeline { width: 100%; height: 36px; }
@@ -113,28 +84,21 @@ function vertex(model, v, svg, painters) {
   if (model.get('kind') === 'game') interactive(group, `Select vertex ${description}`, () => { model.set('selected',v.id); model.save_changes(); });
   else group.setAttribute('pointer-events','none');
 }
-function gameEdges(svg, vertices, edges, markerID, colour, title=null, width=1) {
-  if (!edges.length) return;
-  const defs = svgElement('defs', {}, svg);
-  const marker = svgElement('marker', {id:markerID,viewBox:'0 0 10 10',refX:9,refY:5,markerWidth:6,markerHeight:6,orient:'auto-start-reverse'}, defs);
-  svgElement('path', {d:'M 0 0 L 10 5 L 0 10 z',fill:colour}, marker);
-  const points = new Map(vertices.map(v => [v.id,v.xy]));
-  for (const [a,b] of edges) {
-    const [x,y] = points.get(a), [u,v] = points.get(b), dx = u-x, dy = v-y;
-    const len = Math.hypot(dx,dy) || 1, r = 29;
-    const path = a === b ? `M ${x-14} ${y-20} C ${x-48} ${y-46} ${x+48} ${y-46} ${x+14} ${y-20}` :
-      `M ${x+dx*r/len} ${y+dy*r/len} Q ${(x+u)/2-dy*.12} ${(y+v)/2+dx*.12} ${u-dx*r/len} ${v-dy*r/len}`;
-    const edge = svgElement('path', {d:path,fill:'none',stroke:colour,'stroke-width':width,'marker-end':`url(#${markerID})`}, svg);
+function gameEdges(svg, paths, colour, title=null, width=1) {
+  for (const [d,points] of paths) {
+    const edge = svgElement('path', {d,fill:'none',stroke:colour,'stroke-width':width},svg);
+    svgElement('polygon',{points,fill:colour,'pointer-events':'none'},svg);
     if(title)svgElement('title',{},edge).textContent=title;
     else edge.setAttribute('pointer-events','none');
   }
 }
 function game(model, el) {
   const d = model.get('data'), painters = [];
-  const svg = svgElement('svg', {viewBox:'0 0 800 520',role:'group','aria-label':'Parity game. Squares Even, pentagons Odd.'}, el);
-  gameEdges(svg,d.vertices,d.edges,'arrow-'+model.model_id,'#64748b');
+  const svg = svgElement('svg', {viewBox:[...d.origin,...d.size].join(' '),role:'group','aria-label':'Parity game. Squares Even, pentagons Odd.'}, el);
+  gameEdges(svg,d.paths,'#64748b');
   for (const [i,layer] of model.get('outlines').entries()) for (const v of layer.violations) if(v.edge) {
-    gameEdges(svg,d.vertices,[v.edge],`violation-${model.model_id}-${i}`,layer.colour,violationTitle(layer,v),5-i*2);
+    const index = d.edges.findIndex(([a,b]) => a === v.edge[0] && b === v.edge[1]);
+    gameEdges(svg,[d.paths[index]],layer.colour,violationTitle(layer,v),5-i*2);
   }
   for (const v of d.vertices) vertex(model,v,svg,painters);
   const legend = element('div','Square: Even · Pentagon: Odd · ',el);
@@ -147,12 +111,12 @@ function widgetData(model) {
   return typeof data === 'string' ? JSON.parse(data) : data;
 }
 function tree(model, el) {
-  const select = element('select', null, el), painters = [];
+  const root = widgetData(model), painters = [];
+  const select = element('select', null, el);
   select.setAttribute('aria-label', 'Tree layout');
-  for (const value of ['squares', 'tree']) { const o = element('option', value === 'squares' ? 'Nested squares' : 'Node-link tree', select); o.value = value; }
+  for (const value of root?.occupied === undefined ? ['squares', 'tree'] : ['tree']) { const o = element('option', value === 'squares' ? 'Nested squares' : 'Node-link tree', select); o.value = value; }
   select.value = model.get('mode');
   select.onchange = () => { model.set('mode', select.value); model.save_changes(); };
-  const root = widgetData(model);
   if (!root) { element('p', '∅ — empty tree', el); return () => {}; }
   const hover = (e, n) => {
     e.setAttribute('data-path', JSON.stringify(n.path));
@@ -175,12 +139,19 @@ function tree(model, el) {
     painters.push(() => {
       const hot = JSON.stringify(model.get('hovered_path')) === JSON.stringify(n.path);
       const selected = JSON.stringify(model.get('selected')) === JSON.stringify(n.path);
-      rect.setAttribute('stroke',hot ? '#c026d3' : selected ? '#dc2626' : '#64748b');
+      rect.setAttribute('stroke',hot ? '#c026d3' : selected ? '#dc2626' : compact ? 'none' : '#64748b');
       rect.setAttribute('stroke-width',hot || selected ? 4 : 1);
     });
   };
-  const [width,height] = root.extent[select.value];
-  const svg = svgElement('svg', {viewBox:`0 0 ${width} ${height}`,role:'group','aria-label':select.value === 'squares' ? 'Nested squares. Squares Even, pentagons Odd.' : 'Ordered tree'},el);
+  const compact = select.value === 'tree' && root.compact;
+  if (compact && !root.marks) {
+    model.send({command:'preview'});
+    return () => {};
+  }
+  const graph = select.value === 'squares' && model.get('edges') && root.game.paths ? root.game : null;
+  const [width,height] = graph ? graph.size : root.extent[compact ? 'compact' : select.value];
+  const origin = graph ? graph.origin : compact ? root.origin : [0,0];
+  const svg = svgElement('svg', {viewBox:[...origin,width,height].join(' '),role:'group','aria-label':select.value === 'squares' ? 'Nested squares. Squares Even, pentagons Odd.' : root.description || 'Ordered tree'},el);
   if (root.counts) {
     svg.style.minWidth = width + 'px';
     if (select.value === 'squares') svg.setAttribute('aria-label', 'Nested H/T/S vertex counts');
@@ -205,9 +176,24 @@ function tree(model, el) {
       outline(outer,n,{x,y,width:w,height:h,fill:'none','pointer-events':'none'});
       svgElement('title',{},outer).textContent = n.label + violations(model,'path',n.path).map(([l,v])=>' · '+violationTitle(l,v)).join('');
     }
-    if (model.get('edges') && root.game.edges.length <= root.edge_limit) gameEdges(svg,root.game.vertices,root.game.edges,'arrow-'+model.model_id,'#94a3b8');
+    if (graph) gameEdges(svg,graph.paths,'#94a3b8');
     for (const v of root.game.vertices) vertex(model,v,svg,painters);
-    if (!root.counts) svgElement('text',{x:5,y:height-8},svg).textContent = 'Square: Even · Pentagon: Odd';
+    if (!root.counts) svgElement('text',{x:5,y:origin[1]+height-8},svg).textContent = 'Square: Even · Pentagon: Odd';
+  } else if (compact) {
+    svg.setAttribute('class','compact');
+    svg.style.minWidth = width + 'px';
+    const stack = [root];
+    while (stack.length) {
+      const n = stack.pop(), [x,y] = n.point;
+      for (let i=n.children.length-1;i>=0;i--) stack.push(n.children[i]);
+      const g = svgElement('g',{},svg); hover(g,n);
+      for (const [tag,attrs,text] of n.marks) {
+        const mark = svgElement(tag,attrs,g);
+        if (text !== null) mark.textContent = text;
+      }
+      outline(g,n,{x:x-8,y:y-8,width:16,height:16,fill:'transparent'});
+      svgElement('title',{},g).textContent = n.label + (n.rank ? ' '+JSON.stringify(n.rank) : '');
+    }
   } else {
     const stack = [[root, root.children.values()]];
     while (stack.length) {
@@ -221,7 +207,8 @@ function tree(model, el) {
       }
       stack.pop();
       const g = svgElement('g',{},svg); hover(g,n);
-      outline(g,n,{x:x-58,y:y-17,width:116,height:34,rx:5,fill:'#dbeafe'});
+      const width = n.box_width || 116;
+      outline(g,n,{x:x-Math.floor(width/2),y:y-17,width,height:34,rx:5,fill:'#dbeafe'});
       svgElement('text',{x,y:y+4,'text-anchor':'middle','pointer-events':'none'},g).textContent = n.label;
       svgElement('title',{},g).textContent = (n.counts ? n.label : `${n.label}: ${n.vertices.join(', ')}`) + violations(model,'path',n.path).map(([l,v])=>' · '+violationTitle(l,v)).join('');
     }
@@ -301,185 +288,6 @@ export default { render({model,el}) {
 """
 
 
-def _svg(parent, tag, attrs=None, text=None):
-    element = ET.SubElement(parent, tag, {k: str(v) for k, v in (attrs or {}).items()})
-    if text is not None:
-        element.text = str(text)
-    return element
-
-
-def _svg_root(width, height, label):
-    return ET.Element('svg', xmlns='http://www.w3.org/2000/svg',
-                      viewBox=f'0 0 {width} {height}', width=str(width), height=str(height),
-                      role='img', attrib={'aria-label': label, 'fill': '#182538',
-                      'style': 'max-width:100%;height:auto;background:white;font:12px system-ui,sans-serif'})
-
-
-def _serialize_svg(svg):
-    # ElementTree's writer recurses into nested square groups.
-    pieces = []
-    stack = [svg]
-    while stack:
-        item = stack.pop()
-        if isinstance(item, str):
-            pieces.append(item)
-        elif item.tag in ('svg', 'g') and len(item):
-            closing = f'</{item.tag}>'
-            empty = ET.Element(item.tag, item.attrib)
-            pieces.append(ET.tostring(empty, encoding='unicode', short_empty_elements=False).removesuffix(closing))
-            stack.append(closing)
-            stack.extend(reversed(item))
-        else:
-            pieces.append(ET.tostring(item, encoding='unicode'))
-    return ''.join(pieces)
-
-
-def _svg_colour(colour):
-    # SVG paint URLs could fetch external content; accept only plain colours.
-    return colour if isinstance(colour, str) and re.fullmatch(
-        r'#[\da-fA-F]{3,8}|[a-zA-Z]+|(?:rgb|hsl)a?\([\d.% ,+-]+\)', colour) else '#fff'
-
-
-def _tree_layout(tree, game=None, aggregate=False):
-    """Shared geometry for the live JS renderer and the static SVG fallback."""
-    nodes = _layout_nodes(tree)
-    if not nodes:
-        return None
-    root = nodes[0]
-    depth = max(len(n['path']) for n in nodes)
-    leaf = 0
-    for n in nodes:
-        if not n['children']:
-            leaf += 1
-            n['xy'] = [leaf * 130, 35 + len(n['path']) * 85]
-
-    def region_size(n, part):
-        count = len(n[part])
-        if aggregate:
-            return 28 + 7 * (len(str(count)) + len(n['name'])), 24
-        columns = max(1, ceil(sqrt(count)))
-        return max(48, len(n['name']) * 8 + 24, columns * 64 if count else 0), 24 + ceil(count / columns) * 64
-
-    for n in reversed(nodes):
-        children = n['children']
-        sizes = [c['box'][2:] for c in children]
-        if children:
-            x = sum(c['xy'][0] for c in children) / len(children)
-            n['xy'] = [x, 35 + len(n['path']) * 85]
-        vertices = n['vertices']
-        for child in children:
-            vertices.update(child['vertices'])
-        n['vertices'] = sorted(vertices)
-        if aggregate:
-            n['counts'] = {p: len(n[p]) for p in 'HTS'}
-        n['regions'] = {p: [0, 0, *region_size(n, p)] for p in 'HTS'}
-        hw, hh = n['regions']['H'][2:]
-        tw, th = n['regions']['T'][2:]
-        sw, sh = n['regions']['S'][2:]
-        width = max(hw, tw, sum(w for w, h in sizes)) + sw
-        height = max(hh + th + max((h for w, h in sizes), default=0), sh)
-        n['box'] = [0, 0, width, height]
-    width, height = root['box'][2:]
-    root['box'] = [5, 5, width, height]
-    vertices = []
-    for n in nodes:
-        x, y, w, h = n['box']
-        sw = n['regions']['S'][2]
-        left = w - sw
-        hh, th = (n['regions'][p][3] for p in 'HT')
-        if not n['children']:
-            th = h - hh
-        n['regions'] = dict(H=[x, y, left, hh], T=[x, y+hh, left, th],
-                            S=[x+left, y, sw, h])
-        for part in (() if aggregate else 'HTS'):
-            rx, ry, rw, rh = n['regions'][part]
-            columns = max(1, ceil(sqrt(len(n[part]))))
-            for i, v in enumerate(n[part]):
-                vertices.append(dict(id=v, name=game.names.get(v) if game else None,
-                    owner=game.owner.get(v) if game else None,
-                    priority=game.priority.get(v) if game else None,
-                    path=n['path'], part=part,
-                    xy=[rx + (i % columns + .5) * rw / columns, ry + 50 + (i // columns) * 64]))
-        child_x = x
-        for i, child in enumerate(n['children']):
-            cw = child['box'][2] if i < len(n['children']) - 1 else x + left - child_x
-            child['box'] = [child_x, y+hh+th, cw, h-hh-th]
-            child_x += cw
-
-    ids = {v['id'] for v in vertices}
-    root['game'] = dict(vertices=vertices, edges=[list(edge) for edge in game.edges
-                        if set(edge) <= ids] if game else [])
-    root['colours'] = _PART_COLOURS
-    root['edge_limit'] = _EDGE_LIMIT
-    root['default_mode'] = ('squares' if root['decomposition'] and
-                            len(root['vertices']) <= 40 and depth <= 4 else 'tree')
-    root['extent'] = dict(squares=[width + 10, height + 34],
-                          tree=[max(300, (leaf + 1)*130), 100 + depth*85])
-    return root
-
-
-def _vertex_attrs(view, vertex):
-    fill = '#fff'
-    for layer in view.highlights:
-        if vertex in layer['vertices']:
-            fill = layer['colour']
-    hot = vertex in view.hovered
-    selected = view.kind == 'game' and view.selected == vertex
-    return dict(fill=_svg_colour(fill), stroke='#c026d3' if hot else '#dc2626' if selected else '#182538',
-                **{'stroke-width': 4 if hot or selected else 1.5})
-
-
-def _svg_vertex(svg, vertex, view):
-    x, y = vertex['xy']
-    group = _svg(svg, 'g', {'data-vertex': vertex['id']})
-    style = _OWNER_STYLES.get(str(vertex['owner']))
-    name = vertex['name'] or str(vertex['id'])
-    if style:
-        _svg(group, style['shape'], dict(style['attrs'], transform=f'translate({x} {y})',
-                                        **_vertex_attrs(view, vertex['id'])))
-        for i, (layer, violation) in enumerate(_violations(view, 'vertex', vertex['id'])):
-            ring = _svg(group, style['shape'], dict(style['attrs'],
-                        transform=f'translate({x} {y}) scale({1.18+i*.15})', fill='none',
-                        stroke=layer['colour'], **{'stroke-width': 3}))
-            _svg(ring, 'title', text=_violation_title(layer, violation))
-        _svg(group, 'text', {'x': x, 'y': y+4, 'text-anchor': 'middle'}, vertex['priority'])
-        _svg(group, 'text', {'x': x, 'y': y+31, 'text-anchor': 'middle'}, name)
-        description = f"{name}: priority {vertex['priority']}, {style['player']} ({style['label']})"
-    else:
-        _svg(group, 'text', {'x': x, 'y': y+4, 'text-anchor': 'middle'}, name)
-        description = f'Vertex {name}; game metadata unavailable'
-    description += ''.join(' · ' + _violation_title(l, v) for l, v in _violations(view, 'vertex', vertex['id']))
-    _svg(group, 'title', text=description)
-
-
-def _svg_edges(svg, vertices, edges, marker_id, colour, title=None, width=1):
-    if not edges:
-        return
-    marker = _svg(_svg(svg, 'defs'), 'marker', dict(id=marker_id, viewBox='0 0 10 10', refX=9, refY=5,
-                  markerWidth=6, markerHeight=6, orient='auto-start-reverse'))
-    _svg(marker, 'path', dict(d='M 0 0 L 10 5 L 0 10 z', fill=colour))
-    points = {v['id']: v['xy'] for v in vertices}
-    for a, b in edges:
-        x, y = points[a]
-        u, v = points[b]
-        dx, dy = u-x, v-y
-        length = hypot(dx, dy) or 1
-        path = (f'M {x-14} {y-20} C {x-48} {y-46} {x+48} {y-46} {x+14} {y-20}'
-                if a == b else f'M {x+dx*29/length} {y+dy*29/length} '
-                f'Q {(x+u)/2-dy*.12} {(y+v)/2+dx*.12} {u-dx*29/length} {v-dy*29/length}')
-        edge = _svg(svg, 'path', {'d': path, 'fill': 'none', 'stroke': colour,
-                          'stroke-width': width, 'marker-end': f'url(#{marker_id})'})
-        if title:
-            _svg(edge, 'title', text=title)
-        else:
-            edge.set('pointer-events', 'none')
-
-
-def _check_vertex_ids(vertices):
-    # shortcut: JS numbers have 53-bit precision; use string IDs if larger games need them.
-    if any(abs(v) > 2**53 - 1 for v in vertices):
-        raise ValueError('SVG views require vertex IDs at most 2**53 - 1; renumber this game')
-
 def _wire_data(value, widget):
     # The comm buffer scanner recursively visits dicts and lists.
     if value and (widget.kind == 'tree' or 'result' in value.get('event', {})):
@@ -487,293 +295,79 @@ def _wire_data(value, widget):
     return value
 
 
-def _unpack_data(value, widget=None):
-    return _tree_json.loads(value) if isinstance(value, str) else value
+if anywidget is None:
+    GameView, TreeView = drawing.GameView, drawing.TreeView
+else:
+    class _View(drawing._Drawing, anywidget.AnyWidget):
+        # Traitlets owns state initialization in the live views.
+        __init__ = anywidget.AnyWidget.__init__
+        _esm = _ESM
+        _css = _CSS
+        kind = t.Unicode().tag(sync=True)
+        data = t.Any(allow_none=True).tag(sync=True, to_json=_wire_data, from_json=_unpack_data)
+        hovered = t.List(t.Int()).tag(sync=True)
+        highlights = t.List(t.Dict()).tag(sync=True)
+        outlines = t.List(t.Dict()).tag(sync=True)
+        selected = t.Any(allow_none=True).tag(sync=True)
+        mode = t.Enum(['squares', 'tree', 'boxes'], default_value='squares').tag(sync=True)
+        edges = t.Bool(True).tag(sync=True)
+        hovered_path = t.Any(allow_none=True).tag(sync=True)
+        owner_styles = t.Dict(_OWNER_STYLES).tag(sync=True)
+        next_kind = t.Unicode('call').tag(sync=True)
 
+        @t.validate('mode')
+        def _validate_mode(self, proposal):
+            return drawing._mode(proposal['value'], self.kind == 'tree' and self._options['occupied'] is not None)
 
-class _View(anywidget.AnyWidget):
-    _esm = _ESM
-    _css = _CSS
-    kind = t.Unicode().tag(sync=True)
-    data = t.Any(allow_none=True).tag(sync=True, to_json=_wire_data, from_json=_unpack_data)
-    hovered = t.List(t.Int()).tag(sync=True)
-    highlights = t.List(t.Dict()).tag(sync=True)
-    outlines = t.List(t.Dict()).tag(sync=True)
-    selected = t.Any(allow_none=True).tag(sync=True)
-    mode = t.Enum(['squares', 'tree', 'boxes'], default_value='squares').tag(sync=True)
-    edges = t.Bool(True).tag(sync=True)
-    hovered_path = t.Any(allow_none=True).tag(sync=True)
-    owner_styles = t.Dict(_OWNER_STYLES).tag(sync=True)
-    next_kind = t.Unicode('call').tag(sync=True)
+        def _repr_mimebundle_(self, **kwargs):
+            bundle = super()._repr_mimebundle_(**kwargs)
+            if bundle is None:
+                return None
+            data = bundle[0] if isinstance(bundle, tuple) else bundle
+            if self.kind in ('game', 'tree'):
+                data.update({'image/svg+xml': self._static_svg(),
+                             'text/plain': 'Parity game' if self.kind == 'game' else 'Ordered tree'})
+            return bundle
 
-    def show_check(self, verdict, player, path=()):
-        """Replace one player's AD violation outlines; a successful check clears them."""
-        if player not in (0, 1):
-            raise ValueError('player must be 0 or 1')
-        layer = dict(player=player, name=('Even', 'Odd')[player] + ' AD violation',
-                     colour=_VIOLATION_COLOURS[player], violations=[
-                         dict(condition=v.condition.name, path=list(path + v.path),
-                              vertex=v.vertex, edge=None if v.edge is None else list(v.edge))
-                         for v in verdict.violations])
-        self.outlines = [l for l in self.outlines if l['player'] != player] + ([layer] if layer['violations'] else [])
+    class GameView(drawing.GameView, _View):
+        """Interactive parity game."""
 
-    def _repr_mimebundle_(self, **kwargs):
-        bundle = super()._repr_mimebundle_(**kwargs)
-        if bundle is None:
-            return None
-        data = bundle[0] if isinstance(bundle, tuple) else bundle
-        if self.kind in ('game', 'tree'):
-            data.update({'image/svg+xml': self._static_svg(),
-                         'text/plain': 'Parity game' if self.kind == 'game' else 'Ordered tree'})
-        return bundle
+    class TreeView(drawing.TreeView, _View):
+        """Interactive tree with linked selection and hover."""
 
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            self._links = []
+            self.observe(self._hover, names='hovered')
+            self.observe(self._remember_mode, names='mode')
+            self.on_msg(self._preview_requested)
+            if self.game_view is not None:
+                self._links.append(t.dlink((self.game_view, 'highlights'), (self, 'highlights')))
 
-class GameView(_View):
-    """Parity game; coordinates map external IDs to (x, y), scaled to the view.
+        def _preview_requested(self, widget, message, buffers):
+            if message.get('command') == 'preview':
+                self.data = self._layout('tree')
 
-    The default deterministic layout groups vertices by input priority.
-    ``highlight(vertices, colour, name)`` replaces a named highlight layer.
-    ``selected`` is the clicked external vertex ID (or None).
-    """
+        def _remember_mode(self, change):
+            if not self._choosing_mode:
+                self._auto_mode = False
 
-    def __init__(self, game, coordinates=None, **kwargs):
-        self.game = game
-        vertices = game.vertices
-        _check_vertex_ids(vertices)
-        if coordinates is None:
-            levels = sorted(set(game.priority.values()), reverse=True)
-            coordinates = {}
-            for row, priority in enumerate(levels):
-                group = [v for v in vertices if game.priority[v] == priority]
-                for col, v in enumerate(group):
-                    coordinates[v] = (col * 2 - len(group) + 1, row * 2)
-        if set(coordinates) != set(vertices):
-            raise ValueError('coordinates must contain every external vertex ID exactly once')
-        if any(len(xy) != 2 or not all(isfinite(x) for x in xy) for xy in coordinates.values()):
-            raise ValueError('coordinates must be finite (x, y) pairs')
-        xs = [xy[0] for xy in coordinates.values()] or [0]
-        ys = [xy[1] for xy in coordinates.values()] or [0]
-        def scale(value, values, extent):
-            return 60 + (value - min(values)) / (max(values) - min(values) or 1) * extent
-        data = dict(vertices=[dict(id=v, name=game.names[v], priority=game.priority[v],
-                                  owner=game.owner[v], xy=[scale(coordinates[v][0], xs, 680),
-                                                         scale(coordinates[v][1], ys, 360)])
-                              for v in vertices], edges=game.edges)
-        super().__init__(kind='game', data=data, **kwargs)
+        def link(self, other):
+            """Link hover and selected paths; both views must show the same tree."""
+            self._links.extend(t.link((self, field), (other, field))
+                               for field in ('hovered', 'hovered_path', 'selected'))
+            return other
 
-    def highlight(self, vertices, colour='#bfdbfe', name='selection'):
-        vertices = sorted(set(vertices))
-        if not set(vertices) <= set(self.game.vertices):
-            raise ValueError('highlight contains an unknown vertex')
-        self.highlights = [s for s in self.highlights if s['name'] != name] + [
-            dict(name=name, vertices=vertices, colour=colour)]
+        def close(self):
+            for link in getattr(self, '_links', []):
+                link.unlink()
+            self._links = []
+            super().close()
 
-    def _static_svg(self):
-        svg = _svg_root(800, 520, 'Parity game. Squares Even, pentagons Odd.')
-        _svg_edges(svg, self.data['vertices'], self.data['edges'], 'strahler-arrow-game', '#64748b')
-        for i, layer in enumerate(self.outlines):
-            for v in layer['violations']:
-                if v['edge'] is not None:
-                    _svg_edges(svg, self.data['vertices'], [v['edge']], f'strahler-violation-{i}',
-                               layer['colour'], _violation_title(layer, v), 5-i*2)
-        for vertex in self.data['vertices']:
-            _svg_vertex(svg, vertex, self)
-        _svg(svg, 'text', dict(x=8, y=490), 'Square: Even · Pentagon: Odd')
-        x = 8
-        for layer in self.highlights:
-            width = len(layer['name']) * 8 + 12
-            _svg(svg, 'rect', dict(x=x, y=496, width=width, height=20, fill=_svg_colour(layer['colour'])))
-            _svg(svg, 'text', dict(x=x+4, y=510), layer['name'])
-            x += width + 4
-        for layer in self.outlines:
-            _svg(svg, 'text', dict(x=x, y=484, fill=layer['colour']), layer['name'])
-            x += len(layer['name']) * 8 + 12
-        return _ascii(ET.tostring(svg, encoding='unicode'))
+        def _hover(self, change):
+            if self.game_view is not None:
+                self.game_view.hovered = change['new']
 
-
-def _layout_nodes(tree):
-    """Normalize widget inputs in preorder, retaining original child indices."""
-    nodes = []
-    ancestors = set()
-    stack = [(tree, (), None, [])]
-    while stack:
-        tree, path, label, siblings = stack.pop()
-        if siblings is None:
-            ancestors.remove(id(tree))
-            continue
-        if isinstance(tree, Node):
-            tree = tree.to_dict()
-        if isinstance(tree, str):
-            tree = _tree_json.loads(tree)
-        if tree is None:
-            continue
-        if id(tree) in ancestors:
-            raise ValueError('Circular tree')
-        ancestors.add(id(tree))
-        stack.append((tree, path, label, None))
-        if 'schema' in tree or ('tree' in tree and 'children' not in tree):
-            stack.append((tree['tree'], path, label, siblings))
-            continue
-        name = 'ε' + ''.join(str(i + 1) for i in path)
-        label = tree.get('label', label)
-        if label is None:
-            label = name + (f" (h={tree['h']})" if 'h' in tree else '')
-        vertices = set(tree.get('vertices') or ())
-        for part in 'HTS':
-            vertices.update(tree.get(part, ()))
-        children = []
-        node = dict(label=label or 'ε', name=name, path=list(path), vertices=vertices,
-                    children=children, decomposition=tree.get('decomposition', any(p in tree for p in 'HTS')),
-                    **{p: sorted(tree.get(p, ())) for p in 'HTS'})
-        nodes.append(node)
-        siblings.append(node)
-        source = tree.get('children', ())
-        for i in reversed(range(len(source))):
-            child = source[i]
-            child_label = None
-            if child is not None and 'node' in child:
-                child_label, child = child['label'], child['node']
-            stack.append((child, path + (i,), child_label, children))
-    return nodes
-
-
-class TreeView(_View):
-    """H/T/S Node/dict, genstree document, or progress-measure prefix tree.
-
-    Decompositions with at most 40 vertices and depth 4 (root depth 0) default
-    to ``squares``; other trees use ``tree``. Assign ``tree`` to refresh.
-    With ``aggregate=True``, each H/T/S block shows its vertex count.
-    Pass a GameView or ``game=`` for vertex shapes, priorities, and game edges.
-    ``edges=False`` hides arrows; squares omit them above 200 visible edges.
-    ``link(other)`` shares hover and selection for two views of the same tree.
-    ``selected`` and ``hovered_path`` are zero-based child-index paths.
-    """
-
-    def __init__(self, tree=None, game_view=None, mode=None, *, game=None, edges=True, aggregate=False, **kwargs):
-        self.game_view = game_view
-        self._game = game_view.game if game_view is not None else game
-        if self._game is not None:
-            _check_vertex_ids(self._game.vertices)
-        self._auto_mode = mode is None
-        self._aggregate = aggregate
-        self._choosing_mode = False
-        self._links = []
-        data = _tree_layout(tree, self._game, aggregate)
-        super().__init__(kind='tree', data=data, edges=edges,
-                         mode=mode or (data['default_mode'] if data else 'squares'), **kwargs)
-        self.observe(self._hover, names='hovered')
-        self.observe(self._remember_mode, names='mode')
-        if game_view is not None:
-            self._links.append(t.dlink((game_view, 'highlights'), (self, 'highlights')))
-
-    @t.validate('mode')
-    def _validate_mode(self, proposal):
-        if proposal['value'] == 'boxes':
-            warnings.warn("mode='boxes' is deprecated; use mode='squares'", DeprecationWarning, stacklevel=3)
-            return 'squares'
-        return proposal['value']
-
-    def _remember_mode(self, change):
-        if not self._choosing_mode:
-            self._auto_mode = False
-
-    @property
-    def tree(self):
-        return self.data
-
-    @tree.setter
-    def tree(self, value):
-        self.hovered_path = None
-        self.hovered = []
-        self.data = _tree_layout(value, self._game, self._aggregate)
-        if self._auto_mode:
-            self._choosing_mode = True
-            self.mode = self.data['default_mode'] if self.data else 'squares'
-            self._choosing_mode = False
-
-    def link(self, other):
-        """Link hover and selected paths; both views must show the same tree."""
-        self._links.extend(t.link((self, field), (other, field))
-                           for field in ('hovered', 'hovered_path', 'selected'))
-        return other
-
-    def close(self):
-        for link in getattr(self, '_links', []):
-            link.unlink()
-        self._links = []
-        super().close()
-
-    def _hover(self, change):
-        if self.game_view is not None:
-            self.game_view.hovered = change['new']
-
-    def _static_svg(self):
-        data = _unpack_data(self.data)
-        if data is None:
-            svg = _svg_root(300, 40, 'Empty tree')
-            _svg(svg, 'text', dict(x=8, y=24), '∅ — empty tree')
-        else:
-            svg = _svg_root(*data['extent'][self.mode],
-                            'Nested squares. Squares Even, pentagons Odd.' if self.mode == 'squares' else 'Ordered tree')
-            aggregate = 'counts' in data
-            if aggregate:
-                svg.set('style', svg.get('style') + f";min-width:{svg.get('width')}px")
-                if self.mode == 'squares':
-                    svg.set('aria-label', 'Nested H/T/S vertex counts')
-
-            def outline(group, n, attrs):
-                hot = self.hovered_path == n['path']
-                selected = self.selected == n['path']
-                for layer, violation in _violations(self, 'path', n['path']):
-                    ring = _svg(group, 'rect', dict(attrs, fill='none', stroke=layer['colour'], **{'stroke-width': 7}))
-                    _svg(ring, 'title', text=_violation_title(layer, violation))
-                _svg(group, 'rect', dict(attrs, stroke='#c026d3' if hot else '#dc2626' if selected else '#64748b',
-                     **{'data-node-outline': json.dumps(n['path'], separators=(',', ':')),
-                        'stroke-width': 4 if hot or selected else 1}))
-
-            if self.mode == 'squares':
-                stack = [(data, svg)]
-                while stack:
-                    n, parent = stack.pop()
-                    group = _svg(parent, 'g', {'data-path': json.dumps(n['path'], separators=(',', ':'))})
-                    for part in 'HTS':
-                        x, y, w, h = n['regions'][part]
-                        _svg(group, 'rect', dict(x=x, y=y, width=w, height=h,
-                            fill=_PART_COLOURS[part], stroke='#64748b', **{'class': f'part-{part}'}))
-                        text = f"{part} {n['counts'][part]}" if aggregate else part
-                        label = _svg(group, 'text', {'x': x+5, 'y': y+16, 'pointer-events': 'none'}, text)
-                        _svg(label, 'tspan', {'baseline-shift': 'super', 'font-size': 9}, n['name'])
-                    if n['children']:
-                        children = _svg(group, 'g')
-                        stack.extend((child, children) for child in reversed(n['children']))
-                    x, y, w, h = n['box']
-                    outline(group, n, dict(x=x, y=y, width=w, height=h, fill='none', **{'pointer-events': 'none'}))
-                    _svg(group, 'title', text=n['label'] + ''.join(' · ' + _violation_title(l, v) for l, v in _violations(self, 'path', n['path'])))
-                graph = data['game']
-                if self.edges and len(graph['edges']) <= _EDGE_LIMIT:
-                    _svg_edges(svg, graph['vertices'], graph['edges'], 'strahler-arrow-squares', '#94a3b8')
-                for vertex in graph['vertices']:
-                    _svg_vertex(svg, vertex, self)
-                if not aggregate:
-                    _svg(svg, 'text', dict(x=5, y=data['extent']['squares'][1]-8), 'Square: Even · Pentagon: Odd')
-            else:
-                stack = [(data, iter(data['children']))]
-                while stack:
-                    n, children = stack[-1]
-                    x, y = n['xy']
-                    child = next(children, None)
-                    if child is not None:
-                        u, v = child['xy']
-                        _svg(svg, 'line', dict(x1=x, y1=y, x2=u, y2=v, stroke='#94a3b8'))
-                        stack.append((child, iter(child['children'])))
-                        continue
-                    stack.pop()
-                    group = _svg(svg, 'g', {'data-path': json.dumps(n['path'], separators=(',', ':'))})
-                    outline(group, n, dict(x=x-58, y=y-17, width=116, height=34, rx=5, fill='#dbeafe'))
-                    _svg(group, 'text', {'x': x, 'y': y+4, 'text-anchor': 'middle', 'pointer-events': 'none'}, n['label'])
-                    title = n['label'] if aggregate else f"{n['label']}: {', '.join(map(str, n['vertices']))}"
-                    _svg(group, 'title', text=title + ''.join(' · ' + _violation_title(l, v) for l, v in _violations(self, 'path', n['path'])))
-        return _ascii(_serialize_svg(svg))
 
 _PLAIN = [
     'McNZEven(G, h, ε, ω)  [McNZOdd exchanges players]',
@@ -880,6 +474,8 @@ class Stepper(VBox):
     """
 
     def __init__(self, run, coordinates=None, checkpoint_interval=None, **kwargs):
+        if anywidget is None:
+            raise ImportError('Stepper needs: pip install "strahler[notebooks]"')
         self.run = run
         self.cursor = TraceCursor(run, checkpoint_interval)
         self.game_view = GameView(run.game, coordinates)

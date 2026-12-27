@@ -114,7 +114,7 @@ function visit(e) {
     const id=e.attrs['data-vertex'] ?? e.attrs['data-path'];
     groups.push([id,e.children.filter(c=>['rect','polygon','text'].includes(c.tag)).map(c=>[c.tag,c.attrs,c.textContent??''])]);
   }
-  if(e.tag==='line' || e.tag==='path' && e.attrs['marker-end']) edges.push([e.tag,e.attrs]);
+  if(['line','path'].includes(e.tag) || e.tag==='polygon' && !e.attrs.transform) edges.push([e.tag,e.attrs]);
   e.children.forEach(visit);
 }
 visit(el);
@@ -138,7 +138,7 @@ console.log(JSON.stringify({groups,edges,viewBox}));
             if key is not None:
                 groups.append([key, [[e.tag.split('}')[-1], e.attrib, ''.join(e.itertext())] for e in element
                                      if e.tag.split('}')[-1] in ('rect', 'polygon', 'text')]])
-            if tag == 'line' or tag == 'path' and 'marker-end' in element.attrib:
+            if tag in ('line', 'path') or tag == 'polygon' and 'transform' not in element.attrib:
                 edges.append([tag, element.attrib])
 
         def normalized(rows):
@@ -148,7 +148,7 @@ console.log(JSON.stringify({groups,edges,viewBox}));
                 return {key: ([float(n) for n in re.findall(r'-?\d+(?:\.\d+)?(?:e[+-]?\d+)?', value)]
                               if key in ('d', 'x', 'y', 'x1', 'x2', 'y1', 'y2', 'cx', 'cy',
                                          'r', 'rx', 'width', 'height', 'stroke-width', 'transform', 'points') else
-                              value.replace('violation-fixture', 'strahler-violation').replace('arrow-fixture', 'strahler-arrow-' + ('game' if kind == 'game' else 'squares'))) for key, value in attrs.items()}
+                              value) for key, value in attrs.items()}
             return [[row[0], attributes(row[1]), *row[2:]] for row in rows]
 
         for expected_group, actual_group in zip(sorted(groups), sorted(actual['groups']), strict=True):

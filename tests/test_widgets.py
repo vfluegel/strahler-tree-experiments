@@ -20,6 +20,44 @@ def bundle(view):
     return result[0] if isinstance(result, tuple) else result
 
 
+def test_rejected_compact_refresh_preserves_widget_and_exports():
+    view = TreeView(dict(label='old'), mode='tree', compact=True)
+    view.selected = view.hovered_path = []
+    view.hovered = [42]
+    preview = bundle(view)['image/svg+xml']
+    printed = view.to_svg(width_mm=122)
+    state = view.get_state()
+    with pytest.raises(ValueError, match='glyph.*6F22'):
+        view.tree = dict(label='漢')
+    assert view.get_state() == state
+    assert bundle(view)['image/svg+xml'] == preview
+    assert view.to_svg(width_mm=122) == printed
+    view.tree = dict(label='new')
+    assert '>new<' in view.to_svg() and '>new<' in view.to_svg(width_mm=122)
+
+
+def test_compact_squares_need_no_font(monkeypatch):
+    from strahler import drawing
+    monkeypatch.setattr(drawing, '_font', lambda family: pytest.fail('unexpected font lookup'))
+    view = TreeView(dict(H=[0]), mode='squares', compact=True)
+    assert 'part-H' in bundle(view)['image/svg+xml']
+    view.tree = dict(T=[1])
+    assert 'part-T' in view.to_svg()
+
+
+def test_widget_print_font_independent_of_preview():
+    import subprocess
+    if 'Nimbus Roman' not in subprocess.check_output(['fc-match', 'Nimbus Roman'], text=True):
+        pytest.skip('Nimbus Roman unavailable')
+    with strahler.Game.from_text('0 0 0 0 "iiiiii"; 1 1 0 1 "iiiiii2";') as game:
+        pm = dict(children=[dict(label=label, node=dict(children=[
+            dict(label='', node=dict(vertices=[v]))])) for v, label in enumerate(('00', '0'))])
+        view = TreeView(strahler.genstree(2, 3, 1), occupied=pm, game=game)
+        assert 'iiiiii2' in view.to_svg(width_mm=122, font_family='Nimbus Roman')
+        with pytest.raises(ValueError, match='captions'):
+            view.to_svg()
+
+
 def test_game_svg_fallback():
     with strahler.Game.from_text('10 2 0 10,42 "<a&b>";42 1 1 42;') as game:
         view = GameView(game)
