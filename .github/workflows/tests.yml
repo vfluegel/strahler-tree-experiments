@@ -262,6 +262,7 @@ jobs:
             --filter '^src/' \
             --gcov-executable gcov-14 \
             --gcov-object-directory build-coverage \
+            --merge-mode-functions=separate \
             --txt build-coverage/coverage.txt \
             --xml-pretty \
             --xml build-coverage/coverage.xml \
