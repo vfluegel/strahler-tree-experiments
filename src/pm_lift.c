@@ -278,12 +278,8 @@ static void progress(LiftWork *work, size_t const from, size_t const to,
   }
 }
 
-static bool lift_vertex(LiftWork *work, size_t const vertex,
+static bool lift_scalar(LiftWork *work, size_t const vertex,
                         size_t const target) {
-  if (work->packed != nullptr) {
-    return strpm_simd_lift(work->game, work->active, work->result, work->packed,
-                           vertex, target);
-  }
   PMResult *result = work->result;
   result->attempts++;
   PMMeasure *current = &result->measure[vertex];
@@ -333,6 +329,54 @@ static bool lift_vertex(LiftWork *work, size_t const vertex,
   }
   result->lifts++;
   return true;
+}
+
+[[gnu::always_inline]]
+static inline bool lift_vertex(LiftWork *work, STRPMLift *lift, size_t vertex,
+                               size_t target) {
+  if (lift == nullptr) {
+    return lift_scalar(work, vertex, target);
+  }
+  return lift(work->game, work->active, work->result, work->packed, vertex,
+              target);
+}
+
+/* Specialize the loop at each call site so both lift calls are direct. */
+[[gnu::always_inline]]
+static inline void run_worklist(LiftWork *work, size_t const *vertices,
+                                size_t const *predecessors, size_t *queue,
+                                PGSet *dirty, STRPMLift *lift) {
+  PGGame const *game = work->game;
+  PGSet const *active = work->active;
+  size_t const count = game->vertex_count;
+  size_t queued = 0;
+  /* The first full sweep sees all TOP seeds, including at predecessors
+   * visited before their seeded successor. Oink's uintqueue is a stack. */
+  for (size_t step = 0; step < count || queued != 0;) {
+    size_t vertex = 0;
+    if (step < count) {
+      vertex = vertices[count - 1 - step++];
+      if (!pg_set_contains(active, vertex) ||
+          !lift_vertex(work, lift, vertex, SIZE_MAX)) {
+        continue;
+      }
+    } else {
+      vertex = queue[--queued];
+      pg_set_remove(dirty, vertex);
+    }
+    for (size_t edge = game->pred_offsets[vertex];
+         edge < game->pred_offsets[vertex + 1]; edge++) {
+      size_t const from = predecessors[edge];
+      if (pg_set_contains(active, from) &&
+          lift_vertex(work, lift, from, vertex) &&
+          !pg_set_contains(dirty, from)) {
+        /* dirty keeps at most one queue entry per vertex. */
+        assert(queued < count);
+        queue[queued++] = from;
+        pg_set_add(dirty, from);
+      }
+    }
+  }
 }
 
 bool pm_lift_pass(PGGame const *game, PGSet const *active,
@@ -496,6 +540,12 @@ bool pm_lift_pass(PGGame const *game, PGSet const *active,
       encodable = strpm_simd_pack(result->measure + v, packed + v);
     }
     if (encodable) {
+      if (order->kernel == nullptr) {
+        /* Dense scans also benefit from AVX2 comparisons with k == 2. */
+        order->kernel = strpm_simd_kernel(
+            game->edge_count / count < 3 ||
+            (backend != nullptr && strcmp(backend, "sse2") == 0));
+      }
       work.packed = packed;
     }
   }
@@ -508,33 +558,21 @@ bool pm_lift_pass(PGGame const *game, PGSet const *active,
     succeeded = true;
     goto cleanup;
   }
-  size_t queued = 0;
-  /* The first full sweep sees all TOP seeds, including at predecessors
-   * visited before their seeded successor. Oink's uintqueue is a stack. */
-  for (size_t step = 0; step < count || queued != 0;) {
-    size_t vertex = 0;
-    if (step < count) {
-      vertex = order->vertices[count - 1 - step++];
-      if (!pg_set_contains(active, vertex) ||
-          !lift_vertex(&work, vertex, SIZE_MAX)) {
-        continue;
-      }
-    } else {
-      vertex = queue[--queued];
-      pg_set_remove(&dirty, vertex);
-    }
-    for (size_t edge = game->pred_offsets[vertex];
-         edge < game->pred_offsets[vertex + 1]; edge++) {
-      size_t const from = predecessors[edge];
-      if (pg_set_contains(active, from) && lift_vertex(&work, from, vertex) &&
-          !pg_set_contains(&dirty, from)) {
-        /* dirty keeps at most one queue entry per vertex. */
-        assert(queued < count);
-        queue[queued++] = from;
-        pg_set_add(&dirty, from);
-      }
-    }
+  if (work.packed == nullptr) {
+    run_worklist(&work, order->vertices, predecessors, queue, &dirty, nullptr);
   }
+#if STRPM_VECTOR
+#if defined(__x86_64__)
+  else if (order->kernel->lift == strpm_avx2_lift) {
+    run_worklist(&work, order->vertices, predecessors, queue, &dirty,
+                 strpm_avx2_lift);
+  }
+#endif
+  else {
+    run_worklist(&work, order->vertices, predecessors, queue, &dirty,
+                 strpm_simd_lift);
+  }
+#endif
   for (size_t vertex = pg_set_next(active, 0); vertex != SIZE_MAX;
        vertex = pg_set_next(active, vertex + 1)) {
     if (work.packed != nullptr) {

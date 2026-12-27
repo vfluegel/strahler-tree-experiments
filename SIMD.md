@@ -42,23 +42,35 @@ variants remain selectable. Public attractor counts retain the number of
 logical lazy-position tests; physical work is reported separately by the
 backend diagnostics.
 
-PM supports Strahler and succinct progress measures. Strahler PM selects the
-full Oink-style vector kernel automatically on x86-64 (baseline SSE2) and
-AArch64 (NEON). Its 56-byte vertex record stores eight bitstrings, occupancy
-masks and levels directly; it has no scalar symbol cache. Non-leading-bit
-counts, the three-step parallel prefix scan, successor predicates, tail fill,
-and level/string comparisons run across the vector lanes. As in Oink, the
-carry on the one selected lane and graph/worklist traversal use scalar control.
-Conversion to flat labels happens only after lifting, for tree output and the
+Strahler PM uses eight 16-bit lanes on x86-64 (SSE2) and AArch64 (NEON).
+The 56-byte vertex record stores bitstrings, occupancy masks and levels.
+Conversion to flat labels happens after lifting for tree output and the
 independent verifier. Succinct PM keeps its scalar implementation.
 
-`STRAHLER_PM_BACKEND=scalar` selects the native reference. Unset, `auto`, and
-`simd` select the vector kernel when `2 <= k <= 9`, `t <= 7`, and
-`0 < depth < 32767`. The `k=1` case and wider hosts use the native fallback,
-as do unsupported architectures and optional allocation failures. SSE2 and
-NEON are baseline instructions on the supported wheel architectures, so this
-kernel needs no AVX2, SSSE3 or native compiler flags. The older partial packed
-backend and its `lookup`/`compare`/`both` switches have been removed.
+| `STRAHLER_PM_BACKEND` | Strahler PM implementation |
+| --- | --- |
+| unset, `auto` or `simd` | Select SIMD on eligible hosts, including AVX2 where useful |
+| `sse2` | Force the baseline SIMD kernel (SSE2 on x86-64, NEON on AArch64) |
+| `scalar` | Native reference |
+
+SIMD requires `2 <= k <= 9`, `k <= depth + 1`, `t <= 7` and
+`0 < depth < 32767`. Other hosts, unsupported architectures and optional
+allocation failures use the native reference.
+
+On x86-64 the solver selects AVX2 when the CPU and OS support it and the
+original input graph averages at least three edges per vertex. It caches
+this choice across passes, including after shaving. Each pass dispatches
+once before the worklist loop. Both SIMD paths call their lift directly.
+The AVX2 instructions live in a separate object.
+
+AVX2 clips both ranks' levels together for comparison, even at `k = 2`.
+A strict lift can pair adjacent active, non-TOP successors when the player's
+effective `k > 2` and the cutoff is nonnegative. Each 128-bit half of an
+AVX2 register computes one rank's counts, prefix sums and successor
+predicates. Carry and refill remain independent. The reduction keeps the
+first edge on ties. Targeted lifts and unpaired edges advance one rank at
+a time. The eight-lane limit and vertex storage are unchanged.
+
 Notebooks 05 and 07–11, and their PM workers, explicitly select `simd` and
 Strahler PM. SSPM remains available with `--algorithm=succinct`.
 
@@ -126,8 +138,8 @@ The earlier [full-kernel recording](experimental/pm-simd-oink/strpm-full-kernel.
 and Oink timings above used the old nonstrict lift. SSPM has its own bit budget;
 its historical measurements remain separate from these STRPM comparisons.
 
-Native differential tests cover successors, nonstrict canonical completions and
-comparisons, including negative cutoffs, t=0, unequal string lengths and the
+Native differential tests cover successors, paired lifts, nonstrict canonical
+completions and comparisons, including negative cutoffs, t=0, unequal string lengths and the
 largest encodable hosts. An independent generated-leaf oracle checks least
 bounded measures. Backend and fuzz checks compare complete scalar/SIMD solver
 documents. The Oink oracle checks STRPM winner soundness and completed winning
