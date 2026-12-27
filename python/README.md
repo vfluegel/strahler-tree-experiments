@@ -232,10 +232,11 @@ materializer and returns a dict containing a candidate `tree` and structural
 a candidate or an empty-core problem is not a validity verdict. Use `check`
 for Definition 1.
 
-## Offline notebook views
+## Offline drawings and notebook views
 
-Install `strahler[notebooks]` to enable the optional `strahler.widgets` module.
-Ordinary `import strahler` does not import anywidget, traitlets, or Jupyter.
+Import `GameView` and `TreeView` from `strahler.drawing` to export without
+loading Jupyter or widget packages. Install `strahler[notebooks]` for the
+interactive versions and `Stepper` in `strahler.widgets`.
 The notebooks and checkout/release setup commands are in
 [jupyter-examples](../jupyter-examples/README.md).
 
@@ -274,6 +275,57 @@ and a clickable `call_tree()`. Recorded claims are labelled with their event
 index and domain, separately from the current independent checker verdict.
 Keep the native game open while interacting. All frontend code is inline ESM
 and CSS, without CDN imports or runtime network requests.
+
+### Print export
+
+```python
+from strahler import Game, genstree, progress_measures
+from strahler.drawing import GameView, TreeView
+
+game = Game.from_file('jupyter-examples/otj22-fig1.gm')
+GameView(game).save('game.pdf', width_mm=122, min_pt=7,
+                    font_family='Nimbus Roman', owner_legend=False)
+pm = progress_measures(game, k=2, t=1, initial_shave='none', iter_shave=False,
+                       priority_mode='compact', prefix_floors=False)
+row = pm['rounds'][0]
+even = row['trees'][0]
+p = even['parameters']
+host = genstree(p['k'], p['depth'] + 1, p['t'])
+overlay = TreeView(host, game=game, occupied=even, aggregate=True)
+overlay.save('host.svg', width_mm=122)
+```
+
+`to_svg()` returns the notebook image. A physical `width_mm` selects print
+layout for `to_svg()` and `save()`. Both accept `font_family` (default Noto
+Sans Mono) and `owner_legend` (default `True`). Turn the legend off when the
+caption explains ownership. Named highlight and violation labels remain.
+If text would fall below `min_pt` (default 7), the error gives a usable width
+in mm. Pass another view after the filename for a side-by-side figure,
+e.g. `path.save('both.pdf', overlay, width_mm=122)`. Panels showing the same
+host share a horizontal crop.
+
+Print layout and compact previews measure installed fonts with Fontconfig
+(`fc-match`) and the system Cairo library. Missing faces or glyphs give an
+error. SVG needs no extra Python package. View it with the same font installed.
+PDF needs CairoSVG and embeds the type. A successful save replaces the file
+atomically. Parallel moves follow separate curves. If print reports overlapping
+vertex captions, use shorter names or space the vertices farther apart in
+`coordinates`. Enlarging the page scales the captions and spacing together.
+
+Printed node links show incoming components and aligned levels. Preview with
+`TreeView(tree, mode='tree', compact=True, game=game)`. Local H/T/S sets and
+finite leaf assignments use names with external IDs for blank or duplicate
+names. A shared row label requires matching levels. Use `aggregate=True` for
+counts if centred captions cannot fit.
+
+`occupied=` takes a PM player record or its raw tree and requires tree mode.
+Use the unmodified host from `genstree`. Only finite measure leaves supply
+vertex captions. The record also checks effective host parameters. Solid paths lead to finite
+ranks and dashed paths to unused leaves. The line below the host shows only
+nonzero counts of shaved, attracted or unresolved vertices you supply, plus
+`No finite ranks` if the finite domain is empty. With nothing to report, the
+drawing reserves no space for the line. To include the round's unresolved count, pass
+`occupied=dict(even, unresolved=row['unresolved'])`. Attraction adds no ranks.
 
 ## Development checks
 

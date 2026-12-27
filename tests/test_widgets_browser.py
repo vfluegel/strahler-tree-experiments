@@ -116,7 +116,7 @@ def test_game_render_and_selection(page, text):
         assert page.locator('[data-vertex]').count() == len(game.vertices)
         assert page.locator('g[data-vertex] > rect').count() == sum(p == 0 for p in game.owner.values())
         assert page.locator('g[data-vertex] > polygon').count() == sum(p == 1 for p in game.owner.values())
-        assert page.locator('path[marker-end]').count() == len(game.edges)
+        assert page.locator('svg > polygon').count() == len(game.edges)
         vertex = game.vertices[-1]
         page.locator(f'[data-vertex="{vertex}"]').click()
         page.evaluate('window.pending')
@@ -188,10 +188,10 @@ def test_tree_render_and_interaction(page, mode, kind):
         counts()
 
 
-# Digests of the full fallback SVG and mounted HTML from the recursive renderer at 78d336b.
+# Digests of the full fallback SVG and mounted HTML from the recursive renderer at 78d336b, with h changed to ℓ in the paper tree.
 @pytest.mark.parametrize('fixture,svg_digest,html_digest', [
-    ('paper', '27398349154b4a4e069be075e8c024a1447ad4650f4655796e668a1cff7e3392',
-              'dfb903463575cfdb07596b3b058989bd869cd5be3a011256e0392e36a399b4b7'),
+    ('paper', 'b019207d78cee3d3795138ce319d097a1a2777053de836fe4a9f16ea684cfc8f',
+              '4cf9647ccd0b242c5719b5b92a47254f9510177e539e7e85de6679c9a42452bd'),
     ('prefix', '2cf90c49659c2b5a82f4387d0ae3474baeea49e85fe85e5a1f8121ccb567679b',
                'c8a9689562d4399812ead165d08fbd33e92d1a75c1f4b1ace4ae66942ace14bb'),
     ('host', '17bc0b400080a8c68ce35d0a974b637fb6d7979abddbd1293aa81a6ea023abf1',
@@ -293,7 +293,7 @@ def test_squares_link_to_game_and_tree(page):
         assert page.locator('#widget-1 .part-S').count() == 6
         assert page.locator('#widget-1 g[data-vertex] > polygon').count() == sum(
             owner == 1 for owner in game.owner.values())
-        assert page.locator('#widget-1 path[marker-end]').count() == len(game.edges)
+        assert page.locator('#widget-1 svg > polygon').count() == len(game.edges)
         assert page.locator('#widget-1 [data-vertex="0"] > polygon').get_attribute('fill') == '#abc'
 
         def check(path, vertices):
@@ -323,3 +323,78 @@ def test_squares_link_to_game_and_tree(page):
         page.evaluate('window.pending')
         assert tree.hovered_path is squares.hovered_path is None
         assert graph.hovered == []
+
+
+def test_preview_moves_inside_viewbox(page):
+    from strahler.widgets import GameView, TreeView
+    with strahler.Game.from_text('0 0 0 0,0,0,0,0,1,1; 1 0 1 0,0;') as game:
+        views = [GameView(game), TreeView(dict(H=[0, 1]), game=game)]
+        mount(page, *views)
+        def check(svg):
+            bounds = svg.evaluate('''svg => {
+              const {x,y,width,height} = svg.viewBox.baseVal;
+              return Array.from(svg.querySelectorAll(':scope > path,:scope > polygon'), mark => {
+                const b = mark.getBBox();
+                return Math.min(b.x-x, b.y-y, x+width-b.x-b.width, y+height-b.y-b.height);
+              });
+            }''')
+            assert len(bounds) == 2*len(game.edges) and min(bounds) > 0
+        for i in range(len(views)):
+            check(page.locator(f'#widget-{i} svg'))
+        for view in views:
+            page.set_content(view.to_svg())
+            check(page.locator('svg'))
+
+
+def test_compact_mode_switch(page):
+    from strahler.widgets import TreeView
+    view = TreeView(dict(H=[0]), mode='squares', compact=True)
+    mount(page, view)
+    page.locator('select').select_option('tree')
+    page.evaluate('window.pending')
+    assert page.locator('circle').count() == 1
+    assert view.mode == 'tree'
+
+
+def test_compact_occupied_hover_and_labels(page):
+    from strahler.widgets import GameView, TreeView
+    with strahler.Game.from_text('0 0 0 0 "a"; 1 1 1 1 "b";') as game:
+        graph = GameView(game)
+        host = strahler.genstree(2, 3, 1)
+        pm = dict(priority=3, children=[dict(label='00', node=dict(priority=1, children=[
+            dict(label='', node=dict(vertices=[0], children=[]))]))])
+        view = TreeView(host, graph, occupied=pm)
+        mount(page, graph, view)
+        with pytest.raises(ValueError, match='tree'):
+            view.mode = 'squares'
+        panel = page.locator('#widget-1')
+        assert panel.locator('option').all_text_contents() == ['Node-link tree']
+        assert panel.locator('circle').count() == 17
+        assert 'a' in panel.locator('text').all_text_contents()
+        target = panel.locator('[data-node-outline="[0,0]"]')
+        target.hover()
+        page.evaluate('window.pending')
+        assert graph.hovered == [0]
+        target.click()
+        page.evaluate('window.pending')
+        assert view.selected == [0, 0]
+        path = TreeView(strahler.genstree(1, 3, 1), occupied=dict(priority=3, children=[
+            dict(label='0', node=dict(priority=1, children=[dict(label='', node=dict(vertices=[0]))]))]))
+        small = TreeView(dict(h=0, H=[0]), game=game, edges=False)
+        with strahler.Game.from_text('0 2 0 0 "a long name beyond the original canvas";') as long:
+            samples = [small.to_svg(), small.to_svg(width_mm=122), path.to_svg(view, width_mm=122),
+                       GameView(long).to_svg(width_mm=122)]
+        for svg in samples:
+            page.set_content(svg)
+            if svg == samples[-1]:
+                assert 'a long name beyond the original canvas' in page.locator('text').all_text_contents()
+            boxes = page.locator('text').evaluate_all('''texts => texts.map(t => {
+              const {left, top, right, bottom} = t.getBoundingClientRect();
+              const frame = document.querySelector('svg').getBoundingClientRect();
+              return [left-frame.left, top-frame.top, right-frame.left, bottom-frame.top, frame.width, frame.height];
+            })''')
+            for i, (x, y, right, bottom, w, h) in enumerate(boxes):
+                assert 0 <= x < right <= w and 0 <= y < bottom <= h
+                if svg == samples[2]:
+                    assert all(right <= u or r <= x or bottom <= v or b <= y
+                               for u, v, r, b, _, _ in boxes[:i])

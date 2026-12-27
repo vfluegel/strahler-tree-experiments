@@ -274,6 +274,12 @@ display(view, stepper, stepper.call_tree())
   node's vertices. `view.link(other)` shares hover and selection between two
   TreeViews of the same tree. `boxes` is a deprecated alias for one release.
   `None` and documents with `tree: null` display an empty placeholder.
+- `view.save("figure.pdf", width_mm=122, min_pt=7)` exports a game or tree.
+  Set `font_family="Nimbus Roman"` to change the print font or
+  `owner_legend=False` to omit the owner key. PDF needs CairoSVG.
+  `compact=True` previews printed node links. `occupied=player_record`
+  highlights finite paths on a `genstree` host and locks tree mode. See
+  [print export](../python/README.md#print-export).
 - `Stepper(run)` exposes `state`, `index`, `badges`, `game_view`, `tree_views`,
   `seek(i)`, `step()`, `back()`, `next(kind)`, `end()`, and `verify(player)`.
   `call_tree()` creates a linked call tree. The slider sends on release, not

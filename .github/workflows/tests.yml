@@ -359,9 +359,18 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y gcc-14 g++-14
-          echo 'CC=gcc-14' >> "$GITHUB_ENV"
-          echo 'CXX=g++-14' >> "$GITHUB_ENV"
+          sudo apt-get install -y gcc-14 g++-14 fontconfig fonts-noto-mono fonts-urw-base35 libcairo2 poppler-utils
+          python -m pip install cairosvg
+          printf '%s\n' STRAHLER_REQUIRE_PDF=1 CC=gcc-14 CXX=g++-14 >> "$GITHUB_ENV"
+
+      - name: Install print metrics on macOS
+        if: runner.os == 'macOS'
+        run: |
+          brew install cairo fontconfig
+          brew install --cask font-noto-sans-mono
+          prefix=$(brew --prefix)
+          test -f "$prefix/lib/libcairo.2.dylib"
+          echo "HOMEBREW_PREFIX=$prefix" >> "$GITHUB_ENV"
 
       - name: Check target architecture
         run: |
